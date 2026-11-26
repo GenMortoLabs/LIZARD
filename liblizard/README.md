@@ -28,8 +28,8 @@ bundle and its reader (`Bundle`, `tarEach`, `untar`: `api/tar.cpp`), how several
 
 ## Layers
 
-1. **Format arithmetic.** A format is its size (1 to 67: LIZARD-16 to -1072, 16 x the size; a symbol of it carries
-   `liz_blocks_for` blocks, the rate profile's count), a ring (the border: 64, 128 or 256 cells, the 128 by default), the
+1. **Format arithmetic.** A format is its size (1 to 67, the version its word states: 16 to 1,072 sub-channels, 16 x
+   the size; a symbol of it carries `liz_blocks_for` blocks, the rate profile's count), a ring (the border: 64, 128 or 256 cells, the 128 by default), the
    pictures a second the sender paints (1 to 240, which every frame's word states with its slowest block place's
    Refresh delay, 1 to 30), and one code or two side by side.
    `liz_geometry_of` gives what it paints; `liz_room_for` and `liz_pick` the room a symbol needs on a display and the
@@ -169,8 +169,8 @@ some of the decoder variants, chosen among as an install's are.
 - `api/tools/stream.cpp`, `lizard_stream`: stream files, a sender's frames painted ahead into a `.lizard` whose ZIP
   comment is "LIZARD stream 1" (`core/rx/lizfile.h`), for a player that shows them in turn at their fps instead of
   painting. `lizard_stream export FILE OUT.lizard [--blocks N] [--ring 0|1|2] [--fps F] [--codes 1|2] [--frames N |
-  --laps L] [--painter auto|gpu|cpu] [--seed S] [--assets DIR] [--level L]` (`liz_sender_export`; by default LIZARD-480 in the 128 ring at 15
-  frames a second, 2.5 laps of the file's blocks, the count odd); at two codes a picture is kept as its two squares, as
+  --cycles L] [--painter auto|gpu|cpu] [--seed S] [--assets DIR] [--level L]` (`liz_sender_export`; by default LIZARD-128 with 480
+  sub-channels at 15 frames a second, 2.5 cycles of the file's blocks, the count odd); at two codes a picture is kept as its two squares, as
   a 2:1 replay keeps a capture's halves. `lizard_stream check OUT.lizard [--threads N]`: every frame through the C into
   a transfer, whether all the frames, the even ones alone and the odd ones alone each make the file whole. Any
   receiver's Upload reads a stream as it reads a replay. `--level L` zstd's level on the CPU; where the
@@ -178,6 +178,6 @@ some of the decoder variants, chosen among as an install's are.
   the stream played (`liz_sender_play`) and every frame taken held to the file's own picture. The C API:
   `liz_sender_play(path)` (a sender of a stream's frames; `liz_sender_configure` takes its format, `format` may be
   NULL), `liz_sender_stream` (its meta.json), `liz_lizard_kind(path)` (`LIZ_LIZARD_REPLAY` or `LIZ_LIZARD_STREAM`),
-  `liz_sender_export(s, path, frames, level, progress, user)` (frames 0: 2.5 laps).
+  `liz_sender_export(s, path, frames, level, progress, user)` (frames 0: 2.5 cycles).
 - `bindings/wasm/test/`, `bindings/kotlin/lizard/src/test/`: the same round trips through each binding (the Kotlin one's
   `Session` too). The session with cameras is checked by `lizard-desktop`'s `cam_check` and `lizard_receive`.

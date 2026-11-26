@@ -42,14 +42,14 @@ received archive into a folder, and the web receiver offers it as the `.tar` it 
 
 1. **Compress where it helps, then split.** A file that compresses well is first packed as a stream of zstd frames
    and sent as `<name>.zst`, its description saying so, which the receiving app unpacks; a receiver that does not
-   know it keeps the `.zst`, which any zstd tool reads; compression is the app's, not part of the code. The file is then split into 16 MiB chunks.
-2. **Fountain-code each chunk** (RaptorQ, RFC 6330). The encoder can produce as many 460-byte pieces as needed, and
-   any set as large as the chunk rebuilds it, at most a piece or two more, whichever pieces they are. A missed frame costs only time, and nothing
+   know it keeps the `.zst`, which any zstd tool reads; compression is the app's, not part of the code. The file is then split into source blocks of 16 MiB (a sender may choose a smaller power of two; the apps call them chunks).
+2. **Fountain-code each source block** (RaptorQ, RFC 6330). The encoder can produce as many 460-byte symbols as needed, and
+   any set as large as the source block rebuilds it, at most a symbol or two more, whichever symbols they are. A missed frame costs only time, and nothing
    ever has to go back to the sender.
-3. **Describe the file** in a session header (one CBOR map of its length, chunk size, BLAKE3 root, name and, where it
+3. **Describe the file** in a session header (one CBOR map of its length, source block size, BLAKE3 root, name and, where it
    was packed, its compression), sent in the same stream as the data, about one block in 190. The receiver hashes each
-   chunk as it rebuilds it and checks the whole file against that root at the end.
-4. **Make blocks.** A block is a 12-byte id (which file, by a number taken from its content; which chunk; which piece), 460 bytes of
+   source block as it rebuilds it and checks the whole file against that root at the end.
+4. **Make blocks.** A block is a 12-byte id (which file, by a 48-bit number taken from its content, its TOI; which source block; which symbol), 460 bytes of
    payload and a 64-bit CRC (CRC-64/LIZARD, from a BCH code: every error of up to 11 bits is caught).
 5. **Add error correction.** Each block becomes one LDPC codeword. How much protection it gets depends on where it
    will sit in the spectrum:
@@ -63,7 +63,7 @@ received archive into a folder, and the web receiver offers it as the `.tar` it 
 
    The code rate is the share of the sent bits that is data. The sender decides how many blocks each code rate gets
    and states the counts in every frame's format word, so no receiver has to work the layout out. The default
-   senders put about 39% of the picture's slots at 6/7, 15% at 2/3, 20% at 1/2 and the rest at 3/4; a sender may
+   senders put about 26% of the picture's slots at 3/4, 15% at 2/3, 20% at 1/2 and the rest at 6/7; a sender may
    choose another split for its screen and its audience. The blocks are packed one after another from the lowest
    frequency, and the few frequencies left at the top carry no data.
 6. **Interleave and scramble.** Each codeword's bits are spread over all of its frequencies by a fixed permutation,
@@ -97,8 +97,8 @@ received archive into a folder, and the web receiver offers it as the `.tar` it 
    turn each received bit into a confidence value rather than a bare 0 or 1 (a soft decision).
 7. **Decode.** Undo the scrambling and the interleaving, run the LDPC decoder, and keep a block only if every parity
    check holds and its CRC matches.
-8. **Rebuild the file.** Blocks go to their chunk's fountain decoder, in any order and from any frames. Each rebuilt
-   chunk is hashed as it is rebuilt; the file is handed over only when its BLAKE3 root matches the session header's,
+8. **Rebuild the file.** Blocks go to their source block's fountain decoder, in any order and from any frames. Each
+   source block is hashed as it is rebuilt; the file is handed over only when its BLAKE3 root matches the session header's,
    unpacked if it was packed, and a file that fails is received again.
 9. **Stay in step with the screen** (Android app). The camera and the screen both run near 60 Hz but drift apart, and
    a capture taken across a change of picture sees two pictures blended. The pilots show how much of the previous and
@@ -315,9 +315,10 @@ grows with its frequency), which is turned back before decoding.
 - **The sender decides; the word states integers.** Each frame's word gives its version and how many blocks each
   code rate has, as broadcast signalling states each stream's blocks: no receiver repeats a sender's choice to find
   the layout, so every implementation reads the same one, and a sender can change its split without any receiver
-  changing. The word carries only what decoding needs, enumerated into one index so that its 40 bits hold it with a
-  CRC. It has one magic byte and no extension: a format that changes the picture is another format, with a magic of its
-  own, and what extends LIZARD goes in the session header's CBOR map.
+  changing. The word carries only what decoding needs, enumerated into one index that fits its 40 bits, with no CRC
+  of its own: a false read costs a frame, never data, since every block carries its own CRC. It has one magic byte
+  and no extension: a format that changes the picture is another format, with a magic of its own, and what extends
+  LIZARD goes in the session header's CBOR map.
 - **Soft-decision LDPC.** The decoder uses how sure it is of each bit, not just its value, which lets the same parity
   correct far more errors.
 - **One large code with many blocks**, rather than many small codes side by side: each small code would need its own
@@ -346,7 +347,7 @@ grows with its frequency), which is turned back before decoding.
 | block | 472 bytes (a 12-byte id and 460 of payload) plus a 64-bit CRC, sent as one LDPC codeword over 2,240 to 3,840 consecutive frequencies by its code rate | codeword, packet |
 | code rate | the share of the sent bits that is data | code rate |
 | rate profile | which code rate each block gets, by its frequencies | unequal error protection |
-| version | how much a frame holds: a code with k sub-channels (64 to 1,072, in steps of 16) is version k / 16; 592 sub-channels hold 71 blocks at the default split, about 32.7 KB of payload | QR version (capacity) |
+| version | how much a frame holds: a code with k sub-channels (16 to 1,072, in steps of 16) is version k / 16, 1 to 67; 592 sub-channels hold 71 blocks at the default split, about 32.7 KB of payload | QR version (capacity) |
 | ring, LIZARD-64, -128, -256 | the border's size, and the code's name: 64, 128 or 256 band cells a side, LIZARD-128 by default. It does not depend on the version: any ring can carry any picture. A larger ring gives the picture more of the screen but asks for a steadier camera | none (a QR code's size follows its version) |
 | format word | the short Reed-Solomon-coded header in the border: the frame's version, its block counts and the sender's clock (pictures a second and the largest refresh delay), as one index | format information |
 | timing track | the known pattern in the border's band | timing pattern |
@@ -356,9 +357,11 @@ grows with its frequency), which is turned back before decoding.
 | bit map, whitening | the fixed permutation and the scrambling of a codeword's bits | interleaver, scrambler |
 | registration | working out where each point of the code falls in the camera image | deskewing, geometric correction |
 | soft values | how confident the receiver is of each bit | log-likelihood ratios (LLRs) |
-| chunk | a 16 MiB piece of the file (a source block), with its own fountain | source block |
-| fountain | an erasure code that rebuilds a chunk from any set of pieces slightly larger than it | fountain (rateless) code |
-| session header | the one control block, which describes the send's one file: its length, chunk size, BLAKE3 root, name and compression | |
+| source block | a piece of the file, 16 MiB unless the sender chooses a smaller power of two, with its own fountain; a chunk in the apps | source block |
+| symbol | one 460-byte piece of a source block, made by its fountain, the payload of one block | encoding symbol |
+| TOI | the 48-bit number each block names its file by, taken from the file's content, so the same file from any sender is one transfer | transport object identifier |
+| fountain | an erasure code that rebuilds a source block from any set of symbols slightly larger than it | fountain (rateless) code |
+| session header | the one control block, which describes the send's one file: its length, source block size, BLAKE3 root, name and compression | |
 | refresh delay | how many pictures a block place keeps its block before taking a new one | |
 | 2:1 | two codes side by side, read as the two halves of each camera frame | |
 | test stream | frames of known content, used for measuring | |
@@ -391,8 +394,8 @@ nothing carries from one frame to the next, and a frame whose own word cannot be
 
 ### Receiving on the CPU (`liblizard/src/`)
 
-The reference decoder, in C. It runs as WebAssembly with SIMD in a pool of web workers (the web receiver's one
-decoder), and natively in the Android and desktop apps on a pool of threads (NEON on arm64; on x86-64, x86-64-v2 with AVX2 where the
+The reference decoder, in C. It runs as WebAssembly with SIMD on threads over one shared memory (the web receiver's
+one decoder), and natively in the Android and desktop apps on a pool of threads (NEON on arm64; on x86-64, x86-64-v2 with AVX2 where the
 processor has it):
 
 1. **Find.** The image goes to luma, and a local threshold makes a black and white copy for the finder alone. The
@@ -409,10 +412,10 @@ processor has it):
 
 ### Receiving on the GPU (`liblizard/gpu/`)
 
-Designed from the format for the GPU, not ported from the C. Its kernels are written in Slang; its setup (the kernels'
-sizes, tables and nets) is built by its JavaScript host in `liblizard/gpu/`, and the kernels are compiled by slangc to
-SPIR-V and to the Metal Shading Language and run by a C++ host (`liblizard/core/`) in the Android and desktop apps, on
-Vulkan, or on Metal on macOS; in the Android app it takes camera frames with no copy. The web receiver decodes with the C alone. Frames go in batches: one
+Designed from the format for the GPU, not ported from the C. Its kernels are written in Slang and compiled by slangc
+to SPIR-V and to the Metal Shading Language; a C++ host (`liblizard/core/`) makes its setup (the kernels' sizes,
+tables and nets) from the C codec and runs it in the Android and desktop apps, on Vulkan, or on Metal on macOS; in the
+Android app it takes camera frames with no copy. The web receiver decodes with the C alone. Frames go in batches: one
 batch is one submission and one readback. The nets and kernels run in int8 where a device supports it, else f16, else
 f32.
 
@@ -433,8 +436,8 @@ Both decoders count a block only when every parity check holds and its CRC passe
 
 ### Sending
 
-A sender turns a file (packed first where that helps) into each frame's blocks: chunks, the fountain and the session
-header. It then paints each frame:
+A sender turns a file (packed first where that helps) into each frame's blocks: source blocks, the fountain's symbols
+and the session header. It then paints each frame:
 - Encode each block with LDPC and spread its bits over its slots, with whitening and pilots.
 - Place them as QPSK on the picture's coefficients and take the inverse transform.
 - Clip to grey and resample onto whole pixels per module.
@@ -511,17 +514,17 @@ Released in 0.4.0 (its senders and receivers read none of 0.3.0's words):
   30). The sender chooses the counts and every receiver reads and checks them. A frame whose word cannot be read is
   not decoded.
 - **One kind of word, and no extension of the picture.** The animated word and its header carousel (0.3.0) are out:
-  every frame carries the static word (magic 0x4C) and is decoded at it alone, with nothing held from frame to frame.
+  every frame carries the one word (magic 0x4C) and is decoded at it alone, with nothing held from frame to frame.
   Its magic, 0xB3, is no longer reserved: a format that changes the picture is another format with a magic of its
   own, which a LIZARD receiver refuses, and what extends LIZARD goes in the session header. The senders' Header
   setting went with the carousel.
-- **Every block names its file.** The block id is 96 bits, three 32-bit words: 16 bits of chunk, the 24-bit piece
-  number, a 48-bit object number taken from the file's own content, and a reserved byte (460 bytes of payload, 471 in
-  0.3.0). A receiver files each block under its object number, so blocks seen before their header wait for it, two
+- **Every block names its file.** The block id is 96 bits, three 32-bit words: the 16-bit source block number, the
+  24-bit symbol number, a 48-bit object number (the TOI) taken from the file's own content, and a reserved byte (460
+  bytes of payload, 471 in 0.3.0). A receiver files each block under its TOI, so blocks seen before their header wait for it, two
   senders in view stay apart, and the same file shown by two screens is one transfer. Past 1 TiB a file goes as parts,
   each its own transfer.
 - **One session header per send.** A send's one plain block carries its description as one CBOR map (RFC 8949): its
-  one file's name, length, BLAKE3 root, chunk size and compression, keys in any order (no media type: the name's
+  one file's name, length, BLAKE3 root, source block size and compression, keys in any order (no media type: the name's
   extension says it, and a name past 255 bytes loses part of its stem, never its extension); an unknown negative key
   is skipped and an unknown positive one makes a receiver set the file aside (RFC 9581's rule); at most 309 of its 460
   bytes, read from that one block. Each send is one file, several files one tar. Nothing is reserved: anything more,
@@ -529,9 +532,9 @@ Released in 0.4.0 (its senders and receivers read none of 0.3.0's words):
 - **A 64-bit CRC on every block.** CRC-64/LIZARD, from a BCH code of length 4,095 bits (CRC-32C in 0.3.0): every
   error of up to 11 bits, every odd number of errors and every burst of up to 64 bits is caught, so a block wrong past
   its check is out of reach even when every decode is wrong.
-- **The file checked at its root.** The receiver hashes each chunk as it rebuilds it, in any order (BLAKE3's tree),
-  and checks the file against its root at the end; a file that fails is collected again. No list of the chunks'
-  hashes is sent, so the session header is the one control block, about one block in 190.
+- **The file checked at its root.** The receiver hashes each source block as it rebuilds it, in any order (BLAKE3's
+  tree), and checks the file against its root at the end; a file that fails is collected again. No list of the source
+  blocks' hashes is sent, so the session header is the one control block, about one block in 190.
 - **The web receiver decodes with the C.** Its WebGPU decoder (0.3.0) is out: the page decodes with the C on
   WebAssembly threads over one shared memory, and a file's transfer, its storage in the browser and its check run on
   the same C as the apps' (the pages are cross-origin isolated). The installed web app is about 4 MB smaller. The
@@ -541,10 +544,10 @@ Released in 0.4.0 (its senders and receivers read none of 0.3.0's words):
 - **Pilots apart from the blocks.** Every sub-channel's count pilot and reference sit on two coefficients of their
   own, so no block carries a pilot and every block place's Refresh delay is free (1 to 30, a slider each code rate).
 - **Senders tuned per deployment:** Refresh's delays, stream files and the split ([Tuning a sender](#tuning-a-sender));
-  the native senders make the fountain's pieces on the GPU, and the desktop sender can scale its picture with
+  the native senders make the fountain's symbols on the GPU, and the desktop sender can scale its picture with
   Lanczos-3.
 
-Before 1.0: the version 1 test vectors; then the format freezes.
+Before 1.0: the format's test vectors for 1.0; then the format freezes.
 
 Compression, encryption and signing are not part of LIZARD, as they are not part of QR: the apps and the web page pack
 a file that compresses as zstd frames before it enters, and an application that carries files over it may add its own.
@@ -553,7 +556,7 @@ a file that compresses as zstd frames before it enters, and an application that 
 
 | folder | what it is |
 |---|---|
-| `liblizard/` | the library: the C codec (`src/`, the format's reference), the GPU decoder's and sender's Slang kernels, the decoder's setup and the sender's WebGPU encoder (`gpu/`), the native engine (`core/`: the decoder on Vulkan or Metal, the C on the CPU, the transfer, the sender), the generator that compiles the GPU decoder for Vulkan (`gen/`), and a C API with WebAssembly and Kotlin bindings (`include/`, `api/`, `bindings/`) |
+| `liblizard/` | the library: the C codec (`src/`, the format's reference), the GPU decoder's and sender's Slang kernels and the sender's WebGPU encoder (`gpu/`), the native engine (`core/`: the GPU decoder's setup and its host on Vulkan or Metal, the C on the CPU, the transfer, the sender), the generator that compiles the Slang kernels to SPIR-V, the Metal Shading Language and the web sender's WGSL (`gen/`), and a C API with WebAssembly and Kotlin bindings (`include/`, `api/`, `bindings/`) |
 | `lizard-web/` | the web app: sender and receiver pages, installable as a PWA |
 | `lizard-android/` | the Android app: receiver and sender, native Vulkan decoding |
 | `lizard-ui/` | the Android and desktop apps' screens, in Compose Multiplatform, written once: Home, Send and Receive, their theme, icons and parts, each screen over an interface the app implements with its own platform views; built by each app's own Gradle build as its `:lizard-ui` |
@@ -565,9 +568,9 @@ or reference files say so.
 
 ## Building
 
-Commands run from the repository's root unless they `cd`. The web pages, the Android app and the desktop app all
-start from the codec built to WebAssembly; the Android app and the desktop app also need the GPU kernels generated
-from it. Node 22 or later (the web checks drive Chrome through Node's own WebSocket); tested with Node 22, Rust 1.93,
+Commands run from the repository's root unless they `cd`. The web pages start from the codec built to WebAssembly;
+the Android app and the desktop app need the GPU kernels, which the generator compiles from their Slang as the native
+host lists them. Node 22 or later (the web checks drive Chrome through Node's own WebSocket); tested with Node 22,
 CMake 3.28 and emsdk 6.0.9.
 
 **The codec** ([Emscripten](https://emscripten.org) and CMake 3.22 or later):
@@ -590,14 +593,14 @@ static site. Its checks (`lizard-web/check_send.mjs`, `check_ui.mjs`, `check_app
 Google Chrome, as `google-chrome` on the PATH.
 
 **The GPU kernels**, into `liblizard/out/`, need [Slang](https://github.com/shader-slang/slang) 2026.22: every kernel
-(the decoder's, the sender's and the engine's own shaders) is Slang, compiled by slangc to SPIR-V for the native apps
-and, for the sender's, to the WGSL the web encoder runs. `lizard-android/build.sh tools` downloads Slang's release build
+(the decoder's, the sender's and the engine's own shaders) is Slang, compiled by slangc to SPIR-V and the Metal
+Shading Language for the native apps and, for the sender's, to the WGSL the web encoder runs. `lizard-android/build.sh tools` downloads Slang's release build
 into `liblizard/.tools/` on Linux x86-64 and macOS on Apple Silicon, checked by its SHA-256 (elsewhere, the same
 version on the PATH); the build refuses any other version. No GPU is needed.
 
 ```
 lizard-android/build.sh tools  # Slang 2026.22, once
-lizard-android/build.sh gen    # the GPU decoder's and encoder's kernels and tables
+lizard-android/build.sh gen    # the GPU decoder's and encoder's kernels, and the index the host makes their setup from
 ```
 
 Every Gradle build below runs on JDK 17, which Gradle finds among the JDKs installed (each project's

@@ -23,7 +23,7 @@ namespace lizard {
 namespace {
 constexpr int TRIAL_BATCH = 8;   // ai: frames a launch at most (every picture size in one on a desktop GPU)
 constexpr uint32_t ID_TAG = 0x7a000000u;   // ai: a known block's id: ID_TAG | frame << 8 | block
-// ai: a known frame's least pixels a module, in its own paint: at one, the finder misses LIZARD-80 in the 256 ring at
+// ai: a known frame's least pixels a module, in its own paint: at one, the finder misses 80 sub-channels in the 256 ring at
 // ai: some noises and not others (a camera never samples a module once, square on); and a paint at one shown at a whole
 // ai: multiple is a picture of sharp pixel steps (a camera's lens blurs such steps away), which the GPU's read below the
 // ai: picture's size folded into the lowest frequencies until 2026-11-08 (every picture read at its own size since), so
@@ -167,7 +167,7 @@ TrialFrames paintTrial(const json& pictures, double noise) {
     if (lizard_pxm_for(n, 2 * LIZARD_RING[ri]) < MIN_PXM) throw wg::Error("trial: no ring paints a " + std::to_string(n) + " picture at " + std::to_string(MIN_PXM) + " pixels a module");
     fr.ring = LIZARD_RING[ri];
     lizard_t f{};
-    if (lizard_init(&f, n, fr.subch, 2 * fr.ring)) { throw wg::Error("trial: no codec for LIZARD-" + std::to_string(fr.subch)); }
+    if (lizard_init(&f, n, fr.subch, 2 * fr.ring)) { throw wg::Error("trial: no codec for LIZARD-" + std::to_string(fr.ring) + ", " + std::to_string(fr.subch) + " sub-channels"); }
     if (f.block_bytes != XFER_BLOCK) { lizard_free(&f); throw wg::Error("trial: blocks of " + std::to_string(f.block_bytes) + " bytes"); }
     lizard_parity(&f, (int)(i & 3));
     fr.blocks.resize(f.blocks);
@@ -233,7 +233,7 @@ TrialRun trialRun(FrontHalf& fh, const TrialFrames& t) {
       r.wrong += wrong;
       if ((missing || wrong) && r.why.empty()) {
         char m[240];
-        snprintf(m, sizeof m, "LIZARD-%d in the %d ring: %d of %zu blocks missing, %d verified wrong (found %d, version %d)", fr.subch, fr.ring, missing, fr.blocks.size(), wrong, (int)fo.finder.found, fo.version);
+        snprintf(m, sizeof m, "LIZARD-%d, %d sub-channels: %d of %zu blocks missing, %d verified wrong (found %d, version %d)", fr.ring, fr.subch, missing, fr.blocks.size(), wrong, (int)fo.finder.found, fo.version);
         r.why = m;
       }
     }

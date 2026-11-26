@@ -85,7 +85,7 @@ export const simd = () => mod()._liz_simd() === 1;
 
 // ---- 1. format arithmetic --------------------------------------------------------------------------------------------
 
-// ai: format: { blocks (1 to 67: LIZARD-16 to -1072, 16 x blocks), ring (0 to 2: the 64, 128 or 256 ring; -1 the default, the 128), fps (1 to 240, the word states it), codes (1 or 2) }
+// ai: format: { blocks (1 to 67, the word's version: 16 to 1,072 sub-channels, 16 x blocks), ring (0 to 2: the 64, 128 or 256 ring; -1 the default, the 128), fps (1 to 240, the word states it), codes (1 or 2) }
 function formatAt(p, { blocks, ring = RING_DEFAULT, fps = 60, codes = 1 }) {
   M.HEAP32.set([blocks, ring, fps, codes], p >> 2);
   return p;

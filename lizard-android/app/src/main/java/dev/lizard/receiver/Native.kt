@@ -32,10 +32,10 @@ object Native {
     @JvmStatic external fun txBytes(h: Long): Long
     @JvmStatic external fun txConfigure(h: Long, subch: Int, span: Int, fps: Int, threads: Int, painter: Int, assets: String, codes: Int, gap: Int, vsynced: Boolean, vsync: Boolean): String
     @JvmStatic external fun txPrepare(h: Long, assets: String): String
-    // ai: Rate refresh: a new block of the rates 6/7, 3/4, 2/3, 1/2 every a, b, c, d frames (1 to REFRESH_MAX, 30), from the next frame
+    // ai: Refresh: a new block of the rates 6/7, 3/4, 2/3, 1/2 every a, b, c, d frames (1 to REFRESH_MAX, 30), from the next frame
     @JvmStatic external fun txRefresh(h: Long, a: Int, b: Int, c: Int, d: Int)
     @JvmStatic external fun txSeed(h: Long, seed: Int): Boolean
-    // ai: the blocks a frame of subch sub-channels carries (the format's rate profile, src/lizard_phy.h lizard_blocks_for)
+    // ai: the blocks a frame of subch sub-channels carries (the default senders' layout, src/lizard_phy.h lizard_blocks_for)
     @JvmStatic external fun blocksFor(subch: Int): Int
     // ai: stream files (2026-11-18, jni.cpp txPlay ...): a sender playing one (0: txError), what a .lizard holds
     // ai: ({"kind","meta"}, "" with txError), Export, its state and its screen on or off, a painted frame's side

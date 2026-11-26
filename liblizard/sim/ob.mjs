@@ -36,7 +36,8 @@ const lastError = () => new Error(M.UTF8ToString(M._liz_last_error()));
 // ai: 256 cells a side); a ring left out is the senders' default, RING_DEFAULT (the 128).
 export const STEP = F.STEP;
 export const VERSIONS = Array.from({ length: F.VERSION_MAX - F.VERSION_MIN + 1 }, (_, i) => F.STEP * (F.VERSION_MIN + i));
-export const NAME = (subch) => `LIZARD-${subch}`;
+// ai: a format as the pages name it: its sub-channel count (LIZARD-64, -128 and -256 name the rings)
+export const NAME = (subch) => `${subch} sub-channels`;
 export const subchOf = (version) => F.STEP * version;
 export const versionOf = (subch) => subch / F.STEP;   // ai: what the format word carries
 // ai: the margin the codec paints round a symbol, modules (LIZARD_QUIET); the border's depth past the ring's span
@@ -534,7 +535,7 @@ export class Lizard {
   setClock(fps, delay = 1) { if (M._lizard_clock_set(fps, delay)) throw new Error(`clock ${fps}/${delay}: fps 0 to 240, delay 1 to 30`); }
   // ai: The frame's layout the next encode paints (src/lizard_phy.h lizard_layout): [6/7, 3/4, 2/3, 1/2] blocks, the rest
   // ai: padded; `blocks` then the frame's.
-  setLayout(k) { if (k.length !== 4 || M._lizard_layout_set(...k)) throw new Error(`layout ${k.join("/")}: no frame of LIZARD-${this.subch}`); this.blocks = M._lizard_blocks(); }
+  setLayout(k) { if (k.length !== 4 || M._lizard_layout_set(...k)) throw new Error(`layout ${k.join("/")}: no frame of ${this.subch} sub-channels`); this.blocks = M._lizard_blocks(); }
   // ai: The painted picture's count, 0 to 3 (the sender's count of painted pictures mod 4), which the next encode puts
   // ai: into the count pilots, bit 0 in the even sub-channels and bit 1 in the odd (src/lizard_phy.h lizard_parity;
   // ai: SPEC 7.3). 0 paints what every sender did before the pilots.

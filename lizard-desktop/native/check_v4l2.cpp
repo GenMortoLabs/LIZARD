@@ -5,7 +5,7 @@
 // ai: start-stop, refuse, stream, stepwise, formats, faults, eio, set-streaming; then the ones that need the
 // ai: conversions, TurboJPEG, the simulated screen and the session: mjpeg (the luma within JPEG's loss of the
 // ai: gradient; frames cut short handed over, decoded to their cut), session (the scene's test stream through the session
-// ai: on the CPU decoder: 60 blocks at 30 painted over MJPEG 1920x1080 and YUYV 640x480, 16 blocks over YUYV 640x480),
+// ai: on the CPU decoder: version 60 painted at 30 over MJPEG 1920x1080 and YUYV 640x480, version 16 over YUYV 640x480),
 // ai: file (a file received over MJPEG, byte for byte). The folders the session cases make are removed after them.
 // ai: Arguments: case names (prefixes) to run, all where none; a name that is no case's, or that runs nothing, is
 // ai: checks.h's kUsage. Every figure is the fake's, never a camera's.
@@ -1154,10 +1154,10 @@ Session viaSession(const std::string& scene, const std::string& format, uint32_t
   return out;
 }
 
-// ai: The scene's test stream through the session on the CPU decoder. 60 blocks at 30 painted over MJPEG 1920x1080
+// ai: The scene's test stream through the session on the CPU decoder. Version 60 painted at 30 over MJPEG 1920x1080
 // ai: verifies blocks; in YUYV 640x480 the frame holds that code in about 345 lines, too few for its picture (the
 // ai: simulated grey camera at 640x480 finds it on every frame and verifies no block either, 2026-10-25), so that run
-// ai: is held to finding the code, and a 16-block code, which 480 lines resolve, to verifying blocks
+// ai: is held to finding the code, and version 16, which 480 lines resolve, to verifying blocks
 void caseSession(Run& r) {
   struct C { const char* name; const char* format; uint32_t w, h; int blocks; bool needBlocks; };
   const C cs[] = {{"session mjpeg", "MJPG", 1920, 1080, 60, true},
@@ -1186,7 +1186,7 @@ void caseSession(Run& r) {
     if (!c.needBlocks && found < 0.9) bad.push_back(fmt("the code found on %.0f%% of frames", 100 * found));
     const json cam = j.contains("camera") ? j["camera"] : json();
     r.verdict(c.name, bad,
-              fmt("simulated: the test stream (%d blocks, 30 painted) on the fake's %s %ux%u@30, CPU decoder, %.1f s: "
+              fmt("simulated: the test stream (version %d, 30 painted) on the fake's %s %ux%u@30, CPU decoder, %.1f s: "
                   "%ld frames read, the code found on %.0f%% of the last second's, %ld verified blocks (%.1f a frame), "
                   "state %s; the camera's line: %s frames, %s dropped, %s corrupt, %.2f ms to luma, agreed %s fps",
                   c.blocks, c.format, c.w, c.h, s.secs, frames, 100 * found, blocks,

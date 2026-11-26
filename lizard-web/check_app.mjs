@@ -8,7 +8,7 @@
 // ai:   1. installed: the worker controls the page, Chrome's own verdict finds it installable (Page.getInstallabilityErrors,
 // ai:      the manifest's errors), and the caches hold the shell exactly (the worker's lists, no more, no fewer);
 // ai:   2. offline, the server gone (closed, not emulated): Home loads, the receiver decodes the test stream off the fake
-// ai:      camera (a LIZARD-96 clip, as check_ui.mjs makes them) cross-origin isolated (the cache's copies keep _headers'
+// ai:      camera (a clip of 96 sub-channels, as check_ui.mjs makes them) cross-origin isolated (the cache's copies keep _headers'
 // ai:      COOP and COEP: the threaded module's shared memory), the sender paints it at its clean URL (send?...);
 // ai:   3. a rebuild of the same sources (a new cache name, the same files): the next visit installs it fetching the
 // ai:      worker, the pages and the manifest alone, nothing under assets/ (the differential install).
@@ -75,7 +75,7 @@ function serve() {
 }
 const stop = () => new Promise((ok) => { server.closeAllConnections?.(); server.close(() => ok()); });
 
-// ai: LIZARD-96's test stream at 24 painted, 1920 x 1080 at 30, as check_ui.mjs clips it
+// ai: The test stream at 96 sub-channels, 24 painted, 1920 x 1080 at 30, as check_ui.mjs clips it
 async function clip(path) {
   const CW = 1920, CH = 1080, FD = 24, FC = 30, SUBCH = 96;
   // ai: the C's paint of the test stream (sim/ob.mjs: a frame's blocks by frameBlocks under TOI 1, the pilots' count the
@@ -148,7 +148,7 @@ check(await evaluate(s, `!!document.getElementById("send") && !!document.getElem
 await navigate(s, `${BASE}send.html`).catch(() => {});
 check(await evaluate(s, `!!document.getElementById("go")`).catch(() => false), `offline: send.html loads by its own name (stored without the redirect that brought it)`);
 await navigate(s, `${BASE}recv.html?auto&seen`);
-const read = await until(s, `document.querySelector("#dt:not([hidden]) .nm")?.textContent === "Test stream" && /LIZARD-96/.test(document.getElementById("lab").textContent)`, 40000, "offline: the test stream read").catch((e) => (console.log(`     ${e.message}`), false));
+const read = await until(s, `document.querySelector("#dt:not([hidden]) .nm")?.textContent === "Test stream" && /, 96 sub-channels$/.test(document.getElementById("lab").textContent)`, 40000, "offline: the test stream read").catch((e) => (console.log(`     ${e.message}`), false));
 check(read, `offline: the receiver reads the test stream off the camera (the codec, the workers, every file from the cache)`);
 // ai: the cache's copy of the page carries its headers (COOP, COEP): the page cross-origin isolated, the threaded
 // ai: module's shared memory there

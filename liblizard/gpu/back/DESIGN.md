@@ -5,8 +5,8 @@ pass 1 (section 10). Output: CRC-verified blocks with their ids, read back once 
 iteration count a block, each block's pilot reading and each frame's grid shift. The reference for every rule is
 `src/lizard_phy.c` `lizard_finish_ext`, `src/ldpc.c`, `src/layout.c` `ob_crc64`. The decoder is judged on blocks that pass
 their CRC-64 against the truth stream, on ms a frame at batch B (the iGPU's; the 4090 counts blocks), and on a
-negative control; never on parity with the C. The tables named below come from the wasm codec (`init()` from
-`sim/ob.mjs`, section 8).
+negative control; never on parity with the C. The tables named below come from the C codec: natively the host's
+(`core/dec/build.cpp`, `core/dec/codes.h`), and for the lab the wasm's exports (`init()` from `sim/ob.mjs`, section 8).
 
 Every block is 472 payload bytes, the first 12 the block id (the 40-bit bare id, the 48-bit TOI and a reserved byte). The pictures are 384, 512, 768, 1024, 1152, 1280 and
 1536 (the picture sizes a format has, `src/lizard_phy.h` `LIZARD_PICTURES`; tops 80, 128, 320,
@@ -224,7 +224,7 @@ Formula and moments: section 1. The rule stage's soft pass, a dispatch a picture
   r_g ref_j))^2 over |the denominator|), NaN where a parity has none, to PILOT's first four floats a frame.
 
 L stays in the C's data-slot order, whitened: L[slot] = (white[slot] ? -1 : 1) * llr[slot], WHITE a bit a slot of the
-frame over 1024 sub-channels in TAB. The LDPC reads the bit map at its gather, from TAB: a code's INV (codeword bit
+frame over 1,072 sub-channels in TAB. The LDPC reads the bit map at its gather, from TAB: a code's INV (codeword bit
 j's slot of the block, two u16 a word, 0xffff for a bit never sent: the 6/7 code's 128 known zeros, which the gather
 sets to 127 without reading INV), its loads
 L[block's first slot + inv[j]] (the block's first slot a multiple of 16, so L's word (slot0 + x slots) / 4 on).
@@ -340,7 +340,7 @@ time.
 | n, bw, vblocks, subch, blocks, npos | `M._lizard_shape(p)`, `Lizard.shape()` | 6 i32 |
 | pos, decoded to (u, v) | `M._lizard_pos_ptr()`, `Lizard.posTable()`; v = (p div (n bw)) bw + (p mod (n bw)) mod bw, uw = (p mod (n bw)) div bw, u = uw < n / 2 ? uw : uw - n | subch * 320 u32; entry 0 is (1, 0) |
 | cx, qx, X1, X2, sx2, sq2 | `M._lizard_tables_out(p)`, `Lizard.tables()` | 6 n + 2 f32 |
-| block first slot, count | `M._lizard_block_runs(pFirst, pCount)`, `Lizard.ldpcCode().first, .count` | blocks i32 each: each block's own first slot of the frame and its slots (4496, 5152, 5760 or 7680 by its code) |
+| block first slot, count | `M._lizard_block_runs(pFirst, pCount)`, `Lizard.ldpcCode().first, .count` | blocks i32 each: each block's own first slot of the frame and its slots (4480, 5120, 5760 or 7680 by its code) |
 | LDPC dims and schedule | `M._lizard_ldpc_tables(tier, pDims, pLay)` (pLay = 0 sizes it), `Lizard.ldpcCode().code` (tier 0: the profile's innermost code) | dims at 3/4: n 5120, k 3840, m 1280, z 128, zp 128, mb 10, kb 30, norm 13, slotsMax 16, slotsTotal 152, slots 132; lay 275 i32 |
 | block bytes | the return of `M._lizard_setup(...)`, `Lizard.blockBytes` | 472 |
 | a version's profile | `M._lizard_tiers_for(subch, pTiers)` | up to 4 tiers of (rate, blocks, slots a block) |
@@ -387,8 +387,8 @@ and records the chain from the tree's `backs[B]`.
 - The host clears nothing. The gate zeroes BCOUNTS, V, ITS and REC's count at the head of the chain, so the chain can go
   inside an open pass. Every dispatch after the gate is indirect from the gate's ARGS, over the frames it lists (the
   soft values a size's listed frames, the LDPC every listed frame); the gate walks every slot in one thread.
-- `BackHalf.build` reads its tables from the wasm (`transformTables`, `ruleTables`). The wasm holds one configuration at
-  a time, so build the back half while no other `Lizard` is in use.
+- `backHalf` makes its tables from the C codec in the host (`core/dec/build.cpp` `Disc` and `Rule`, the codes
+  `core/dec/codes.h`); no wasm is involved.
 - `precision: "f16"` keeps Y and S in f16 where the device has `shader-f16` and falls back to f32 with a log.
 - Device limits: workgroup memory at the adapter's maximum. The LDPC needs up to 31,748 B (the 1/2 code with its stop);
   pass 1 at most 31,196 B (f32, the 1536 picture; section 3). Each stage binds at most 8 storage buffers.
@@ -415,7 +415,7 @@ The shared tables are built once, not per lane: the transform's twiddles, detren
 gate's uniform; the UV and UC table, 4 B an entry each; the rule stage's TAB (every version's row, each code's INV,
 WHITE, the learned stops' words) and each code's uniform (its block rows, data slots and the CRC powers).
 
-`bh.readBytes` a batch = (4 + 480 recCap) + (2 (4 B blocksMax) + 32 B + 24 B) a frame, rounded up to 8.
+The back half's `readBytes` a batch (`core/dec/build.cpp` `backHalf`) = (4 + 480 recCap) + (2 (4 B blocksMax) + 32 B + 24 B) a frame, rounded up to 8.
 REC goes over whole because its count exists only on the device; reading count x 480 instead would take a second
 round trip.
 

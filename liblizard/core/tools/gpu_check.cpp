@@ -810,7 +810,7 @@ static int replay(Ctx& c, const std::string& run, int limit, std::string v, bool
   std::deque<std::unique_ptr<InFlight>> flight;
   int found = 0, words = 0, next = 0;
   long blocks = 0, codewords = 0, iterations = 0;   // ai: the LDPC's codewords run and iterations summed (the back half's COUNTS 3 and 7)
-  std::vector<float> pilots, pilots2;   // ai: each frame's pilot readings where read (SPEC 7.3): the even blocks', the odd blocks'
+  std::vector<float> pilots, pilots2;   // ai: each frame's pilot readings where read (SPEC 7.3): the even sub-channels', the odd sub-channels'
   std::vector<int> anchors;   // ai: the anchors each found frame read
   double gpuMs = 0, gpuFrames = 0;
   std::vector<std::pair<std::string, double>> stageSum;
@@ -1009,7 +1009,7 @@ static int replay(Ctx& c, const std::string& run, int limit, std::string v, bool
     std::vector<float> v = *pv;
     std::sort(v.begin(), v.end());
     const int neg = (int)std::count_if(v.begin(), v.end(), [](float x) { return x < 0; });
-    printf("pilots: read on %zu of %d frames; %s from %.3f to %.3f, median %.3f, %d negative\n", v.size(), frames, pv == &pilots ? "r (the even blocks)" : "r2 (the odd blocks)", v.front(), v.back(), v[v.size() / 2], neg);
+    printf("pilots: read on %zu of %d frames; %s from %.3f to %.3f, median %.3f, %d negative\n", v.size(), frames, pv == &pilots ? "r (the even sub-channels)" : "r2 (the odd sub-channels)", v.front(), v.back(), v[v.size() / 2], neg);
   }
   if (!xcheck) return 0;
   // ai: the cross-check's totals (front.h LdpcCheck); a reference form's line its own counts

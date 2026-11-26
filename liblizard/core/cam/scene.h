@@ -39,7 +39,7 @@ namespace lizard::sim {
 
 // ai: What the screen shows: the sender's format and payload.
 struct Sender {
-  int blocks = 30;          // ai: the format's size (lizard.h liz_format.blocks: LIZ_MIN_BLOCKS to LIZ_MAX_BLOCKS; LIZARD-480)
+  int blocks = 30;          // ai: the format's version (lizard.h liz_format.blocks: LIZ_MIN_BLOCKS to LIZ_MAX_BLOCKS; 30 is 480 sub-channels)
   int ring = -1;            // ai: the ring's index (liz_format.ring), -1 the default; a spec names it by its cells
   int fps = 60;             // ai: pictures a second, the rate the word states
   int codes = 1;            // ai: 1, or 2 side by side

@@ -15,8 +15,9 @@
 // ai: dropped Ticket's command buffers wait in `retired` for the recording thread to free (Vulkan wants a pool's
 // ai: allocations, frees and recording in one thread at a time). The camera ingest has its own pool (pool2) and, where
 // ai: the family has two, the second queue (queue2, core/ingest/camera.cpp); the sender's device has two users of
-// ai: queue2, the desktop's presenter and the stream's chunk copies (core/tx/gpu_stream.cpp). Every submit, present and
-// ai: wait on queue2 takes queue2Mu(): `mu2` where it is a queue of its own, `mu` where it is the queue itself.
+// ai: queue2, the desktop's presenter and the stream's copies of each source block's symbols (core/tx/gpu_stream.cpp).
+// ai: Every submit, present and wait on queue2 takes queue2Mu(): `mu2` where it is a queue of its own, `mu` where it
+// ai: is the queue itself.
 // ai: (Until 2026-11-17 a user of a queue of its own took no lock, as if it were the queue's one thread: the
 // ai: presenter's presents and the copies of a 3.1 GB file's chunks raced on the 4090's, a SIGSEGV in NVIDIA's submit.)
 // ai: (Until 2026-09-30 nothing was locked: the receiver's camera thread freed command buffers through a slot's
@@ -307,7 +308,8 @@ struct Device {
   VkQueue queue = VK_NULL_HANDLE;
   // ai: the second queue (the family's second where it has one, else queue itself) and its own command pool: the
   // ai: receiver's camera thread samples a frame into the ring there without waiting behind a batch; the sender's
-  // ai: presenter presents there and the stream copies a file's chunks there. Submits, presents and waits under queue2Mu().
+  // ai: presenter presents there and the stream copies each source block's symbols there. Submits, presents and waits
+  // ai: under queue2Mu().
   VkQueue queue2 = VK_NULL_HANDLE;
   VkCommandPool pool2 = VK_NULL_HANDLE;
 #else
@@ -407,7 +409,7 @@ struct Device {
   std::shared_ptr<Ticket> submit(Encoder& enc);
 #endif
   // ai: A copy on the second queue, waited for (bounded by hangMs; past it the copy's objects are left to the device and
-  // ai: this throws): the stream's chunks into its symbols (core/tx/gpu_stream.cpp), from any thread.
+  // ai: this throws): a source block's symbols from a slot into the stream's SYM (core/tx/gpu_stream.cpp), from any thread.
   void copyOnQueue2(const Buffer& src, uint64_t srcOff, const Buffer& dst, uint64_t dstOff, uint64_t size);
   // ai: Everything on the second queue done (the ring that the camera's ingest writes there let go).
   void waitQueue2();

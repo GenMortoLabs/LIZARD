@@ -220,7 +220,7 @@ class SendState(val full: FullScreen) {
     private var runDisplay = true   // ai: the run shows its frames
     // ai: the painter the sender runs on now, "gpu" or "cpu" ("" before a send): the Encoder chip auto marks (2026-10-05)
     val painterNow: String get() = sender?.str("painter") ?: ""
-    // ai: a version 4 to 64 (16 sub-channels a step, Ladder.STEP), Ladder.VERSION_DEFAULT unless chosen; no auto since
+    // ai: a version 1 to 67 (16 sub-channels a step, Ladder.STEP), Ladder.VERSION_DEFAULT unless chosen; no auto since
     // ai: 2026-11-07 (a kept 0, auto's, reads as the default)
     var blocks by mutableStateOf(Prefs.blocks.let { if (it in Ladder.VERSION_MIN..Ladder.VERSION_MAX) it else Ladder.VERSION_DEFAULT })
     var fps by mutableStateOf(if (Prefs.vsync) SendRows.fpsOf(Prefs.fps) else Prefs.fps.coerceIn(1, 60))
@@ -312,11 +312,11 @@ class SendState(val full: FullScreen) {
         val hz = present?.num("hz") ?: 0.0
         return f.codes * sentBlocks * Ladder.PAYLOAD.toDouble() * (if (hz > 0) min(f.fps.toDouble(), hz) else f.fps.toDouble()) * freshShare / 1000
     }
-    // ai: the share of a frame's blocks new in each frame under Rate refresh (the sender's stats' fresh, 2026-11-12), 1
+    // ai: the share of a frame's blocks new in each frame under Refresh (the sender's stats' fresh, 2026-11-12), 1
     // ai: before the stats or with none held: a held rate's repeats carry nothing new
     private val freshShare: Double get() = sender?.num("fresh")?.takeIf { it > 0 } ?: 1.0
     // ai: the blocks a code of the painted format carries, from the sender's stats, the configured format's before the
-    // ai: first stats; its profile, "" none
+    // ai: first stats; tiers its blocks by code rate as text ("6/7 x 34, 3/4 x 18, ..."), "" none
     val sentBlocks: Int get() = sender?.num("blocks")?.toInt()?.takeIf { it > 0 } ?: fmt?.let { Native.blocksFor(it.subch) } ?: 0
     val tiers: String get() = sender?.str("tiers").orEmpty()
 
@@ -778,7 +778,7 @@ class SendState(val full: FullScreen) {
             exportNow = parse(Native.txExportState(h))
         }
         val st = parse(Native.txStats(h))
-        System.err.println("send: LIZARD-${f.subch}${if (f.codes > 1) " x ${f.codes}, spacing $spacing" else ""}, margin $margin" +
+        System.err.println("send: ${f.subch} sub-channels${if (f.codes > 1) " x ${f.codes}, spacing $spacing" else ""}, margin $margin" +
             " at ${f.fps} a second, ring ${f.span / 2}, painting on the " +
             (if (st?.str("painter") == "gpu") "GPU (${st.str("device")})" else "CPU, $threads painters") +
             (st?.str("gpuWhy").orEmpty().let { if (it.isNotEmpty()) ", not the GPU: $it" else "" }))
@@ -835,7 +835,7 @@ class SendState(val full: FullScreen) {
         val pr = present
         val b = sentBlocks
         val l = mutableListOf<String>()
-        l += "LIZARD-${f.subch} ($b blocks${if (tiers.isNotEmpty()) ": $tiers" else ""}), picture ${sd.num("n").toInt()} samples in the ${f.span / 2}-cell ring"
+        l += "LIZARD-${f.span / 2} with ${f.subch} sub-channels ($b blocks${if (tiers.isNotEmpty()) ": $tiers" else ""}), picture ${sd.num("n").toInt()} samples"
         if (!runTest) l += "file $fileSize B${if (compressed in 1 until fileSize) ", $compressed B packed (zstd)" else ""}: ${sd.num("sourceBlocks").toInt()} chunk${if (sd.num("sourceBlocks").toInt() == 1) "" else "s"}, " +
             "${sd.num("cycle").toInt()} data blocks a pass, BLAKE3 ${sd.str("root").take(16)}..., seed ${sd.num("seed").toLong()}" +
             (sd.num("pass").let { p -> if (p >= 1) "\npass ${floor(p).toInt()}" + (sd.num("offeredKBs").let { k -> if (k > 0 && sd.num("cycle") > 0) ", ${Fmt.f1(sd.num("cycle") / (k * 1000 / Ladder.PAYLOAD))} s a pass" else "" }) else "" })

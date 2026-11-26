@@ -1,6 +1,6 @@
 // ai: The native encoder's paint (src/lizard_phy.c lizard_encode on arm64 and x86-64: the decoder's transforms run as
 // ai: the inverses) against the format's (fft_cols: a -DOB_SCALAR build's, which the wasm paints alike), on every
-// ai: version, LIZARD-64 to -1024, in each ring: a frame of ring_pairs' payload each, painted grey (lizard_paint_grey).
+// ai: version from 64 to 1,024 sub-channels (versions 4 to 64), in each ring: a frame of ring_pairs' payload each, painted grey (lizard_paint_grey).
 // ai: The reference build streams its pictures out ("emit"); the native build ("check") reads them and holds its own
 // ai: to them: the border (every pixel outside the modules the picture and its guard interval are resampled over, the
 // ai: quiet margin included) and the anchors' squares byte for byte, the rest within one grey level; the largest
@@ -22,7 +22,7 @@ int main(int argc, char **argv) {
   uint64_t hs = 1469598103934665603ull;
   for (int r = 0; r < LIZARD_RINGS; r++) for (int subch = 64; subch <= 1024; subch += LIZARD_STEP) {
     lizard_t f;
-    if (lizard_init(&f, lizard_n_for(subch), subch, 2 * LIZARD_RING[r])) { fprintf(stderr, "lizard_init LIZARD-%d in ring %d failed\n", subch, LIZARD_RING[r]); return 1; }
+    if (lizard_init(&f, lizard_n_for(subch), subch, 2 * LIZARD_RING[r])) { fprintf(stderr, "lizard_init LIZARD-%d, %d sub-channels failed\n", LIZARD_RING[r], subch); return 1; }
     const int side = f.px, C = f.pxm, q = LIZARD_QUIET * C, W = side + 2 * q;
     uint8_t *blocks = malloc((size_t)f.blocks * f.block_bytes), *mine = malloc((size_t)W * W), *ref = malloc((size_t)W * W);
     float *drive = malloc((size_t)side * side * sizeof(float));
@@ -34,7 +34,7 @@ int main(int argc, char **argv) {
       if (fwrite(hdr, sizeof hdr, 1, stdout) != 1 || fwrite(mine, (size_t)W * W, 1, stdout) != 1) { fprintf(stderr, "write failed\n"); return 1; }
     } else {
       int got[3];
-      if (fread(got, sizeof got, 1, stdin) != 1 || memcmp(got, hdr, sizeof got) || fread(ref, (size_t)W * W, 1, stdin) != 1) { fprintf(stderr, "LIZARD-%d ring %d: the reference stream does not match\n", subch, LIZARD_RING[r]); return 1; }
+      if (fread(got, sizeof got, 1, stdin) != 1 || memcmp(got, hdr, sizeof got) || fread(ref, (size_t)W * W, 1, stdin) != 1) { fprintf(stderr, "LIZARD-%d, %d sub-channels: the reference stream does not match\n", LIZARD_RING[r], subch); return 1; }
       // ai: exact: outside the resampled modules [m0, m1) (drive pixels), and the anchors' squares
       const int m0 = f.margin - LIZARD_CP, m1 = f.frame.w - m0;
       int ag[8];
@@ -52,7 +52,7 @@ int main(int argc, char **argv) {
         if (d > 1) apart++;
       }
       pixels += (long)W * W; pics++;
-      if (apart) { printf("LIZARD-%d ring %d: %d pixels apart past the bound (largest %d levels)\n", subch, LIZARD_RING[r], apart, most); bad++; }
+      if (apart) { printf("LIZARD-%d, %d sub-channels: %d pixels apart past the bound (largest %d levels)\n", LIZARD_RING[r], subch, apart, most); bad++; }
       free(exact); free(ain);
     }
     for (size_t i = 0; i < (size_t)W * W; i++) { hs ^= mine[i]; hs *= 1099511628211ull; }

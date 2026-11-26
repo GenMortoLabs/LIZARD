@@ -9,8 +9,8 @@
 // ai: or read back for the CPU's painters (host). The host hands over 8 bytes a block.
 // ai: Why the split: the solve is a chain (2,121 peel levels and 104,741 Gauss-Jordan steps in order at 16 MiB), which
 // ai: the cores make as fast or faster than the GPU on every device measured, once, at the start; the blocks, every
-// ai: frame, are independent XORs the GPU takes off the CPU (the S26 sending LIZARD-1024 x 2 at 60: 1.85 to 0.57 core-ms
-// ai: a frame). STATUS "RaptorQ's encoder on the GPU in the sender" (a GPU solve built, measured and taken out).
+// ai: frame, are independent XORs the GPU takes off the CPU (the S26 sending two codes of 1,024 sub-channels at 60:
+// ai: 1.85 to 0.57 core-ms a frame). STATUS "RaptorQ's encoder on the GPU in the sender" (a GPU solve built, measured and taken out).
 // ai: Memory: the file's symbols must fit one buffer and a share of the device's memory (a quarter where the device
 // ai: shares the system's, a half on a discrete one; create says why not), else the CPU's path (its spill past RAM).
 // ai: Threads: create anywhere; put on any thread (a worker; on a discrete GPU it waits for a free slot and for its copy:

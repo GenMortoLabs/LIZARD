@@ -94,7 +94,7 @@ static void fileChecks(const XferProgress& p, const std::vector<uint8_t>& file, 
   expect(p.done && !p.path.empty(), "done, file at " + p.path);
   expect(out == file, "byte-exact: " + std::to_string(out.size()) + " of " + std::to_string(file.size()) + " B");
   expect(p.root == root && root == hex, "root verified: BLAKE3(file) = header root = sender root " + root.substr(0, 16));
-  expect(p.name == "check-9MB.bin" && p.length == file.size() && p.sourceBlocks == 3, "header: " + p.name + ", " + std::to_string(p.length) + " B, " + std::to_string(p.sourceBlocks) + " chunks");
+  expect(p.name == "check-9MB.bin" && p.length == file.size() && p.sourceBlocks == 3, "header: " + p.name + ", " + std::to_string(p.length) + " B, " + std::to_string(p.sourceBlocks) + " source blocks");
 }
 
 int main(int argc, char** argv) {
@@ -132,7 +132,7 @@ int main(int argc, char** argv) {
   if (const auto bad = slurp(dir + "/bad.bin"); !bad.empty()) {
     XferRx rx(dir + "/store-bad", log);
     rx.keepSbs(true);   // ai: the per-source block list (r.p.per) below
-    printf("file stream with one wrong block of chunk 1:\n");
+    printf("file stream with one wrong block in source block 1:\n");
     Run r = feed(rx, bad);
     compare("bad", r.got, ref["bad"], !inlineSolves());
     // ai: the root not made (one block of source block 1 wrong): the file refused whole, every source block collecting

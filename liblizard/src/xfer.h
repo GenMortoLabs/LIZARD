@@ -44,7 +44,7 @@
 // default client compresses a file with zstd before it enters the transfer) hands the transfer the compressed file,
 // and the length, root and chaining values are of the bytes handed over. So every source block but the last is 2^sb_log2
 // bytes and every source block's source symbols follow from the file's length: a receiver builds any source block's decoder from the
-// header.
+// session header.
 //
 // ---- The session header (bare id XFER_ID_HEADER = 0xffff000000 under the session's TOI), 460 bytes ----
 // A send's one plain block, its bootstrap (2026-11-20 evening): the session's description, one CBOR map (RFC 8949) from
@@ -137,7 +137,7 @@ typedef uint64_t xfer_toi_t;
 #define XFER_ID_HEADER ((xfer_id_t)XFER_CONTROL << XFER_ESI_BITS)
 #define XFER_ESI_MASK ((1u << XFER_ESI_BITS) - 1u)
 #define XFER_TOI_MASK (((xfer_toi_t)1 << XFER_TOI_BITS) - 1u)
-// XFER_KIND_RESERVED: a control id other than the header's, which a receiver ignores.
+// XFER_KIND_RESERVED: a control id other than the session header's, which a receiver ignores.
 enum { XFER_KIND_RESERVED = -1, XFER_KIND_DATA = 0, XFER_KIND_HEADER = 1 };
 static inline xfer_id_t xfer_id(uint32_t sbn, uint32_t symbol) { return (xfer_id_t)sbn << XFER_ESI_BITS | (symbol & XFER_ESI_MASK); }
 static inline uint32_t xfer_id_sbn(xfer_id_t id) { return (uint32_t)(id >> XFER_ESI_BITS) & XFER_CONTROL; }
@@ -187,7 +187,7 @@ size_t xfer_sb_len(const xfer_header_t *h, uint32_t index);
 // The source symbols of `len` bytes, ceil(len / 460): a source block's K.
 uint32_t xfer_symbols(size_t len);
 
-// Fills a header for a file of `length` bytes: hash, source block count; everything else is the caller's (the root,
+// Fills a description for a file of `length` bytes: hash, source block count; everything else is the caller's (the root,
 // the name and the compression). 0, or -1 for a length or source block size the layout cannot carry.
 int xfer_header_init(xfer_header_t *h, uint64_t length, int sb_log2);
 // A session header read (xfer_session_parse): the description's offset and bytes.
@@ -245,7 +245,7 @@ void xfer_b3_hash(const uint8_t *in, size_t len, uint8_t out[XFER_CV]);
 void xfer_b3_subtree(const uint8_t *in, size_t len, uint64_t counter, int root, uint8_t out[XFER_CV]);
 
 // The test stream, the reference tools' and no part of the format (since 2026-11-20): data blocks
-// under a TOI the sender draws, as any send's, no header; block id i's payload the first len bytes of BLAKE3's extended
+// under a TOI the sender draws, as any send's, no session header; block id i's payload the first len bytes of BLAKE3's extended
 // output of its bare id (its source block and symbol, bytes 0 to 4) as five little-endian bytes, the TOI no part. A
 // function of the id alone, so a receiver that knows it tells a test frame from its payloads without being told which
 // frame carried it (src/xfer.h stream_matches; the web's sim/ob.mjs blockJudge); BLAKE3, the transfer's own hash, so the library

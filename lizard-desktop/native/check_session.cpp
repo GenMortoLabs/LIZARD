@@ -31,7 +31,7 @@
 // ai:                session of this process receives on the folder, done once that session is let go on a thread of
 // ai:                its own and closing (its close waited for, not refused)
 // ai:   reconfigure  a 1 MB file part in on 1:1, the receiver made again for 2:1 and back: the transfer goes on (one
-// ai:                header read, no resume) and finishes, byte-equal in kept/; with the file in and the camera started
+// ai:                session header read, no resume) and finishes, byte-equal in kept/; with the file in and the camera started
 // ai:                again, 2:1 and back keep it (the stats' file verified) and nothing is taken again (one take)
 // ai:   kept         the user's settings set again after each start (session.h set): the simulated camera's
 // ai:                exposure set while streaming, another while stopped (kept), each in force after a start, a
@@ -108,11 +108,11 @@ struct Cam {
 // ai: The scenes, sized for the machines the checks run on (2026-10-25: CI's runners have 4 vCPUs, macOS's 3, where a
 // ai: 1920 x 1080 camera at 60 cannot be rendered while the CPU decoder runs; simulated on a Ryzen 9950X: 37 a second
 // ai: on 4 of its threads, 30 on 3). SMALL, every case's but halves' and 1080's: a 960 x 540 camera free at 60
-// ai: filming a code of size 8 (LIZARD-128) in the 128 ring (the default), painted 30 a second on a 60 Hz display; the
+// ai: filming a code of size 8 (128 sub-channels) in the 128 ring (the default), painted 30 a second on a 60 Hz display; the
 // ai: frame resolves it (10 of its 16 blocks a capture, the clean captures' share at 30 painted) and 3 threads of that
 // ai: machine render and decode it at the camera's rate (a render in 6 ms, 1.2 CPUs in all). PAIR: two codes of size
-// ai: 4 (LIZARD-64) side by side, which each 480 x 480 half of the 2:1 crop resolves (LIZARD-128 a code read 6 of 16 a
-// ai: half). HD: the full-HD camera and the sender page's code of size 30 (LIZARD-480), whose rate there is what the
+// ai: 4 (64 sub-channels) side by side, which each 480 x 480 half of the 2:1 crop resolves (a code of size 8 read 6 of 16 a
+// ai: half). HD: the full-HD camera and the sender page's code of size 30 (480 sub-channels), whose rate there is what the
 // ai: machine renders (Room).
 const Cam SMALL{"blocks=8 fps=30 hz=60 w=960 h=540"};
 const Cam PAIR{"blocks=4 codes=2 fps=30 hz=60 w=960 h=540"};
@@ -734,11 +734,11 @@ bool partialCase(Run& r) {
 
 // ai: The transfer across reconfigures (session.h reconfigure, receiver.h create's from): a 1 MB file part in on 1:1,
 // ai: the receiver made again for 2:1 (where the one centred code is in neither half: nothing read) and back: the new
-// ai: receivers go on with the transfer in hand, its part kept through 2:1 in the stats (one header read, no resume),
+// ai: receivers go on with the transfer in hand, its part kept through 2:1 in the stats (one session header read, no resume),
 // ai: and the file comes whole once, byte-equal in kept/. Then, the file in (the camera stopped for it, which lets its
 // ai: TOIs go: the same file is received again, as a second download of it is) and the camera started again, made
 // ai: again for 2:1 and back: a new transfer of it in the stats after each, not verified, the one take in kept/; back on
-// ai: 1:1 with the code in view the file comes whole a second time, byte-equal, its own take (two headers, two
+// ai: 1:1 with the code in view the file comes whole a second time, byte-equal, its own take (two session headers, two
 // ai: "verified" lines), and the camera stops for it as for the first.
 bool reconfigureCase(Run& r) {
   const char* c = "reconfigure";
@@ -800,7 +800,7 @@ bool reconfigureCase(Run& r) {
                          (s->streaming() ? "still streaming" : "stopped") + ", phase " + text(j, "phase"), &log);
   for (const std::string& take : keptPaths(data))
     if (slurp(fs::u8path(take)) != slurp(src)) return r.fail(c, take + " differs from the file sent", &log);
-  return r.ok(c, fmt("%.0f", part * 100) + "% in on 1:1, then 2:1 for 1.5 s (the part kept, " + fmt("%.0f", kept * 100) + "%) and back: the transfer went on (one header, no resume), the file whole " +
+  return r.ok(c, fmt("%.0f", part * 100) + "% in on 1:1, then 2:1 for 1.5 s (the part kept, " + fmt("%.0f", kept * 100) + "%) and back: the transfer went on (one session header, no resume), the file whole " +
                      fmt("%.1f", secs) + " s later, byte-equal in kept/; with the file in (its TOIs let go), started again, 2:1 and back: a new transfer each time, "
                      "then the file whole again " + fmt("%.1f", again) + " s later, its own take, both byte-equal, the camera stopped for it (simulated: " + spec.substr(0, spec.find(" file=")) + ", a 1,000,000 B file)");
 }

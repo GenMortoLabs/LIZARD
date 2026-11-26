@@ -39,7 +39,8 @@ Built packages also carry what their build fetches, under its own license: the d
 includes a Java runtime from OpenJDK (GPLv2 with the Classpath Exception; its notices are in the package under
 lib/runtime/legal), Compose Multiplatform and Kotlin (Apache License 2.0) and Compose's Skia (BSD 3-Clause,
 lizard-desktop/packaging/skia.LICENSE); the Android app includes AndroidX and
-Jetpack Compose (Apache License 2.0); the generators use naga (MIT or Apache License 2.0).
+Jetpack Compose (Apache License 2.0); the GPU kernels are compiled by Slang's slangc (Apache License 2.0 with LLVM
+Exception).
 
 The desktop app's Windows and macOS packages also carry, beside its native library and loaded at run time, libusb
 (LGPL 2.1 or later) and Aravis (LGPL 2.1 or later) with the libraries Aravis loads: GLib (LGPL 2.1 or later), libxml2

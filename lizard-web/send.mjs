@@ -3,7 +3,7 @@
 // ai: encodes and paints the test stream or a file picked from this device with no server.
 // ai: For a user the page is a file, several or a folder (bundled as one tar, the C's: sim/ob.mjs bundle): choose or drop them, Start,
 // ai: Fullscreen, Stop, the version picked from the window over
-// ai: the whole ladder (up to LIZARD-560 until 2026-09-29, APP_TOP). The lab's switches are in the folds (Code, Refresh,
+// ai: the whole ladder (up to 560 sub-channels until 2026-09-29, APP_TOP). The lab's switches are in the folds (Code, Refresh,
 // ai: Performance, Developer Tools; Layout merged into Code 2026-11-13), their ids the URL presets.
 import { init as initOb, bundle } from "../liblizard/sim/ob.mjs";
 import { VERSIONS, NAME, SAMPLES, SPAN, N_FOR, RINGS, RING_DEFAULT, LIZARD_BITMAP, MODULES, OB_QUIET, blocksFor, STEP, BLOCKS_DEFAULT, PAYLOAD, GAP_MODULES } from "../liblizard/sim/ob.mjs";
@@ -50,7 +50,7 @@ let running = false, live = false, cycle = 0, dataSent = 0, dataWin = 0;
 let paused = false;
 
 // A plain grey LIZARD symbol, the default and the one that gets expensive, is encoded and turned into pixels in a
-// worker (lizard-web/send-worker.mjs), in wasm, a few frames ahead: at LIZARD-1024 that was 45 ms a frame on this thread
+// worker (lizard-web/send-worker.mjs), in wasm, a few frames ahead: at 1024 sub-channels that was 45 ms a frame on this thread
 // ai: (2026-09-23) and is now a putImageData here.
 const AHEAD = 3;
 // ai: The rejection a stop hands a reply still awaited: not an error, so nothing is said about it.
@@ -90,7 +90,7 @@ function swCall(msg, transfer = []) {
 }
 
 // ai: The GPU encoder (Performance's #enc, 2026-09-29; gpu/encoder.mjs), for a PC with a good GPU: the sender
-// ai: had lagged at LIZARD-1024. Its latency matters little and a dropped frame does, so frames go in batches (16, fewer
+// ai: had lagged at 1024 sub-channels. Its latency matters little and a dropped frame does, so frames go in batches (16, fewer
 // ai: where the device's memory holds fewer: cfg.batch): the worker makes a batch's blocks alone, the page encodes the batch on
 // ai: the device into one of its configuration's two halves as it arrives, and presents a frame's slot on #cg when the
 // ai: frame is due, two batches asked for ahead (up to 32 frames: a stall anywhere is absorbed there, not dropped);
@@ -108,7 +108,7 @@ const batchOf = new Map(), checked = new Set(), encodeQueue = [];
 // ai: animation frame submits encodes (whole sub-batches, gpu/encoder.mjs) while their measured GPU time (the
 // ai: configuration's frameMs) fits half the interval between animation frames, at least one frame an animation frame
 // ai: (one a frame until the configuration's first measurement), and a frame is ready once its encode is submitted.
-// ai: Encoding a batch of 16 in one submission (85 ms at LIZARD-1024 on the iGPU) showed 53.5 of 60 frames a second with
+// ai: Encoding a batch of 16 in one submission (85 ms at 1024 sub-channels on the iGPU) showed 53.5 of 60 frames a second with
 // ai: none late on the page (2026-09-29): the presents waited on the device. false: the GPU was given up (the run restarts).
 // ai: tickMs is the display's refresh, measured: a running mean of the animation frames' intervals, each over the
 // ai: refreshes it spans (a frame the browser missed counts as two), so it stays the refresh when frames drop.
@@ -230,9 +230,9 @@ function showBlocks() {
   $("blocksOut").textContent = blocksText(b);
 }
 // ai: the title says "Blocks a frame", so the value is the count and its bytes alone, which fit beside it in the 20rem column
-// ai: "54, 25.3 KB": the blocks a frame of the slider's size carries (the format's rate profile, 2026-10-07: 54 at
-// ai: its 30, LIZARD-480) and what they hold, under the title "Blocks" (2026-10-05; "60 blocks, ..." before); with Show
-// ai: statistics off (2026-11-07) the title "Density" and the bytes alone, "25.3 KB"; send.html's inline script draws the
+// ai: "57, 26.2 KB": the blocks a frame of the slider's size carries under the default senders' layout (57 at version
+// ai: 30, 480 sub-channels; the rate profile's from 2026-10-07, 54 there then) and what they hold, under the title "Blocks" (2026-10-05; "60 blocks, ..." before); with Show
+// ai: statistics off (2026-11-07) the title "Density" and the bytes alone, "26.2 KB"; send.html's inline script draws the
 // ai: same before the first paint, from build/blocks.js (the C's counts, written beside build/format.mjs)
 const statsOn = () => $("stats").value === "1";
 const blocksText = (v) => { const b = blocksFor(STEP * v), kb = `${((b * PAYLOAD) / 1000).toFixed(1)} KB`; return statsOn() ? `${b}, ${kb}` : kb; };
@@ -251,13 +251,13 @@ $("stats").addEventListener("change", () => { showStatsLabels(); showDetails(); 
 $("blocks").addEventListener("input", () => { $("blocksOut").textContent = blocksText(+$("blocks").value); });
 $("blocks").addEventListener("change", () => { $("subch").value = String(STEP * +$("blocks").value); $("subch").dispatchEvent(new Event("change")); });
 $("subch").addEventListener("change", showBlocks);
-// ai: The page's defaults are LIZARD-480 at 60 painted a second (2026-10-01, the night the Android app, its camera's
+// ai: The page's defaults are 480 sub-channels (version 30) at 60 painted a second (2026-10-01, the night the Android app, its camera's
 // ai: phase held, read 93 to 95% of it; auto and 24 a second before), in send.html
 // ai: itself since 2026-10-02 (#subch 480, #fps 60: set here, after the page was drawn, they flashed auto first). A
 // ai: setting the user changed is kept over these (persist, below), and a URL preset over that.
 
-// A LIZARD file goes as a chunked transfer (the C's, lizard.h liz_tx): source blocks of 2^chunk bytes (?chunk=10..24, 16 MiB unless
-// ai: asked), a fountain each, the header in the light, and only there: the receiver reads it blind
+// A file goes as a RaptorQ transfer (the C's, lizard.h liz_tx): source blocks of 2^k bytes (?chunk=10..24 names k, 16 MiB unless
+// ai: asked), a fountain each, the session header in the light, and only there: the receiver reads it blind
 // ai: (2026-09-26).
 const URLP = new URLSearchParams(location.search), SB_LOG2 = +URLP.get("chunk") || null;   // ai: null: src/xfer.h xfer_sb_log2_for's
 // ai: ?cores=<n>: the C's sending end's workers (the lab's: a phone's count on a desktop); the worker's rule without it
@@ -270,8 +270,8 @@ const FIT = URLP.get("fit") ?? "stretch", SURROUND = URLP.get("bg") ?? "none";
 // ai: block's payload is BLAKE3 of its id (liblizard/src/xfer.h stream_fill, sim/ob.mjs frameBlocks), which the receiver
 // ai: judges from the light.
 function spec() {
-  // ai: The format's rate profile (the codec's, from the sub-channel count: src/lizard_phy.c lizard_tiers_for, four rates
-  // ai: since 2026-10-08), equal power, soft LDPC: the power tilt and RS(80,64) lost (research/10).
+  // ai: The default senders' layout (the codec's, from the sub-channel count: src/lizard_phy.c lizard_tiers_for, four
+  // ai: rates since 2026-10-08), equal power, soft LDPC: the power tilt and RS(80,64) lost (research/10).
   // n is derived from the version (N_FOR in sim/ob.mjs) and is never chosen here.
   const subch = +$("subch").value, n = N_FOR(subch);
   // ai: The span of the ring Code names, or of the default ring, the same for every picture (sim/ob.mjs
@@ -536,7 +536,7 @@ async function start() {
   showEnc();
   showBlocks();
   // ai: length: the bytes the transfer carries, the file packed where that paid (core/tx/pack.h)
-  const xferLine = made.xfer ? `\nfile ${file.size} B${made.xfer.length !== file.size ? `, ${made.xfer.length} B packed (zstd)` : ""}: ${made.xfer.sourceBlocks} chunk${made.xfer.sourceBlocks === 1 ? "" : "s"} of 2^${made.xfer.sbLog2}, BLAKE3 ${made.xfer.root.slice(0, 16)}..., seed ${made.xfer.seed}, header in the light` : "";
+  const xferLine = made.xfer ? `\nfile ${file.size} B${made.xfer.length !== file.size ? `, ${made.xfer.length} B packed (zstd)` : ""}: ${made.xfer.sourceBlocks} chunk${made.xfer.sourceBlocks === 1 ? "" : "s"} of 2^${made.xfer.sbLog2}, BLAKE3 ${made.xfer.root.slice(0, 16)}..., seed ${made.xfer.seed}, session header in the light` : "";
   // What the window chose, so the guess is visible rather than implied. The capture is an assumption, not a measurement.
   const auto = () => {
     const r = room(), squeezed = SAMPLES(shown.n, ringOf(shown)) > r;
@@ -545,7 +545,7 @@ async function start() {
   };
   // ai: The test stream starts at a random id each start (under 2^30, clear of the control ids), so a receiver that saw an
   // ai: earlier start reads the new one as new without being told: the blind receiver's dedupe has no other signal. A
-  // ai: file's ids are its transfer's (src/xfer.h), told apart by its header's root.
+  // ai: file's ids are its transfer's (src/xfer.h), told apart by their TOI, the file's content's.
   seq = 0; nextId = cfg.mode === "test" ? Math.floor(Math.random() * 2 ** 30) : 0; image = null; painted = 0; paintMs = encMs = 0; lastReport = performance.now(); lastTick = 0; lastPaint = 0; held.fill(0); rafGaps.length = 0; drawFps = 0;
   let next = performance.now(), samples = 0;
   const tick = (now) => {
@@ -608,10 +608,10 @@ async function start() {
       const line = `${auto().slice(1)}\n${cfg.label}${xferLine}${passLine}\n${samples} x ${samples} samples with the quiet zone${cfg.codes > 1 ? `, ${cfg.codes} side by side` : ""}, ${$("tx").dataset.scale} device px per cell\n${cfg.codes > 1 ? `${cfg.codes} x ` : ""}${cfg.blocksPerFrame} x ${cfg.usefulBytes} B = ${cfg.codes * cfg.blocksPerFrame * cfg.usefulBytes} B per frame\npainted ${(painted / dt).toFixed(1)}/s of ${$("fps").value} asked (${how})` +
         `\nworker ${ahead.size} ready ahead, ${behind} animation frames found nothing ready\nanimation frames ${afps.toFixed(1)} a second, the screen ${(1000 / tickMs).toFixed(1)} Hz by their intervals; pictures held 1, 2, 3, 4+ refreshes: ${held.join(", ")}\n${encLine}`;
       $("tx").textContent = line;
-      // ai: the new data blocks the pictures carried (the worker's data: a header or repeated block none; Rate
-      // ai: refresh's repeats add nothing), as the native sender's offeredKBs
+      // ai: the new data blocks the pictures carried (the worker's data: a session header or repeated block none;
+      // ai: Refresh's repeats add nothing), as the native sender's offeredKBs
       offeredKBs = (dataWin / dt) * cfg.usefulBytes / 1000;
-      // ai: #tx's first line names the format (auto(): "LIZARD-480 (54 blocks), picture ..."; the lab line #lab did until
+      // ai: #tx's first line names the format (auto(): its name and its blocks, then the picture; the lab line #lab did until
       // ai: 2026-10-02, repeating #nums' rate and pass: deleted). The user's figure (#nums): the offered rate alone (the
       // ai: pass went to #tx on 2026-10-05).
       passTime = passSecs; showDetails();
@@ -1015,7 +1015,7 @@ const showFps = () => { $("fpsOut").textContent = `${+$("fps").value}`; };   // 
 for (const ev of ["input", "change"]) $("fps").addEventListener(ev, showFps);
 $("fps").addEventListener("change", () => sendClock());
 // ai: Refresh's delays (2026-11-17; the C's rule, ob.mjs Refresh over core/tx/refresh.h; the native sender's setRefresh; Rate refresh's four 1-to-4 sliders
-// ai: of 2026-11-12 before): FPS is the clock, and four sliders 1 to 60 the pictures between new blocks of 6/7, 3/4, 2/3
+// ai: of 2026-11-12 before): FPS is the clock, and four sliders 1 to 30 the pictures between new blocks of 6/7, 3/4, 2/3
 // ai: and 1/2 (6/7 and 3/4 on one from 2026-11-17 to 11-22, while their tails carried the pilots), each label the bare
 // ai: count as FPS's; kept as the other settings (send:<id>). A release tells the worker the four, which applies them
 // ai: from the next frame it makes; every start sends them too.
@@ -1045,7 +1045,7 @@ registerApp();
 
 // The surround: clutter painted on the canvas behind the symbol, filling <main> up to the symbol's own painted
 // margin. A busy page is the channel the decoder is judged on (the training scenes carry the same kinds,
-// gpu/cnn/assemble.mjs), and every recorded run so far had a white surround, so this is how a recording gets
+// scripts/gpu/cnn/assemble.mjs), and every recorded run so far had a white surround, so this is how a recording gets
 // the honest version. Drawn from a fixed seed (?bgseed=n) so a recording's surround can be made again; redrawn
 // when the room changes. The symbol's canvas is above it and untouched.
 const bgc = $("bgc"), bgx = bgc.getContext("2d");
@@ -1192,7 +1192,7 @@ $("inkTile").onclick = () => openPicker("ink");
 $("paperTile").onclick = () => openPicker("paper");
 showColours();
 // ai: A preset that is no format (?subch=24, ?subch=1088, ?subch=auto) is no symbol: back to the page's default,
-// ai: LIZARD-480 (the library's default size, lizard.h LIZ_BLOCKS_DEFAULT; #subch's own), and say so, rather than paint it; a kept "auto" (the slider's first step until
+// ai: 480 sub-channels (version 30, the library's default size, lizard.h LIZ_BLOCKS_DEFAULT; #subch's own), and say so, rather than paint it; a kept "auto" (the slider's first step until
 // ai: 2026-11-07) goes back to it quietly.
 if (!VERSIONS.includes(+$("subch").value)) {
   const d = STEP * BLOCKS_DEFAULT;

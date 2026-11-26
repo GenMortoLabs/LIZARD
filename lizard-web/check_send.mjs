@@ -1,16 +1,16 @@
 // ai: Does the sender page stand alone (2026-09-26)?
 // ai: A plain static file server (no /api: every such request is answered 404 and logged) serves lizard/ to headless
 // ai: Chrome, driven over the DevTools protocol (phone.mjs on a local port), its window 1920 x 1080. Six cases: the
-// ai: test stream at LIZARD-96 and at LIZARD-64, LIZARD-96 carrying a 50,000-byte file chosen through the file input
+// ai: test stream at 96 and at 64 sub-channels, 96 sub-channels carrying a 50,000-byte file chosen through the file input
 // ai: (DOM.setFileInputFiles), and the test stream at the page's default with no preset (?payload=test&auto), which must
-// ai: be LIZARD-480 (send.html #subch; until 2026-11-07 the page's auto, the library's pick for the room it measured),
-// ai: then LIZARD-272 with two codes (&codes=2): the canvas 2:1, each half read on its own,
+// ai: be 480 sub-channels (send.html #subch; until 2026-11-07 the page's auto, the library's pick for the room it measured),
+// ai: then 272 sub-channels with two codes (&codes=2): the canvas 2:1, each half read on its own,
 // ai: the right half's word the same and none of its ids the left's (no browser decodes two codes; the C here reads
-// ai: each half as a native receiver would), and LIZARD-480 again, its density changed while it runs (below). The
+// ai: each half as a native receiver would), and 480 sub-channels again, its density changed while it runs (below). The
 // ai: canvas is read at its own pixels, so a format larger than the window reads the same. Each time the page's canvas is
 // ai: read back as luma, padded with white as the page's surround is, and decoded by the C told nothing (sim/ob.mjs
 // ai: LizardAny, its blocks judged from the light by blockJudge): the word must name the version painted (it states no rate), the blocks must verify, the state line
-// ai: must say what is sent, and for the file one of the frames read must carry its header block, whose name, length and
+// ai: must say what is sent, and for the file one of the frames read must carry its session header, whose name, length and
 // ai: BLAKE3 root (the C's receiving end's read, sim/ob.mjs Receiver) are the file's, or, for prose the page packs (the
 // ai: C's pack, core/tx/pack.h), its packed stream's, received whole and unpacked by the C back to the prose. Then the server's log: no request under /api (the
 // ai: sender posts no development log since 2026-10-22). Exit 1 on any failure. About 10 s; 21 s with ENC=gpu (SwiftShader).
@@ -23,14 +23,14 @@
 // ai: it is presented (drawn later it reads transparent), so it is drawn into a 2D canvas inside an animation frame,
 // ai: after the page's own tick in the same frame, on a frame in which the page presented (else the next one).
 // ai: The sixth case (2026-09-29), in both arms, takes the two changes a running stream meets that the five above never
-// ai: make: a re-pick and a new display rate. LIZARD-480 is read once, then Density goes to LIZARD-272 as a release of
+// ai: make: a re-pick and a new display rate. The code at 480 sub-channels is read once, then Density goes to 272 as a release of
 // ai: the slider gives it (its change event; until 2026-11-07 a smaller viewport re-picked it under the page's auto):
 // ai: send.mjs repick, which is the worker's respec and, under the GPU encoder, a new configuration made and
 // ai: checked against the C while the frames already asked for present from the old one's slots, the old one released
 // ai: after its last. The canvas is grabbed from the change on: every grab until the new version shows must read the old
 // ai: version or the new with 0 bad (the frames in flight: AHEAD, 3, on wasm, up to two batches of 16 under
 // ai: the GPU encoder; a GPU canvas with nothing presented for 120 animation frames, while the new configuration is made,
-// ai: is counted, not judged), and the first frame at the new version (LIZARD-272, n = 768, in the 128 ring) must read it, its blocks verified, 0 bad, off the arm's
+// ai: is counted, not judged), and the first frame at the new version (version 17, 272 sub-channels, n = 768, in the 128 ring) must read it, its blocks verified, 0 bad, off the arm's
 // ai: canvas with the state line still sending, and its ids all above every id read before (send.mjs nextId: a re-pick
 // ai: changes the blocks a frame, and ids counted from seq would come back as repeats). The page's report after it (#tx
 // ai: and #nums, written together once a second, so a grab can hold the one from before the change) must name it in #nums
@@ -41,17 +41,17 @@
 // ai: restated into the border's word before).
 // ai: Each wait is bounded (60 s for the re-pick, SwiftShader's compile and check at the new picture inside it; 30 s for
 // ai: the rate), and how long each change took to reach the canvas is printed. The C's blind decoder missed a few clean
-// ai: frames (2026-09-29, the C's own paint of the test stream, whole pixels in white: 8 of 2,000 at LIZARD-208 and 3 of
-// ai: 1,000 at LIZARD-480, each a false hold in the 32 ring, no word, no block, where a decoder told the version reads
+// ai: frames (2026-09-29, the C's own paint of the test stream, whole pixels in white: 8 of 2,000 at 208 sub-channels and 3 of
+// ai: 1,000 at 480 sub-channels, each a false hold in the 32 ring, no word, no block, where a decoder told the version reads
 // ai: every block; 0 of 8,000 such frames since the finder's hold at equal significance, 2026-10-04, and the 32 ring gone
-// ai: since 2026-10-25, though 4 of 19,776 at LIZARD-416 on 1,296 px frames still read no word), which the case's
+// ai: since 2026-10-25, though 4 of 19,776 at 416 sub-channels on 1,296 px frames still read no word), which the case's
 // ai: twenty-odd grabs could meet: a grab on the
 // ai: way with no word is decoded told at the old and new versions, and read so it is printed as missed, not failed; a frame no decoder reads still fails. The first five
 // ai: cases judge one grab each blind, a missed one read told and grabbed again (below).
 // ai: Bundles (2026-10-16; the C's since 2026-11-25, sim/ob.mjs bundle over lizard.h liz_bundle_*): two files through the file input (one transfer, "check-send.bin and 1 more.tar")
 // ai: and a folder of two, one in a subfolder, through the folder input (check-folder.tar), each case's header the
 // ai: name, length and root of the tar the C lays out in node of the same files and times.
-// ai: Spacing and Margin (2026-10-23, send.html's sliders; a gap slider from 2026-10-03): LIZARD-480 with one code at a
+// ai: Spacing and Margin (2026-10-23, send.html's sliders; a gap slider from 2026-10-03): 480 sub-channels with one code at a
 // ai: margin of 20; two codes again at spacings 4 and 44 (&spacing=), each canvas's
 // ai: gap between the painted squares spacing - 4 modules within half a module and both halves read blind; then the
 // ai: spacing moved to 8 while it runs (the slider's change event), grabbed until the canvas's gap is 4 (5 s at most),
@@ -208,12 +208,12 @@ const decoded = (g, r) => `canvas ${g.w} x ${g.h}, picture n = ${r.n}, word ${r.
 const pageLine = (g) => `  page: ${g.state} | ${JSON.stringify(g.dt)} | ${g.tx.split("\n").slice(0, 3).join(" | ")} | ${g.tx.split("\n").find((l) => l.startsWith("painted ")) ?? "no painted line"} | ${encoderOf(g).line} (#${g.which})`;
 
 const faults = [];
-// ai: 496 (version 31, an odd version, 60 blocks under the rate profile): set as the slider sets it (488, version 61 of
+// ai: 496 (version 31, an odd version, 60 blocks under the default senders' layout): set as the slider sets it (488, version 61 of
 // ai: the 8-sub-channel ladder, from 2026-10-01 to 2026-10-29)
 for (const c of [{ subch: 96 }, { subch: 64 }, { subch: 496 }, { subch: 96, file: true }, { subch: 96, file: true, big: true }, { subch: 96, file: true, prose: true }, { subch: 96, file: true, bundle: "files" }, { subch: 96, file: true, bundle: "folder" }, { subch: "default" }, { subch: 480, margin: 20 }, { subch: 272, codes: 2 }, { subch: 272, codes: 2, spacing: 4 }, { subch: 272, codes: 2, spacing: 44, respacing: 8 }, { subch: 480, midStream: true }]) {
   const codes = c.codes ?? 1;
   const bun = c.bundle ? BUNDLES[c.bundle] : null;
-  let name = `LIZARD-${c.subch}${bun ? `, ${bun.made.name} (${bun.made.files} files, ${bun.bytes.length} B)` : c.big ? `, a ${bigBytes.length} B file of 4 chunks` : c.prose ? `, ${proseBytes.length} B of prose, packed` : c.file ? `, a ${FILE_BYTES} B file` : ", test stream"}${c.margin !== undefined ? `, margin ${c.margin}` : ""}${c.spacing !== undefined ? `, spacing ${c.spacing}` : ""}`;
+  let name = `${c.subch === "default" ? "the page's default" : `${c.subch} sub-channels`}${bun ? `, ${bun.made.name} (${bun.made.files} files, ${bun.bytes.length} B)` : c.big ? `, a ${bigBytes.length} B file of 4 source blocks` : c.prose ? `, ${proseBytes.length} B of prose, packed` : c.file ? `, a ${FILE_BYTES} B file` : ", test stream"}${c.margin !== undefined ? `, margin ${c.margin}` : ""}${c.spacing !== undefined ? `, spacing ${c.spacing}` : ""}`;
   await navigate(s, `http://127.0.0.1:${HTTP}/lizard-web/${process.env.APP ? "app/" : ""}send.html?${c.subch === "default" ? `fps=${FPS}&payload=test&auto` : `subch=${c.subch}&fps=${FPS}${c.file ? "&payload=file" : "&payload=test&auto"}`}${codes > 1 ? `&codes=${codes}` : ""}${c.margin !== undefined ? `&margin=${c.margin}` : ""}${c.spacing !== undefined ? `&spacing=${c.spacing}` : ""}${GPU ? "&enc=gpu" : ""}`);
   if (c.file) {
     // ai: The file picked as a user picks one: into the file input, then the start button.
@@ -231,9 +231,9 @@ for (const c of [{ subch: 96 }, { subch: 64 }, { subch: 496 }, { subch: 96, file
     if (await evaluate(s, `!!document.getElementById("first")`)) faults.push(`${name}: a first-send question is back`);
   }
   if (!(await waitPainted())) { faults.push(`${name}: the page never said it painted: ${await evaluate(s, `document.getElementById("tx").textContent`)}`); continue; }
-  // ai: The default case's version: the page's own, LIZARD-480 (send.html #subch), with no preset.
+  // ai: The default case's version: the page's own, 480 sub-channels (version 30; send.html #subch), with no preset.
   let subch = c.subch;
-  if (subch === "default") { subch = 480; name = "the page's default, LIZARD-480, test stream"; }
+  if (subch === "default") { subch = 480; name = "the page's default, 480 sub-channels, test stream"; }
   if (c.midStream) name += ", before a new density and a new rate";
   // ai: For the file, frames until one carries the header (a control block every few frames at this size); else one.
   // ai: A grab a half of which the C's blind decoder reads no word on (its miss on a few clean frames, above) is decoded
@@ -295,8 +295,8 @@ for (const c of [{ subch: 96 }, { subch: 64 }, { subch: 496 }, { subch: 96, file
     for (let f = 0, left = want.size; left && f < 200000; f++) for (const id of ref.frameIds(64)) if (want.get(id) === null) { want.set(id, ref.block(id, new Uint8Array(PAYLOAD))); left--; }
     const sourceBlocks = new Set(data.map((b) => idSbn(b.id))), differ = data.filter((b) => { const r = want.get(b.id); return !r || b.bytes.some((v, i) => v !== r[i]); }).length;
     ref.free();
-    console.log(`  the pool's blocks: ${data.length} data blocks of ${sourceBlocks.size} chunks held to the serial sender's, ${differ} differ`);
-    if (!data.length || sourceBlocks.size < 2 || differ) faults.push(`${name}: ${data.length} data blocks of ${sourceBlocks.size} chunks read, ${differ} not the serial sender's`);
+    console.log(`  the pool's blocks: ${data.length} data blocks of ${sourceBlocks.size} source blocks held to the serial sender's, ${differ} differ`);
+    if (!data.length || sourceBlocks.size < 2 || differ) faults.push(`${name}: ${data.length} data blocks of ${sourceBlocks.size} source blocks read, ${differ} not the serial sender's`);
   }
   if (c.prose && !packedOk) faults.push(`${name}: the prose's packed stream (the C's pack) not read back to the prose`);
   if (!headerOk) faults.push(`${name}: the header read is not the file's (want ${sent.name}, ${sent.bytes.length} B, root ${root.slice(0, 16)}..., compression ${sent.compression})`);
@@ -335,8 +335,8 @@ for (const c of [{ subch: 96 }, { subch: 64 }, { subch: 496 }, { subch: 96, file
     const n2 = `${name}, the spacing moved to ${c.respacing} (a gap of ${regap}) while running`;
     console.log(`${n2}: ${((Date.now() - t0) / 1000).toFixed(1)} s, gap ${mods.toFixed(2)} modules, halves ${o.halves.map((h) => `version ${h.fmt?.version ?? "none"} ${h.seen} verified ${h.bad} bad`).join(", ")}`);
     if (Math.abs(mods - regap) > 0.5) faults.push(`${n2}: the gap is ${mods.toFixed(2)} modules after 5 s`);
-    // ai: every block of the half: the format's rate profile's count for the version its word names (2026-10-07;
-    // ai: the version itself before, one 8-sub-channel block a version)
+    // ai: every block of the half: the default senders' layout's count for the version its word names (the rate
+    // ai: profile's from 2026-10-07; the version itself before, one 8-sub-channel block a version)
     for (const [k, h] of o.halves.entries()) if (!(h.fmt && h.seen > 0 && h.bad === 0 && h.seen === blocksFor(subchOf(h.fmt.version)))) faults.push(`${n2}: half ${k} read ${h.seen} blocks of ${h.fmt ? blocksFor(8 * h.fmt.version) : "?"}, ${h.bad} bad, word ${h.fmt ? h.fmt.version : "none"}`);
     if (o.g.w !== 2 * o.g.h + o.g.gap) faults.push(`${n2}: the canvas is ${o.g.w} x ${o.g.h}, not two squares ${o.g.gap} px apart`);
   }
@@ -382,12 +382,12 @@ async function grabUntil(want, ok, subs, ms) {
 async function midStream(subch0, r0) {
   const v0 = versionOf(subch0);
   let maxId = Math.max(-1, ...r0.got.map((b) => b.id));
-  // ai: Density moved while it runs, as a release of the slider gives it (its change event): LIZARD-272 (a window's
-  // ai: shrink re-picked it under the page's auto until 2026-11-07)
+  // ai: Density moved while it runs, as a release of the slider gives it (its change event): 272 sub-channels, version
+  // ai: 17 (a window's shrink re-picked it under the page's auto until 2026-11-07)
   const subch = 272, v = versionOf(subch);
   const t0 = Date.now();
   await evaluate(s, `(() => { const e = document.getElementById("blocks"); e.value = "${v}"; e.dispatchEvent(new Event("change")); })()`);
-  let name = `a new density while it runs: LIZARD-${subch0} to LIZARD-${subch}, test stream`;
+  let name = `a new density while it runs: ${subch0} to ${subch} sub-channels, test stream`;
   // ai: The change's first frame on the canvas: its word, blocks, picture and ids, the canvas it was read off and the state
   // ai: line at that moment.
   const judge = (o, what) => {
@@ -424,7 +424,7 @@ async function midStream(subch0, r0) {
   const o = await grabUntil((r) => r.fmt?.version === v, (r) => r.fmt?.version === v0 || r.fmt?.version === v, [subch0, subch], 60000);
   if (!judge(o, name)) return;
   // ai: the version is #tx's first line's since 2026-10-02 (the lab line #lab's from 2026-10-01); the block's Speed the rate
-  await reported(name, (p) => p.lab.split(/[ ,]/)[0] === NAME(subch), `${NAME(subch)} in #tx`);
+  await reported(name, (p) => p.lab.startsWith(`${NAME(subch)} (`), `${NAME(subch)} in #tx`);
   // ai: The display rate, set as a script sets it (no change event, so the page keeps nothing); the page's tick paces by
   // ai: the box: #tx must say 30 asked, and a frame grabbed after it still reads the version with 0 bad.
   name = `${NAME(subch)} with the display fps box moved from ${FPS} to 30`;

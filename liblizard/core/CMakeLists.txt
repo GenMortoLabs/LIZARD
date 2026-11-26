@@ -1,4 +1,4 @@
-# ai: The Android decoder's native core: wg (a WebGPU-shaped layer over Vulkan), the decoder
+# ai: The Android decoder's native core: wg (a WebGPU-shaped layer over Vulkan, or Metal on Apple's systems), the decoder
 # ai: host (dec/), and the check tools (tools/). One project for android-arm64 (the NDK, from the app's Gradle or
 # ai: lizard-android/build.sh phone) and linux-x86_64 (lizard-android/build.sh linux, the desktop's 4090, iGPU and lavapipe).
 cmake_minimum_required(VERSION 3.22)
@@ -127,7 +127,7 @@ endif()
 set(XFER_VENDOR ${B3_SRC}
   ${LZ}/vendor/zstd/zstd.c ${LZ}/zstd/shim.c)
 # ai: lizard_xfer_core (2026-10-03): both ends of the transfer with no thread of their own (rx/xfer_rx_core.h, the
-# ai: stores, tx/xfer_tx.h; the sender alone runs workers of its own, a physical core each, that make its chunks while
+# ai: stores, tx/xfer_tx.h; the sender alone runs workers of its own, a physical core each, that make its source blocks while
 # ai: frames go and are joined when it goes, none under emscripten), the default client's pack (tx/pack.h, 2026-11-14),
 # ai: what the library and a wasm build take;
 # ai: lizard_xfer adds the app's threaded receiving end.
@@ -151,7 +151,7 @@ endif()
 # ai: web's threaded wasm module (LIZ_WASM_THREADS, ../CMakeLists.txt: Emscripten's pthreads, every object built -pthread)
 if(NOT EMSCRIPTEN OR LIZ_WASM_THREADS)
 find_package(Threads REQUIRED)
-target_link_libraries(lizard_xfer_core PUBLIC Threads::Threads)   # ai: the sender's chunk workers (tx/xfer_tx.cpp)
+target_link_libraries(lizard_xfer_core PUBLIC Threads::Threads)   # ai: the sender's source block workers (tx/xfer_tx.cpp)
 add_library(lizard_xfer STATIC rx/xfer_rx.cpp)
 target_link_libraries(lizard_xfer PUBLIC lizard_xfer_core Threads::Threads)
 endif()

@@ -124,8 +124,8 @@ class PhaseLock {
   static constexpr int MISSES = 3;
   static constexpr double BREAK = 6.0;
   // ai: the pilots: |r| at which a reading's sign is not noise; the least error a reading is given (its own at
-  // ai: LIZARD-512 is about 0.02 over half the blocks); the frames an estimate of the leaks needs; the median |r|
-  // ai: under which the frames are deep in a mix; the ms the line moves a unit of a - b before any move has measured
+  // ai: 512 sub-channels is about 0.02 over half of them, one parity); the frames an estimate of the leaks needs; the
+  // ai: median |r| under which the frames are deep in a mix; the ms the line moves a unit of a - b before any move has measured
   // ai: it (under twice the least a display's own is, so a first move cannot grow the error: a window of 9 ms that
   // ai: changes pictures at one instant has 9, the S26's arithmetic about 20), and the least and most a measurement
   // ai: may say; the step in from the edge of a flat top; the span of the newest frames the leaks are read from (and

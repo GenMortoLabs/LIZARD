@@ -47,7 +47,7 @@ static void any_counts(int v, int count[OB_TIERS]) {
 // senders' counts at 32, 64, 36, 4 and 16, a layout set at 67; a still, the clock's ends; version 1 at 30 a second,
 // delay 2, since 2026-11-22; made again 2026-11-23, the clock enumerated as 7,201 values, a still's one; and again that
 // day, every layout of the four counts, the 40 bits the index alone: the default senders' the 6/7 on the rest, the last
-// row LIZARD-1072's most blocks, 152 6/7)
+// row version 67's most blocks, 152 6/7)
 static const struct { int a; ob_fmt_t f; const char *hex; } VEC[] = {
   { 0, { .version = 32, .count = { 29, 17, 8, 8 }, .fps = 60, .delay = 1 }, "4c063a383d78d40782800b0278f682d9" },
   { 0, { .version = 64, .count = { 56, 33, 17, 17 }, .fps = 60, .delay = 1 }, "4cb1d6740c644793200d56dba803ca22" },
@@ -162,7 +162,7 @@ int main(int argc, char **argv) {
       g.fps = 60; g.delay = 31; CHECK(ob_fmt_encode(&g, cw, 16) < 0, "delay 31 refused");
       g.delay = 0; CHECK(ob_fmt_encode(&g, cw, 16) < 0, "delay 0 refused"); }
     CHECK(ob_fmt_encode(&v67, cw, 16) == 0 && ob_fmt_encode(&v3, cw, 16) < 0 && ob_fmt_encode(&v68, cw, 16) < 0, "encode version 67, refuse 68 and counts version 3 cannot hold");
-    // ai: any counts that fit, the rest padding: ten 6/7 blocks pass LIZARD-64's 40,704 data slots (44,800), 153 version
+    // ai: any counts that fit, the rest padding: ten 6/7 blocks pass version 4's 40,704 data slots (44,800), 153 version
     // ai: 67's, a count below 0 is none; 152 6/7 blocks the most version 67 holds, a frame of no blocks and one of a lone
     // ai: 1/2 block (7,680 of version 1's 10,176) frames
     CHECK(ob_fmt_encode(&full, cw, 16) < 0 && ob_fmt_encode(&big, cw, 16) < 0 && ob_fmt_encode(&neg, cw, 16) < 0, "encode counts that are no frame");

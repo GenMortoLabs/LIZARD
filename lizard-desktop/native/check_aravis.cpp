@@ -28,7 +28,7 @@
 // ai:              as far after their deadlines before it as after (the trigger moved, not only the times); no fate
 // ai:              told; the schedule's figures sane (none lost or refused, under 2 ms late, a latency); then a free
 // ai:              run at the rate (the trigger put back at the stop);
-// ai:   session    a fake filming the simulated screen (check_session's SMALL: 960 x 540, LIZARD-128 in the 128 ring,
+// ai:   session    a fake filming the simulated screen (check_session's SMALL: 960 x 540, 128 sub-channels in the 128 ring,
 // ai:              30 a second on a 60 Hz display), opened by an id the last discovery did not hold (Aravis's own
 // ai:              search), into the engine's session on the CPU decoder (LIZ_VK_DEVICE=llvmpipe): the test stream
 // ai:              read, blocks verified;

@@ -1,7 +1,7 @@
 // The transfer's C side (src/xfer.h): BLAKE3 and the source block-aligned subtree hash against the official
 // test vectors, the block id, the source block size a sender picks, and files of 41 source blocks, 16, 3, 1, a block and none written
-// as their file entries, read back, each source block's chaining value made and the values combined into the root, with a
-// corrupted source block, a wrong chaining value, another transfer's root and entries that are not one; the key rule
+// as their descriptions, read back, each source block's chaining value made and the values combined into the root, with a
+// corrupted source block, a wrong chaining value, another transfer's root and descriptions that are not one; the key rule
 // (unsigned keys critical, negative ones elective) (no fountain in this test: the wasm test exercises
 // RaptorQ, liblizard/test/rq_test.c its C). From liblizard/ on x86-64, about 3 s (one
 // line; the AVX2 kernel where the CPU has it; -DBLAKE3_NO_AVX2 for the SSE4.1 one, -DBLAKE3_NO_SSE41 -DBLAKE3_NO_AVX2
@@ -69,15 +69,15 @@ static void vectors(const char *path) {
     CHECK(!memcmp(got, want, XFER_CV), "subtree as root, input_len %d", len);
     // Every source block size that splits it: the source blocks' chaining values must combine to the vector's hash.
     for (int log2 = XFER_LOG2_MIN; log2 <= 17 && len; log2++) {
-      if (root_via_chunks(in, (uint64_t)len, log2, got)) { CHECK(0, "chunks of 2^%d, input_len %d", log2, len); continue; }
-      CHECK(!memcmp(got, want, XFER_CV), "chunks of 2^%d, input_len %d", log2, len);
+      if (root_via_chunks(in, (uint64_t)len, log2, got)) { CHECK(0, "source blocks of 2^%d, input_len %d", log2, len); continue; }
+      CHECK(!memcmp(got, want, XFER_CV), "source blocks of 2^%d, input_len %d", log2, len);
       splits += xfer_source_blocks((uint64_t)len, log2) >= 2;
     }
     free(in);
     cases++;
   }
   free(js);
-  printf("official vectors: %d cases, each as one buffer, as the root subtree, and at chunk sizes 2^10 to 2^17 (%d splits into 2 or more chunks)\n", cases, splits);
+  printf("official vectors: %d cases, each as one buffer, as the root subtree, and at source block sizes 2^10 to 2^17 (%d splits into 2 or more source blocks)\n", cases, splits);
   CHECK(cases == 35, "expected the 35 cases of test_vectors.json, read %d", cases);
 }
 
@@ -100,14 +100,14 @@ static void boundaries(void) {
       }
     }
   }
-  printf("chunk boundaries: %d files at 4 chunk sizes, each root through its chunks against the official hasher\n", n);
+  printf("source block boundaries: %d files at 4 source block sizes, each root through its source blocks against the official hasher\n", n);
 }
 
 static void ids(void) {
-  CHECK(xfer_id(0, 5) == 5, "chunk 0 keeps today's ids");
-  CHECK(xfer_id(1, 0) == 1u << 24, "chunk 1 starts at 2^24");
+  CHECK(xfer_id(0, 5) == 5, "source block 0's ids are its symbols' ESIs");
+  CHECK(xfer_id(1, 0) == 1u << 24, "source block 1 starts at 2^24");
   CHECK(xfer_id(65534, (1u << 24) - 1) == 0xfffeffffffull, "last data id");
-  CHECK(XFER_ID_HEADER == 0xffff000000ull, "the header's id");
+  CHECK(XFER_ID_HEADER == 0xffff000000ull, "the session header's id");
   CHECK(xfer_id_kind(0xfffeffffffull) == XFER_KIND_DATA && xfer_id_kind(XFER_ID_HEADER) == XFER_KIND_HEADER, "kinds");
   CHECK(xfer_id_kind(XFER_ID_HEADER + 1) == XFER_KIND_RESERVED && xfer_id_kind(0xffffffffffull) == XFER_KIND_RESERVED, "every other control id reserved");
   CHECK(xfer_id_sbn(xfer_id(54321, 7654321)) == 54321 && xfer_id_esi(xfer_id(54321, 7654321)) == 7654321, "fields");
@@ -125,14 +125,14 @@ static void ids(void) {
     CHECK(xfer_toi_get(b) == XFER_TOI_MASK && xfer_id_get(b) == 0x9a12345678ull, "the widest TOI beside the id");
   }
   CHECK(xfer_source_blocks(65535ull << 24, 24) == 65535 && !xfer_source_blocks((65535ull << 24) + 1, 24), "the largest file");
-  CHECK(!xfer_source_blocks(1, 9) && !xfer_source_blocks(1, 25), "chunk size range");
+  CHECK(!xfer_source_blocks(1, 9) && !xfer_source_blocks(1, 25), "source block size range");
   xfer_header_t h;
   CHECK(xfer_header_init(&h, (65535ull << 24) + 1, 24) && !xfer_header_init(&h, 0, 10) && h.source_blocks == 0, "init limits");
-  CHECK(xfer_symbols(0) == 0 && xfer_symbols(1) == 1 && xfer_symbols(XFER_PAYLOAD) == 1 && xfer_symbols(XFER_PAYLOAD + 1) == 2, "blocks of a chunk's bytes");
+  CHECK(xfer_symbols(0) == 0 && xfer_symbols(1) == 1 && xfer_symbols(XFER_PAYLOAD) == 1 && xfer_symbols(XFER_PAYLOAD + 1) == 2, "symbols of a source block's bytes");
   // ai: the source block size a sender picks: 16 MiB, while the id holds the source blocks (16,383 of 16 MiB)
   CHECK(xfer_sb_log2_for(0) == 24 && xfer_sb_log2_for(1) == 24 && xfer_sb_log2_for(65535ull << 22) == 24 &&
         xfer_sb_log2_for((65535ull << 22) + 1) == 24 && xfer_sb_log2_for(65535ull << 24) == 24 && xfer_sb_log2_for((65535ull << 24) + 1) == -1,
-        "the chunk size by length");
+        "the source block size by length");
   CHECK(XFER_K_COMPRESSION == -1 && XFER_K_LOG2 == 3 && XFER_K_LENGTH == 4 &&
         XFER_K_ROOT == 5 && XFER_K_NAME == 6 && XFER_DESC_MAX == 460 && XFER_COMP_ZSTD == 1 &&
         XFER_DESC_LONGEST == 309 && XFER_NAME_MAX == 255 && XFER_EXT_MAX == 32,
@@ -154,7 +154,7 @@ static void ids(void) {
 
 }
 
-// A file through the whole C side: chaining values, root, its description written as its FDT entry and read back, each
+// A file through the whole C side: chaining values, root, its description written and read back, each
 // source block's chaining value made as a receiver decodes it and the values combined into the root (a file of one
 // source block checked against the root at once), then corruption. Returns the source blocks.
 // ai: a CBOR builder of the test's own (src/xfer.c's writer is what is under test): a map of key/value pairs, a value an
@@ -178,7 +178,7 @@ static size_t tb_map(uint8_t *o, const kv_t *kv, int n) {
   }
   return k;
 }
-// ai: an entry's pairs from h under toi (the order the senders write)
+// ai: a description's pairs from h under toi (the order the senders write)
 static int tb_pairs(kv_t *kv, const xfer_header_t *h, xfer_toi_t toi) {
   int n = 0;
   (void)toi;   // ai: a file map states no TOI since 2026-11-22 (derived, xfer_toi_of)
@@ -199,10 +199,10 @@ static int transfer(const char *label, uint64_t len, int log2, const char *name)
   CHECK(!xfer_header_init(&tx, len, log2), "%s: init", label);
   uint32_t source_blocks;
   uint8_t *cvs = chunk_cvs(file, len, log2, &source_blocks);
-  CHECK(cvs && source_blocks == tx.source_blocks, "%s: chunk count", label);
+  CHECK(cvs && source_blocks == tx.source_blocks, "%s: source block count", label);
   if (source_blocks >= 2) CHECK(!xfer_root(cvs, source_blocks, tx.root), "%s: root", label);
   else memcpy(tx.root, b3sum, XFER_CV);
-  CHECK(!memcmp(tx.root, b3sum, XFER_CV), "%s: the root through the chunks is the file's b3sum", label);
+  CHECK(!memcmp(tx.root, b3sum, XFER_CV), "%s: the root through the source blocks is the file's b3sum", label);
   tx.name_len = (uint8_t)strlen(name); memcpy(tx.name, name, tx.name_len);
   const xfer_toi_t toi = xfer_toi_of(tx.root, tx.length, tx.sb_log2);
   uint8_t e[XFER_DESC_LONGEST];
@@ -212,7 +212,7 @@ static int transfer(const char *label, uint64_t len, int log2, const char *name)
     kv_t kv[8];
     uint8_t want[XFER_DESC_LONGEST];
     const size_t wn = tb_map(want, kv, tb_pairs(kv, &tx, toi));
-    CHECK(n > 0 && (size_t)n == wn && !memcmp(e, want, wn), "%s: the entry's %d bytes, the deterministic form", label, n);
+    CHECK(n > 0 && (size_t)n == wn && !memcmp(e, want, wn), "%s: the description's %d bytes, the deterministic form", label, n);
   }
 
   // Receiver.
@@ -221,7 +221,7 @@ static int transfer(const char *label, uint64_t len, int log2, const char *name)
   CHECK(!xfer_desc_read(e, (size_t)n, 0, &rx, &t) && t == toi, "%s: the description read, its TOI derived", label);
   CHECK(rx.hash == tx.hash && rx.sb_log2 == tx.sb_log2 && rx.length == tx.length && rx.source_blocks == tx.source_blocks &&
         !memcmp(rx.root, tx.root, XFER_CV) && rx.name_len == tx.name_len &&
-        !memcmp(rx.name, tx.name, tx.name_len) && !rx.compression && !rx.critical, "%s: the entry read back differs", label);
+        !memcmp(rx.name, tx.name, tx.name_len) && !rx.compression && !rx.critical, "%s: the description read back differs", label);
   {
     // ai: the same file under another name or compression is the same file; another root, length or source block size is not
     xfer_header_t o = rx;
@@ -229,7 +229,7 @@ static int transfer(const char *label, uint64_t len, int log2, const char *name)
     CHECK(xfer_same_file(&rx, &o), "%s: renamed, the same file", label);
     o = rx; o.root[31] ^= 1; CHECK(!xfer_same_file(&rx, &o), "%s: another root, another file", label);
     o = rx; o.length++; CHECK(!xfer_same_file(&rx, &o), "%s: another length, another file", label);
-    o = rx; o.sb_log2++; CHECK(!xfer_same_file(&rx, &o), "%s: another chunk size, another file", label);
+    o = rx; o.sb_log2++; CHECK(!xfer_same_file(&rx, &o), "%s: another source block size, another file", label);
   }
   // ai: each source block as a receiver decodes it: one of one checked against the root at once; of two or more its
   // ai: chaining value made (the sender's), the values combined into the root at the last
@@ -273,7 +273,7 @@ static int transfer(const char *label, uint64_t len, int log2, const char *name)
     other[3] ^= 0x80;
     CHECK(xfer_root_check(got, rx.source_blocks, other), "%s: another transfer's root passed", label);
   }
-  // An entry that is not one, or one read as written though not as a sender writes it: built by the test's own encoder.
+  // A description that is not one, or one read as written though not as a sender writes it: built by the test's own encoder.
   {
     kv_t kv[10], v[10];
     uint8_t b[XFER_DESC_LONGEST + 64];

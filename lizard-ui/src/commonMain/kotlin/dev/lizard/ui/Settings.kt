@@ -159,7 +159,7 @@ fun seedText(t: String): String? = t.trim().let { v -> if (v.isEmpty() || v.toUI
 fun seedOf(text: String): Int? = text.trim().toUIntOrNull()?.toInt()
 
 // ai: Receive's Largest file (2026-11-15, both apps, the Files fold; session.h fileLimit): a transfer whose file is over it is
-// ai: refused at its header, the camera stopped, the popup saying so. GB of 10^9 bytes, as the apps' figures; the stops a
+// ai: refused at its session header, the camera stopped, the popup saying so. GB of 10^9 bytes, as the apps' figures; the stops a
 // ai: slider's, FILE_GB_NONE (0) the last, "No limit" (the format's own, 65,535 source blocks of 16 MiB); 50 GB by default.
 const val FILE_GB_NONE = 0
 const val FILE_GB_DEFAULT = 50

@@ -721,7 +721,7 @@ bool presentVsynced(Tx* t, int side, int width, int64_t vsync, int w, int h) {
 // ai: txError(0) where it cannot go or was cancelled. make: the epoch it was begun under (txCancelMakes), -1 none.
 static std::string gTxError;
 // ai: The makes' epoch (2026-11-16): txCancelMakes moves it on, and a txCreate begun under an older one stops at its
-// ai: next piece of work (pack's rounds of frames, the hash's chunks); a make of -1 nothing stops (the test stream's)
+// ai: next piece of work (pack's rounds of frames, the hash's source blocks); a make of -1 nothing stops (the test stream's)
 static std::atomic<int64_t> gMakes{0};
 extern "C" JNIEXPORT jlong JNICALL Java_dev_lizard_receiver_Native_txCancelMakes(JNIEnv*, jclass) { return ++gMakes; }
 // ai: The code's colours (sender.h setColours, 2026-11-16): its ink and its paper, 0xRRGGBB; the next frame shown takes
@@ -937,7 +937,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_dev_lizard_receiver_Native_txPostStats
   return lizard::jni::jstr(e, o + ",\"error\":\"" + jsonText(t->error) + "\"}");
 }
 
-// ai: The blocks a frame of subch sub-channels carries under the format's rate profile (src/lizard_phy.h lizard_blocks_for),
+// ai: The blocks a frame of subch sub-channels carries under the default senders' layout (src/lizard_phy.h lizard_blocks_for),
 // ai: for the Blocks slider's figures before a configure
 extern "C" JNIEXPORT jint JNICALL Java_dev_lizard_receiver_Native_blocksFor(JNIEnv*, jclass, jint subch) { return lizard_blocks_for(subch); }
 

@@ -1,7 +1,8 @@
-// ai: The sender's painter on the GPU (2026-10-02; the CPU's four painters already held 60 a second at LIZARD-1024 on
-// ai: the S26, about 1.5 cores busy): liblizard/gpu/encoder.mjs natively, on the app's Vulkan host (core/wg). Its
-// ai: kernels are the web's, compiled by liblizard/gen from the recipes send_plan.h lists (out/spv/send_*.spv, their
-// ai: index setup/send.json); its tables the C's (send_tables.h). An encode is up to frames() frames' blocks in, one submission (paint, irows,
+// ai: The sender's painter on the GPU (2026-10-02; the CPU's four painters already held 60 a second at 1,024
+// ai: sub-channels on the S26, about 1.5 cores busy): liblizard/gpu/encoder.mjs natively, on the app's GPU host (core/wg:
+// ai: Vulkan, or Metal on Apple's systems). Its kernels are the web encoder's (gpu/slang/src/send_*.slang), compiled by
+// ai: liblizard/gen from the recipes send_plan.h lists (out/spv/send_*.spv, out/msl on Metal; their index setup/send.json);
+// ai: its tables the C's (send_tables.h). An encode is up to frames() frames' blocks in, one submission (paint, irows,
 // ai: ipic, rsh: the resample unless the taps are copies, else the border), their grey W x W pixels read back: on a phone's shared
 // ai: memory a copy, not a transfer. The square is within a grey level of the C's (the transform's rounding), the
 // ai: border the C's to the byte; check() holds a device to that, as the web's auto does before it takes the GPU

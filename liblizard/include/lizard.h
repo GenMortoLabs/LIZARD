@@ -1,4 +1,4 @@
-/* ai: liblizard: the LIZARD code as a library (2026-10-03): the C (NEON on arm64) and the GPU through Vulkan behind one
+/* ai: liblizard: the LIZARD code as a library (2026-10-03): the C (NEON on arm64) and the GPU through Vulkan (Metal on macOS) behind one
  * ai: portable API, with no UI. A luminance-only animated barcode: a frame is a grey picture whose FFT
  * ai: coefficients carry blocks of 472 bytes (a 12-byte id: its source block and symbol in 40 bits, then its object's
  * ai: 48-bit TOI and a reserved byte; and 460 of payload, each block under a CRC-64), inside a
@@ -65,14 +65,14 @@ enum {
   LIZ_ID_BYTES = 12,       /* ai: the id, 96 bits: bytes 0 to 4 its 16-bit source block over its 24-bit symbol, 5 to 10 the
                             * ai: object's 48-bit TOI, both little-endian, byte 11 reserved (0) (src/xfer.h) */
   LIZ_PAYLOAD = 460,
-  LIZ_MIN_BLOCKS = 1,      /* ai: the smallest format's size (LIZARD-16, two blocks a symbol) */
-  LIZ_MAX_BLOCKS = 67,     /* ai: the largest size (LIZARD-1072), the word's last version (src/fmt.h OB_FMT_VERSION_MAX) */
+  LIZ_MIN_BLOCKS = 1,      /* ai: the smallest format's size (16 sub-channels, two blocks a symbol) */
+  LIZ_MAX_BLOCKS = 67,     /* ai: the largest size (1,072 sub-channels), the word's last version (src/fmt.h OB_FMT_VERSION_MAX) */
   LIZ_RINGS = 3,           /* ai: the borders: rings of 64, 128 or 256 cells a side */
   LIZ_RING_DEFAULT = -1,   /* ai: the senders' default ring, the 128 */
   LIZ_GAP_MODULES = 12,    /* ai: two codes side by side are this many modules apart */
   LIZ_QUIET = 2,           /* ai: the margin painted round a symbol, in modules */
-  LIZ_STEP = 16,           /* ai: the sub-channels a size: a symbol of b blocks is LIZARD-(16 b), its word's version b */
-  LIZ_BLOCKS_DEFAULT = 30  /* ai: the senders' size unless one is chosen (LIZARD-480) */
+  LIZ_STEP = 16,           /* ai: the sub-channels a size: a symbol of b blocks has 16 b sub-channels, its word's version b */
+  LIZ_BLOCKS_DEFAULT = 30  /* ai: the senders' size unless one is chosen (480 sub-channels) */
 };
 
 typedef enum {
@@ -84,10 +84,10 @@ typedef enum {
 
 /* ---- 1. format arithmetic ---------------------------------------------------------------------------------------- */
 
-/* ai: blocks: the format's size, 1 to 67 (LIZARD-16 to LIZARD-1072: the number is 16 x blocks), the version its word
+/* ai: blocks: the format's size, 1 to 67 (16 to 1,072 sub-channels: 16 x blocks), the version its word
  * ai: names; a symbol of it carries liz_blocks_for(blocks) blocks, the code's rate following the frequency (6/7 on its
- * ai: lowest frequencies, then 3/4 and 2/3, 1/2 on its highest: 52 at LIZARD-432); ring: 0 to LIZ_RINGS - 1 (the 64,
- * ai: 128 and 256 rings) or LIZ_RING_DEFAULT;
+ * ai: lowest frequencies, then 3/4 and 2/3, 1/2 on its highest: 52 at 432 sub-channels); ring: 0 to LIZ_RINGS - 1 (the 64,
+ * ai: 128 and 256 rings, the code's name: LIZARD-64, -128, -256) or LIZ_RING_DEFAULT;
  * ai: fps: 1 to 240, the pictures a second the sender paints, which every frame's word states with its places' largest
  * ai: Refresh delay (src/fmt.h);
  * ai: codes: 1, or 2 symbols side by side (one format, one
@@ -190,14 +190,14 @@ typedef struct liz_tx liz_tx;
 /* ai: LIZ_TX_COPY: liz_tx_new copies the bytes (without it they must outlive the liz_tx); LIZ_TX_ZSTD: the bytes are
  * ai: the default client's zstd stream (core/tx/pack.h), the description saying compression 1 (src/xfer.h) */
 enum { LIZ_TX_COPY = 1, LIZ_TX_ZSTD = 2 };
-/* ai: A file: its bytes and its name as its header carries it (a name past 255 bytes cut in its stem, its extension
+/* ai: A file: its bytes and its name as the session header carries it (a name past 255 bytes cut in its stem, its extension
  * ai: kept: src/xfer.h xfer_name_cut). Returns once the file is hashed; its source blocks are made by threads of
- * ai: its own behind it, the first frames carrying the header alone until every source block is made (natively), so every
+ * ai: its own behind it, the first frames carrying the session header alone until every source block is made (natively), so every
  * ai: source block starts the schedule level. The file's TOI is its content's (src/xfer.h xfer_toi_of); the session
  * ai: header's is drawn from the send's seed. */
 LIZ_API liz_tx *liz_tx_new(const uint8_t *data, size_t length, const char *name, int flags);
 /* ai: liz_tx_new in source blocks of 2^sb_log2 bytes (10 to 24) in place of xfer_sb_log2_for's for the length (16 MiB
- * ai: for every file the format carries): a sender's choice, the format's header saying it (a test's smaller source
+ * ai: for every file the format carries): a sender's choice, the session header saying it (a test's smaller source
  * ai: blocks, the web sender's ?chunk=). */
 LIZ_API liz_tx *liz_tx_new_sized(const uint8_t *data, size_t length, const char *name, int flags, int sb_log2);
 /* ai: A file read from a path (into memory); name NULL takes the path's last part; flags LIZ_TX_ZSTD as above. */
@@ -221,7 +221,7 @@ LIZ_API void liz_tx_free(liz_tx *t);
  * ai: way as a session header's, so a seeded test stream paints the same blocks every time. */
 LIZ_API int liz_tx_seed(liz_tx *t, uint32_t seed);
 /* ai: The next frame's n blocks (n x LIZ_BLOCK bytes): a frame asked for twice is two frames. Returns how many of
- * ai: them carry the file's data (the others its header); LIZ_E_TOOBIG where a source block could
+ * ai: them carry the file's data (the others its session header); LIZ_E_TOOBIG where a source block could
  * ai: not be made. */
 LIZ_API int liz_tx_next(liz_tx *t, int n, uint8_t *blocks);
 
@@ -232,19 +232,19 @@ typedef struct {
   uint32_t cycle;          /* ai: data blocks a cycle of the schedule (0 until every source block is made, behind liz_tx_new) */
   uint8_t root[32];      /* ai: BLAKE3 of the file (b3sum's) */
   uint32_t seed;         /* ai: the schedule's seed in use (liz_tx_seed's, else the random one) */
-  uint32_t sb_log2;      /* ai: the source block size's power of two (the header's k) */
+  uint32_t sb_log2;      /* ai: the source block size's power of two (the session header's k) */
 } liz_tx_info;
 LIZ_API int liz_tx_info_get(const liz_tx *t, liz_tx_info *out);
 
 typedef struct liz_rx liz_rx;
 /* ai: Where a receiver keeps what it holds: dir NULL, in memory, one transfer at a time; else files under dir, a folder
  * ai: a transfer, the finished file at a path under it. A folder store keeps an unfinished transfer when another
- * ai: file's header arrives, and across receivers on the same folder: its own header read again resumes it from the
+ * ai: file's session header arrives, and across receivers on the same folder: its own session header read again resumes it from the
  * ai: blocks already held. Opening the folder keeps those transfers and removes anything else under it. max_bytes
  * ai: (memory only, 0 no cap) bounds the stored blocks and the file together, which peak near twice the file's size
  * ai: (its bytes and every source block's blocks before it solves); a source block's solve, about 36 MB at 16 MiB, is
  * ai: outside it. A store that cannot hold a transfer (over the cap, a write refused, a disk
- * ai: full) ends it: never done, its reason in LIZ_META_ERROR, until a new file's header begins afresh. */
+ * ai: full) ends it: never done, its reason in LIZ_META_ERROR, until a new file's session header begins afresh. */
 typedef struct {
   const char *dir;
   uint64_t max_bytes;
@@ -252,7 +252,7 @@ typedef struct {
 LIZ_API liz_rx *liz_rx_new(const liz_store *store);
 LIZ_API void liz_rx_free(liz_rx *r);
 
-/* ai: What a frame's verified blocks came to. seen: blocks taken (the header's in, repeats in); bad:
+/* ai: What a frame's verified blocks came to. seen: blocks taken (the session header's in, repeats in); bad:
  * ai: a test frame's blocks that are not the stream's; judged: a test frame's data blocks; fresh: data blocks new to
  * ai: this receiver; test: the frame was the test stream's (none of its blocks go to a file). */
 typedef struct {
@@ -263,14 +263,14 @@ typedef struct {
 LIZ_API int liz_rx_frame(liz_rx *r, const uint8_t *verified, int count, liz_verdict *out);
 
 typedef struct {
-  int header;            /* ai: the file's header read */
+  int header;            /* ai: the file's session header read */
   int done;              /* ai: the file whole and verified by its root, and kept whole by the store */
   uint64_t length;       /* ai: its bytes */
   uint64_t bytes_in;     /* ai: how many are in: a verified source block's all, another's blocks in hand to its length */
   double fraction;       /* ai: bytes_in over length */
   uint32_t source_blocks, verified, rejected;
   double solve_ms;       /* ai: the fountain's and the hash's time so far */
-  uint64_t forwarded;    /* ai: blocks the judge passed on to the transfer (its headers in, repeats out) */
+  uint64_t forwarded;    /* ai: blocks the judge passed on to the transfer (session headers in, repeats out) */
   uint64_t done_at;      /* ai: forwarded when the file was whole (0 before) */
   uint32_t refused;      /* ai: session headers refused (a description that does not read) */
   uint32_t over;         /* ai: source blocks RaptorQ wanted a symbol more than K for */
@@ -280,7 +280,7 @@ LIZ_API int liz_rx_progress(liz_rx *r, liz_progress *out);
  * ai: verified; returns the source blocks */
 LIZ_API int liz_rx_source_blocks(liz_rx *r, uint8_t *per, int cap);
 enum { LIZ_META_NAME = 0, LIZ_META_ROOT = 1, LIZ_META_PATH = 2, LIZ_META_ERROR = 3 };
-/* ai: the header's name, the root as hex, the finished file's path (a folder store's), the store's failure
+/* ai: the name the session header gives, the root as hex, the finished file's path (a folder store's), the store's failure
  * ai: in this transfer (the reason it ended); "" where there is none */
 LIZ_API const char *liz_rx_meta(liz_rx *r, int which);
 /* ai: The finished file's bytes in a memory store (valid until the next call on r); LIZ_E_STATE before it is done. */
@@ -346,11 +346,11 @@ LIZ_API int liz_untar_take(liz_untar *u, const uint8_t *bytes, size_t n);
  * ai: for a folder (size 0), its bytes */
 LIZ_API const char *liz_untar_entry(const liz_untar *u, int *dir, int64_t *size);
 
-/* ---- 4. engines: threads, the GPU (Vulkan) where a device runs it, else the CPU; native builds only --------------- */
+/* ---- 4. engines: threads, the GPU (Vulkan, Metal on macOS) where a device runs it, else the CPU; native builds only */
 /* ai: What the native apps run: a receiver decoding camera frames on its own threads (the GPU decoder in batches, or
  * ai: the C on a pool of workers) into a transfer, and a sender painting frames ahead on its own threads (the GPU's
  * ai: encoder, or the C on several). The GPU paths read their kernels and nets from an assets folder (share/lizard
- * ai: as installed); without one, or with no Vulkan device that runs them, the CPU does the work, and the receiver's
+ * ai: as installed); without one, or with no GPU device that runs them, the CPU does the work, and the receiver's
  * ai: LIZ_DECODER_AUTO decodes on the CPU on a software Vulkan device too (Vulkan's CPU type: lavapipe, SwiftShader),
  * ai: where LIZ_DECODER_GPU still runs. A wasm build has no engines (LIZ_E_UNSUPPORTED). Their stats are JSON, the
  * ai: field names the apps' (not a stable interface). */
@@ -360,7 +360,7 @@ typedef struct {
   const char *assets;      /* ai: the GPU's kernels and nets; NULL: the CPU decoder alone */
   const char *cache_dir;   /* ai: the GPU's pipeline cache; NULL none */
   const char *store_dir;   /* ai: where the file is kept, under store_dir/lizard-xfer (unfinished transfers kept there to resume) */
-  const char *device;      /* ai: a substring of the Vulkan device's name to use; NULL the first discrete, else the first */
+  const char *device;      /* ai: a substring of the GPU device's name to use; NULL the first discrete, else the first (Metal: the system's default) */
   const char *precision;   /* ai: the GPU decoder's nets: "auto" (NULL), "int8", "f16" or "f32" */
   /* ai: LIZ_DECODER_*: AUTO the GPU decoder where a device runs a variant the assets hold and is no software Vulkan
    * ai: device, else the C (its stats' gpuWhy says why); GPU the GPU decoder on any device that runs it, a software one
@@ -444,14 +444,14 @@ LIZ_API int liz_sender_seed(liz_sender *s, uint32_t seed);
 /* ai: The transfer's data blocks a cycle of its schedule (each of the file's blocks once), 0 until every source block is made
  * ai: (and for the test stream): what sizes an export (frames = cycles x cycle / the format's blocks a frame). The source blocks
  * ai: are made once the sender is configured: an export configures, waits for the cycle, then configures again (the
- * ai: frames painted ahead meanwhile, the header alone, dropped), so its first frame carries data. */
+ * ai: frames painted ahead meanwhile, the session header alone, dropped), so its first frame carries data. */
 LIZ_API int64_t liz_sender_cycle(liz_sender *s);
 /* ai: A stream file (a .lizard whose ZIP comment is "LIZARD stream 1", 2026-11-18): the configured sender's next frames,
  * ai: `frames` of them as liz_sender_take gives them (grey, in order), written to path (through path.part, renamed at the
  * ai: end), with a meta.json a player shows them by (kind "stream"; fps, layout, the format; the file's name, compression,
  * ai: length, source blocks, cycle and BLAKE3 root; the colours; the seed; w, h, frames, sizes as a replay's). A player shows the
  * ai: frames in turn at fps and loops, painting nothing; any receiver's Upload decodes the file as frames.
- * ai: The frames from the first one made once every source block is (frames made before carry the header alone), `frames` of
+ * ai: The frames from the first one made once every source block is (frames made before carry the session header alone), `frames` of
  * ai: them (0: 2.5 cycles of the file's blocks; the test stream needs a count), made odd; each packed by zstd at `level`
  * ai: (0: 1; every frame of the file the same, meta.json's "zstd") on the machine's cores, or where the CPU paints, by
  * ai: each painter as it paints. progress(user, done, frames) as frames are written (NULL none): 0 from it stops the
@@ -549,10 +549,10 @@ LIZ_API void liz_session_replays(liz_session *s, int on, const char *meta_json);
 LIZ_API void liz_session_replay_bytes(liz_session *s, long long bytes);
 /* ai: Largest file (2026-11-15, the apps' setting; session.h fileLimit): a transfer whose file is over bytes (0: the
  * ai: format's own limit), or wants more free space than room times its file where the store is (0: none asked; 1
- * ai: where the app's filing moves the file, 2 where it copies it), refused at its header before anything is written:
+ * ai: where the app's filing moves the file, 2 where it copies it), refused at its session header before anything is written:
  * ai: the camera stopped, the phase's error "File too large: ..." or "Not enough space: ...", the stats' file
  * ai: {refusal: "limit" | "room", limit, free}. Held for every receiver; a start or a change takes a refused transfer
- * ai: afresh at its next header. */
+ * ai: afresh at its next session header. */
 LIZ_API void liz_session_file_limit(liz_session *s, long long bytes, double room);
 LIZ_API void liz_session_extra(liz_session *s, const char *json);
 

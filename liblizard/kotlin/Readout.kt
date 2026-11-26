@@ -153,11 +153,11 @@ object Readout {
     }
 
     // ai: The lab line (Developer Tools): the last second's rate, the registered share and, while a word is read, the format,
-    // ai: the web's #lab ("1571 KB/s, 97% registered, LIZARD-480", or "no code yet").
+    // ai: the web's #lab ("1571 KB/s, 97% registered, 480 sub-channels", or "no code yet").
     fun lab(on: Boolean, rx: Rx): String {
         if (!on) return ""
         if (rx.foundShare <= 0 && rx.goodputKBs <= 0) return "no code yet"
-        val named = if (rx.bandVersion > 0 && rx.state != "looking") ", LIZARD-${Ladder.STEP * rx.bandVersion}" else ""
+        val named = if (rx.bandVersion > 0 && rx.state != "looking") ", ${Ladder.STEP * rx.bandVersion} sub-channels" else ""
         return "${rx.goodputKBs.roundToInt()}${NB}KB/s, ${(100 * rx.foundShare).roundToInt()}% registered$named"
     }
 }

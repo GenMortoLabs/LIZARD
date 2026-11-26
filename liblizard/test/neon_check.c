@@ -583,7 +583,7 @@ static int synth_pairs(void) {
     if (!good) fails++;
     char name[64];
     snprintf(name, sizeof name, "ring%d_n%d_%dpx", LIZARD_RING[r], n, S);
-    printf("synth pair ring %3d LIZARD-%-4d n %4d: encode %016llx, %d of %d blocks back%s\n", LIZARD_RING[r], subch, n, (unsigned long long)enc, back, f.blocks, good ? "" : "  FAILED");
+    printf("synth pair LIZARD-%-3d %4d sub-channels n %4d: encode %016llx, %d of %d blocks back%s\n", LIZARD_RING[r], subch, n, (unsigned long long)enc, back, f.blocks, good ? "" : "  FAILED");
     total = dig(total, &enc, sizeof enc);
     total = out_line("synth", idx++, name, &o, total);
     free(img); free(blocks); lizard_free(&f);

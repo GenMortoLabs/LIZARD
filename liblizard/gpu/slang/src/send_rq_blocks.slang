@@ -1,14 +1,14 @@
-// The native senders' RaptorQ blocks: the CPU solves a file's chunks for their intermediate symbols (src/rq.c, a chunk a
-// core, core/tx/xfer_tx.h), the host hands them up (core/tx/gpu_stream.h), and each frame's blocks are made here from
+// The native senders' RaptorQ blocks: the CPU solves a file's source blocks for their intermediate symbols (src/rq.c, a
+// source block a core, core/tx/xfer_tx.h), the host hands them up (core/tx/gpu_stream.h), and each frame's blocks are made here from
 // their ids alone: each block the XOR of its tuple's columns (RFC 6330 5.3.5.3, LT and PI; the tuple of 5.3.5.4 made
 // here, rqCols, src/rq.c rq_row's twin), a control block's payload one symbol the host wrote, written as the painter's
 // BLOCKS hold a block (core/tx/gpu_painter.cpp: 480 B apart, the 12-byte id: the bare id and its TOI's low 24 bits in
 // the first two words, then the TOI's high 24 bits and a reserved byte (PAR's), then the 460-byte payload,
 // word-aligned), so the painter paints them in the same submission and no block's bytes cross from the host.
-// Bindings: SYM (a chunk's L intermediate symbols from its first, 480 B each: 30 uint4, the 460-byte symbol zero padded,
+// Bindings: SYM (a source block's L intermediate symbols from its first, 480 B each: 30 uint4, the 460-byte symbol zero padded,
 // then the control payloads), IDS (each block's id, its low 32 bits and its high 32), TAB (RFC 6330's V0 to V3 at 0,
 // 256, 512 and 768, Deg's table at TAB_DEG (31 words), then a plan's parameters TAB_PLAN words apart from TAB_PLANS (K,
-// K', J, W, P, P1); the host's tables are src/rq_tables.h), CHUNKS (a chunk's first symbol and its plan), OUT (the
+// K', J, W, P, P1); the host's tables are src/rq_tables.h), CHUNKS (a source block's first symbol and its plan), OUT (the
 // painter's BLOCKS: OUT_WORDS words a block, 118 written: the id's 3, the payload's 115), PAR (the blocks, the control
 // payloads' first symbol, the source blocks, the controls, the file's TOI's high 24 bits, a data block's word 2, and
 // the session's, the session header's, each word's top byte 0). Two blocks a workgroup: its first lane the block's

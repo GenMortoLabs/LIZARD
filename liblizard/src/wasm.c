@@ -79,7 +79,7 @@ const ob_fmt_t *lizard_any_fmt(void) { return lizard_any_word(&ANY); }
 int lizard_any_pilot_get(float *out) { return lizard_any_pilot(&ANY, out, out + 2); }
 
 // The bit map of the codec lizard_setup made (lizard_phy.h LIZARD_BITMAP, the only one), which a spec may name (sim/ob.mjs
-// Focus refuses any other).
+// Lizard refuses any other).
 int lizard_bitmap_get(void) { return fready ? F.bitmap : -1; }
 
 // What the last decode read out of the band, an ob_fmt_t (fmt.h: the version, count[4], fps and delay, as ints), or 0
@@ -271,7 +271,7 @@ int ob_test_crc_gate_out(const float *est, float *blk_est, float *bar, uint8_t *
   return fready ? ob_test_crc_gate(&F, est, blk_est, bar, declined) : 0;
 }
 
-// ---- The transfer (xfer.h): the block id, the header, the file's check, BLAKE3 ----
+// ---- The transfer (xfer.h): the block id, the session header, the file's check, BLAKE3 ----
 // The C functions with plain arguments are exported as they are (xfer_root_check, xfer_root, xfer_sb_cv,
 // xfer_b3_hash); these wrap the rest for JS. A uint32 comes back as a signed int32, so JS
 // reads it with >>> 0; a block's bare id (its source block and symbol, 40 bits), a TOI (48 bits, xfer.h) and lengths past
@@ -364,7 +364,7 @@ int xfer_sb_ok(const uint8_t *desc, uint32_t desc_len, uint32_t index, const uin
   xfer_header_t h;
   return xfer_desc_read(desc, desc_len, 0, &h, NULL) ? -1 : xfer_sb_check(&h, index, data, len, cv);
 }
-// xfer_b3_subtree with the 1 KiB chunk counter as a double (xfer_sb_cv is the same thing by chunk index).
+// xfer_b3_subtree with the 1 KiB chunk counter as a double (xfer_sb_cv is the same thing by source block index).
 void xfer_b3_sub(const uint8_t *in, uint32_t len, double counter, int root, uint8_t *out) {
   xfer_b3_subtree(in, len, counter > 0 && counter < 18446744073709551616.0 ? (uint64_t)counter : 0, root, out);
 }

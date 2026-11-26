@@ -7,13 +7,13 @@
 // ai:      unmoved by them (a resize re-picks
 // ai:      mid-stream), #c inside <main>; #tx's first line names the version (the lab line #lab did until 2026-10-02), the
 // ai:      numbers line (#nums) the speed;
-// ai:      the defaults LIZARD-480 at 60; the folds and their controls in order, no group headings; Refresh's four delay
+// ai:      the defaults 480 sub-channels at 60; the folds and their controls in order, no group headings; Refresh's four delay
 // ai:      sliders after FPS (6/7, 3/4, 2/3, 1/2), at 1, one kept over a reload and drawn before the first paint; Fullscreen, then
 // ai:      its end clearing body.full.
 // ai:   1. The receiver on Chrome's fake camera, its folds (Camera, Decoder) in order, closed then open: #v visible and above 100 x 100 px with
 // ai:      more than 10 frame callbacks a second; at the phone sizes #go and #view on screen with no scrolling.
 // ai:   2. getUserMedia made to throw NotAllowedError, then navigator.mediaDevices taken away: each sentence in red.
-// ai:   3. LIZARD-96 through a 1920 x 1080 clip as the fake camera: the test stream read (its state, speed and lab line),
+// ai:   3. A code of 96 sub-channels through a 1920 x 1080 clip as the fake camera: the test stream read (its state, speed and lab line),
 // ai:      then a 300,000 B file: receiving (the meter, progress, size, speed and time left), received (Save holds the
 // ai:      file's bytes) with the camera stopped by itself, Save kept, the file named again after a restart with the
 // ai:      camera left on (Receive again, which received it anew, went 2026-10-05).
@@ -23,7 +23,7 @@
 // ai: over a reload (some open, some closed), a menu's
 // ai: setting kept over a reload with a URL preset winning its own load (the sender's ring, the receiver's frame rate),
 // ai: no console error but the ones the start errors put there on purpose. The sender's blocks label before the first
-// ai: paint (send.html's inline script) the rate profile's, as send.mjs draws it.
+// ai: paint (send.html's inline script) the default senders' layout's count, as send.mjs draws it.
 // ai: node lizard-web/check_ui.mjs, from anywhere (about 70 s, a few of them making the clips). APP=1 runs the same
 // ai: against the built app (lizard-web/app/, node lizard-web/pwa/build.mjs first), its worker serving the pages. Exit 1 on a failure.
 import { spawn } from "node:child_process";
@@ -34,7 +34,7 @@ import { fileURLToPath } from "node:url";
 import { tabs, open, evaluate, navigate, screenshot } from "./phone.mjs";
 import { init as initOb, Sender, LOG2_DEFAULT, PAYLOAD, Lizard, frameBlocks, BLOCK } from "../liblizard/sim/ob.mjs";
 import { N_FOR, blocksFor } from "../liblizard/sim/ob.mjs";
-// ai: LIZARD-480's size label as the C counts its blocks (57 under the default senders' layout since 2026-11-23), 460 B each
+// ai: The size label at 480 sub-channels as the C counts its blocks (57 under the default senders' layout since 2026-11-23), 460 B each
 const B480 = blocksFor(480), KB480 = `${((B480 * 460) / 1000).toFixed(1)} KB`;
 
 const at = (p) => fileURLToPath(new URL(p, import.meta.url));
@@ -171,12 +171,12 @@ const SIZES = [
     }
     await screenshot(s, `${OUT}/send-${z.name}-idle.png`);
     await navigate(s, `${SEND}?fps=24&payload=test&auto`);
-    await until(s, `/painted [\\d.]+\\/s/.test(document.getElementById("tx").textContent) && /^LIZARD-\\d+/.test(document.getElementById("tx").textContent) && !!(${DT})?.rows?.Speed`, 20000, "the test stream painted");
+    await until(s, `/painted [\\d.]+\\/s/.test(document.getElementById("tx").textContent) && /^\\d+ sub-channels \\(/.test(document.getElementById("tx").textContent) && !!(${DT})?.rows?.Speed`, 20000, "the test stream painted");
     const seen = [];
     for (const openPanel of [false, true]) {
       await evaluate(s, setFolds(SEND_FOLDS, openPanel));
       await sleep(500);
-      const m = await evaluate(s, MEASURE_SEND), tag = `send ${z.name}, Advanced ${openPanel ? "open" : "closed"}`, v = +m.lab.match(/LIZARD-(\d+)/)[1];
+      const m = await evaluate(s, MEASURE_SEND), tag = `send ${z.name}, Advanced ${openPanel ? "open" : "closed"}`, v = +m.lab.match(/^(\d+) sub-channels/)[1];
       seen.push({ ...m, v });
       await screenshot(s, `${OUT}/send-${z.name}-sending-${openPanel ? "open" : "closed"}.png`);
       console.log(`     ${tag}: ${m.iw} x ${m.ih}, main ${m.main.w.toFixed(0)} x ${m.main.h.toFixed(0)} at ${m.main.left.toFixed(0)},${m.main.top.toFixed(0)}; ${JSON.stringify(m.dt)} / "${m.lab}"`);
@@ -186,7 +186,7 @@ const SIZES = [
       // ai: is #tx's first line's (the lab line's, 2026-10-01 to 2026-10-02)
       check(m.dt?.name === "Test stream" && !m.dt.spin && Object.keys(m.dt.rows).join() === "Speed" && /^[\d.]+\s(KB|MB)\/s$/.test(m.dt.rows.Speed), `${tag}: the block ${JSON.stringify(m.dt)}`);
     }
-    check(same(seen[0].main, seen[1].main) && seen[0].v === seen[1].v, `send ${z.name}: Advanced moves neither <main> nor the version (LIZARD-${seen[0].v})`);
+    check(same(seen[0].main, seen[1].main) && seen[0].v === seen[1].v, `send ${z.name}: Advanced moves neither <main> nor the version (${seen[0].v} sub-channels)`);
     if (k === 0) {
       // ai: the page stores each fold's state on its toggle event, a task a busy page can run late: reload after it;
       // ai: Code and Layout left open, Refresh and Performance closed, so each fold is seen to keep its own
@@ -201,12 +201,12 @@ const SIZES = [
       const kept = await evaluate(s, foldsOpen(SEND_FOLDS));
       check(kept.join() === MIX.join(), `send ${z.name}: each fold's open state remembered over a reload (${kept.join()})`);
       await remembered(s, SEND, "ring", "256", "64", `send ${z.name}`);   // ai: the options are the rings' cells since 2026-10-10
-      // ai: the page's defaults, LIZARD-480 at 60 (2026-10-01)
+      // ai: the page's defaults, 480 sub-channels at 60 (2026-10-01)
       const defaults = await evaluate(s, `[document.getElementById("subch").value, document.getElementById("fps").value].join()`);
-      check(defaults === "480,60", `send ${z.name}: the defaults LIZARD-480 at 60 (${defaults})`);
+      check(defaults === "480,60", `send ${z.name}: the defaults 480 sub-channels at 60 (${defaults})`);
       // ai: the blocks label and the size slider's fill at the first paint, before send.mjs has its codec
       // ai: (DOMContentLoaded, the module still awaiting the wasm; the inline script's, from build/blocks.js), and the
-      // ai: label after: LIZARD-480's blocks under the default senders' layout both times, the fill version 30 of 1 to 67
+      // ai: label after: the blocks of 480 sub-channels under the default senders' layout both times, the fill version 30 of 1 to 67
       await s.send("Page.addScriptToEvaluateOnNewDocument", { source: `document.addEventListener("DOMContentLoaded", () => { window.__firstBlocks = document.getElementById("blocksOut")?.textContent ?? null; window.__firstFill = document.getElementById("blocks")?.style.getPropertyValue("--f") ?? null; });` });
       // ai: Show statistics off (the default): Density and the bytes alone, the ring Thin, Medium, Thick (the 256, 128, 64);
       // ai: on (the receiver's key, recv:stats, one switch for both pages): Blocks with the count, the ring by its cells
@@ -215,9 +215,9 @@ const SIZES = [
       await navigate(s, SEND);
       await until(s, `typeof window.__firstBlocks === "string" && document.getElementById("blocksOut").textContent === "${KB480}"`, 10000, "the density label").catch(() => {});
       const off = await evaluate(s, labels);
-      check(off === `${KB480} / ${KB480} / Density / 256:Thin 128:Medium 64:Thick / 1 2`, `send ${z.name}: Show statistics off, the labels before the first paint and after the codec, LIZARD-480 (${off})`);
+      check(off === `${KB480} / ${KB480} / Density / 256:Thin 128:Medium 64:Thick / 1 2`, `send ${z.name}: Show statistics off, the labels before the first paint and after the codec, 480 sub-channels (${off})`);
       const fill0 = await evaluate(s, `window.__firstFill`);
-      check(Math.abs(+fill0 - 29 / 66) < 1e-9, `send ${z.name}: the size slider's fill drawn before the first paint, LIZARD-480 (${fill0})`);
+      check(Math.abs(+fill0 - 29 / 66) < 1e-9, `send ${z.name}: the size slider's fill drawn before the first paint, 480 sub-channels (${fill0})`);
       await evaluate(s, `localStorage.setItem("recv:stats", "1")`);
       await navigate(s, SEND);
       await until(s, `typeof window.__firstBlocks === "string" && document.getElementById("blocksOut").textContent === "${B480}, ${KB480}"`, 10000, "the blocks label").catch(() => {});
@@ -243,7 +243,7 @@ const SIZES = [
       await evaluate(s, `(() => { const e = document.getElementById("refresh67"); e.value = "1"; e.dispatchEvent(new Event("change")); })()`);
       await evaluate(s, setFolds(SEND_FOLDS, false));
       await navigate(s, `${SEND}?fps=24&payload=test&auto`);
-      await until(s, `/^LIZARD-\\d+/.test(document.getElementById("tx").textContent)`, 20000, "the test stream painted");
+      await until(s, `/^\\d+ sub-channels \\(/.test(document.getElementById("tx").textContent)`, 20000, "the test stream painted");
     }
     // ai: Fullscreen from a click (a user gesture, as the Fullscreen API asks), then its end from outside the page.
     await s.send("Runtime.evaluate", { expression: `document.getElementById("fs").click()`, userGesture: true });
@@ -538,7 +538,7 @@ const SIZES = [
   s.close();
 }
 
-// ai: 3. The light through the fake camera: 1920 x 1080 clips at 30 fps of a sender at 24, LIZARD-96, one clip pixel a
+// ai: 3. The light through the fake camera: 1920 x 1080 clips at 30 fps of a sender at 24 painting 96 sub-channels, one clip pixel a
 // ai: sample, as check_rates.mjs builds them. First the test stream (2.5 s, looped), then a file (a cycle and 8%).
 {
   const CW = 1920, CH = 1080, FD = 24, FC = 30, SUBCH = 96, LEN = 300000, NAME = "holiday-photo.jpg";
@@ -569,33 +569,33 @@ const SIZES = [
   const xs = new Sender(bytes, { name: NAME, sbLog2: LOG2_DEFAULT }), file = { toi: (id) => xs.toiFor(id), payload: (id, out) => xs.block(id, out) };
   const frames = Math.ceil((xs.info.cycle * 1.08) / (B - 1)) + 24, clipFrames = Math.ceil((frames * FC) / FD), path = join(scratch, "file.y4m");
   await clip(path, (seq) => frame(seq, xs.frameIds(B), file), clipFrames);
-  console.log(`     clips: the test stream, 75 frames; a ${LEN} B file, ${clipFrames} frames (${frames} display frames of LIZARD-${SUBCH})`);
+  console.log(`     clips: the test stream, 75 frames; a ${LEN} B file, ${clipFrames} frames (${frames} display frames of ${SUBCH} sub-channels)`);
 
   const t = await chrome("test", [`--use-file-for-fake-video-capture=${testPath}`]);
   await size(t, SIZES[0]);
   await navigate(t, `${BASE}?auto&seen`);
-  await until(t, `(${DT})?.name === "Test stream" && document.getElementById("lab").textContent.includes("% registered, LIZARD")`, 30000, "the test stream read");
+  await until(t, `(${DT})?.name === "Test stream" && /% registered, \\d+ sub-channels$/.test(document.getElementById("lab").textContent)`, 30000, "the test stream read");
   await sleep(1200);
   const ts = await evaluate(t, `(() => { const $ = (id) => document.getElementById(id); return { dt: ${DT}, lab: $("lab").textContent, why: $("why").textContent }; })()`);
   await screenshot(t, `${OUT}/recv-phone-portrait-test.png`);
   // ai: the test stream's block: its name and Speed, no meter (2026-11-07; "Reading the test stream" before); the lab
-  // ai: line the rate, the registered share and the format (Developer Tools); a static word states no display rate
-  // ai: (2026-11-18 evening, SPEC 5.2), so no "at N fps" after the format
-  check(ts.dt?.name === "Test stream" && ts.dt.frac === null && Object.keys(ts.dt.rows).join() === "Speed" && /^\d+\sKB\/s, \d+% registered, LIZARD-96$/.test(ts.lab), `test stream: ${JSON.stringify(ts.dt)} / "${ts.lab}" / "${ts.why}"`);
-  // ai: The camera's rate under twice the word's (2026-11-11, the apps' rule for a camera no phase lock holds) is a hint
-  // ai: (its row's class h, the info icon) only where the sender states its rate: a static word states none since
-  // ai: 2026-11-18, so the test stream at 24 on the 30 fps camera gives no hint row. The two word clips (a word saying 30,
-  // ai: one saying 15) went with the rate in the static word: the page's band reads static words alone.
+  // ai: line the rate, the registered share and the format (Developer Tools), no "at N fps" after the format: the word
+  // ai: states the sender's clock (SPEC 5.1), which the page does not show
+  check(ts.dt?.name === "Test stream" && ts.dt.frac === null && Object.keys(ts.dt.rows).join() === "Speed" && /^\d+\sKB\/s, \d+% registered, 96 sub-channels$/.test(ts.lab), `test stream: ${JSON.stringify(ts.dt)} / "${ts.lab}" / "${ts.why}"`);
+  // ai: The camera's rate under twice the sender's (2026-11-11, the apps' rule for a camera no phase lock holds) was a
+  // ai: hint (its row's class h, the info icon) while the word stated a rate; it went 2026-11-19 with the animated header,
+  // ai: and the page draws none from the sender's clock the word has stated since 2026-11-22, so the test stream at 24 on
+  // ai: the 30 fps camera gives no hint row. The two word clips (a word saying 30, one saying 15) went with that hint.
   const rows = `[...document.querySelectorAll("#why .wr")].map((r) => (r.classList.contains("h") ? "hint:" : "") + r.dataset.k + "|" + r.querySelector(".v").textContent).join(" / ")`;
   const tw = await evaluate(t, rows);
-  check(!/Sender at/.test(tw), `the test stream at 24 fps on a 30 fps camera, a static word stating no rate: no hint row ("${tw}")`);
+  check(!/Sender at/.test(tw), `the test stream at 24 fps on a 30 fps camera, no hint drawn from the word's clock: no hint row ("${tw}")`);
   // ai: The light gone (the video paused, as a camera turned to a wall): the state falls back to looking, which says
   // ai: nothing (2026-11-06, as the apps'; its words drawn clear while the run holds the line's room), the code's name
   // ai: leaves the lab line (until 2026-09-26 the band, once read, stayed on both for good).
   await evaluate(t, `document.getElementById("v").pause()`);
-  await until(t, `!/LIZARD/.test(document.getElementById("lab").textContent) && (${DT})?.ghost === true`, 8000, "the block silent once the light is gone");
+  await until(t, `!/sub-channels/.test(document.getElementById("lab").textContent) && (${DT})?.ghost === true`, 8000, "the block silent once the light is gone");
   const gone = await evaluate(t, `[JSON.stringify(${DT}), document.getElementById("lab").textContent].join(" / ")`);
-  check(!/LIZARD/.test(gone) && /"ghost":true/.test(gone), `the light gone: the block drawn clear, its room held / ${gone}`);
+  check(!/sub-channels/.test(gone) && /"ghost":true/.test(gone), `the light gone: the block drawn clear, its room held / ${gone}`);
   check(!t.errors.length, `no console errors over the test stream${t.errors.length ? `: ${t.errors.join("; ")}` : ""}`);
   t.close();
 
@@ -646,7 +646,7 @@ const SIZES = [
   // ai: the file in the light is a new transfer and comes in a second time, as a second download would: its block in the
   // ai: column, the camera's view in the card's place, the camera on. Stopped part way below, it is left unfinished.
   await evaluate(s, `document.getElementById("go").click()`);
-  await until(s, `document.getElementById("go").textContent === "Stop" && document.getElementById("done").hidden && /LIZARD-/.test(document.getElementById("lab").textContent)`, 30000, "the code read again after a restart");
+  await until(s, `document.getElementById("go").textContent === "Stop" && document.getElementById("done").hidden && /\\d+ sub-channels$/.test(document.getElementById("lab").textContent)`, 30000, "the code read again after a restart");
   await until(s, `(${DT})?.name === ${JSON.stringify(NAME)}`, 30000, "the file coming in a second time");
   const d = await evaluate(s, STATE);
   check(d.dt?.name === NAME && !d.deliver && d.go === "Stop", `started again: the file coming in a second time (${JSON.stringify(d.dt)}), the camera's view in the card's place, the camera on ("${d.go}")`);

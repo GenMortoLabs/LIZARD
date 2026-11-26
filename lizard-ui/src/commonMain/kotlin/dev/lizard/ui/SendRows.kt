@@ -64,8 +64,8 @@ object SendRows {
                 "Size" to if (bytes > 0) Readout.bytes(bytes) else "", "Folder" to folder))
     }
 
-    // ai: a stream file's format as its line says it, "LIZARD-480 · 2:1 · 15 fps" (its meta.json's format, layout, fps)
-    fun streamLabel(blocks: Int, codes: Int, fps: Int): String = "LIZARD-${Ladder.STEP * blocks} \u00b7 ${if (codes > 1) "2:1" else "1:1"} \u00b7 $fps fps"
+    // ai: a stream file's format as its line says it, "Version 30 · 2:1 · 15 fps" (its meta.json's format's version, layout, fps)
+    fun streamLabel(blocks: Int, codes: Int, fps: Int): String = "Version $blocks \u00b7 ${if (codes > 1) "2:1" else "1:1"} \u00b7 $fps fps"
 
     // ai: an export's file size before it is made (Laps' value): its frames (cycles of the file's blocks over a picture's,
     // ai: odd) at a frame's raw bytes (frameBytes, the native side's: its squares) x 0.73, what MED and zstd at level 1

@@ -57,7 +57,7 @@ import androidx.compose.ui.unit.DpSize
 // ai: Send (2026-10-01): the web sender's job on the phone, the C on the CPU or the GPU painting (`painter` below;
 // ai: liblizard/core/tx/sender.h). A file chosen here or shared to LIZARD from another app is copied into the cache and
 // ai: mapped by the sender; the
-// ai: format is the largest the code's square holds (Pick, the web's pickVersion), in the default ring, at Settings'
+// ai: format is Code's Blocks (a version, 30 unless chosen) in its Ring (the 128 unless chosen), at Settings'
 // ai: FPS (60 unless set; until 2026-10-02 "Receiving with" named it, the app 60, a browser 24); frames go onto a
 // ai: SurfaceView at that pace (a Choreographer callback each vsync posting the next painted frame when one is due; the
 // ai: surface asks the display for that rate, the switch always made), the screen kept on, at the Brightness set (the phone's own unless moved), its
@@ -73,7 +73,7 @@ class SendState(private val a: MainActivity) {
                      // ai: vsyncs, late, behind, buffers filled of the ring's
                      val gpuRing: Boolean = false, val posted: Long = 0, val held: String = "", val late: Long = 0, val behind: Long = 0, val filled: Int = 0, val slots: Int = 0,
                      // ai: the blocks a code carries (2026-10-07); cycle: a pass's data blocks (Pass time, 2026-11-07);
-                     // ai: fresh: the share of a frame's blocks new in each frame under Rate refresh (2026-11-12)
+                     // ai: fresh: the share of a frame's blocks new in each frame under Refresh (2026-11-12)
                      val blocks: Int = 0, val cycle: Double = 0.0, val fresh: Double = 1.0,
                      val seed: Long = -1)   // ai: the file's schedule's seed (2026-11-14), -1 none (the test stream)
 
@@ -203,9 +203,9 @@ class SendState(private val a: MainActivity) {
         val est = SendRows.exportEstimate(cycles, bytes, codes * runCatching { Native.blocksFor(subch) }.getOrDefault(0), codes.toLong() * side * side)
         return if (est > 0) Readout.bytes(est) else ""
     }
-    // ai: The format's size (2026-10-02), the web sender's slider (send.html #blocks): a version 4 to 64 (16
+    // ai: The format's size (2026-10-02), the web sender's slider (send.html #blocks): a version 1 to 67 (16
     // ai: sub-channels a step, Ladder.STEP), painted as set whatever the square (the web's too), Ladder.VERSION_DEFAULT
-    // ai: (LIZARD-480) unless chosen; no auto since 2026-11-07 (0 was the largest the square held: a kept 0 reads as the
+    // ai: (30, 480 sub-channels) unless chosen; no auto since 2026-11-07 (0 was the largest the square held: a kept 0 reads as the
     // ai: default); kept, as the web's #subch is ("sendVersion" since the versions went to 16 sub-channels, 2026-10-29:
     // ai: the "sendBlocks" before counted 8). picked: the sub-channels the last configure took.
     var blocks by mutableStateOf(prefs.getInt("sendVersion", Ladder.VERSION_DEFAULT).let { if (it in Ladder.VERSION_MIN..Ladder.VERSION_MAX) it else Ladder.VERSION_DEFAULT })
@@ -443,7 +443,7 @@ class SendState(private val a: MainActivity) {
     }
     fun pause(p: Boolean) { if (phase == Phase.On) paused = p }
     // ai: what the code offers at most, KB/s: blocks a frame x 460 B x pictures a second x the share of blocks new in a
-    // ai: frame (Rate refresh's repeats none: the stats' fresh, 1 before them); null before the first configure
+    // ai: frame (Refresh's repeats carry none: the stats' fresh, 1 before them); null before the first configure
     val capacityKBs get() = if (picked > 0) codes * (if (stats.blocks > 0) stats.blocks else Native.blocksFor(picked)) * Ladder.PAYLOAD.toDouble() * rate * stats.fresh / 1000 else null
     fun choosePainter(p: String) { painter = p; prefs.edit().putString("sendPainter", p).apply(); if (phase == Phase.On) reconfigure() }
     fun chooseCodes(c: Int) { codes = c.coerceIn(1, 2); prefs.edit().putInt("sendCodes", codes).apply(); if (phase == Phase.On) reconfigure() }
@@ -653,7 +653,7 @@ class SendState(private val a: MainActivity) {
             else if (Build.VERSION.SDK_INT >= 30) surface?.setFrameRate(vote, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
         }
         val st = runCatching { JSONObject(Native.txStats(h)) }.getOrNull()
-        Log.i(TAG, "send: LIZARD-$subch${if (codes > 1) " x $codes, $gap modules apart" else ""} in a $room px square at $fps a second, painting on the " +
+        Log.i(TAG, "send: $subch sub-channels${if (codes > 1) " x $codes, $gap modules apart" else ""} in a $room px square at $fps a second, painting on the " +
             (if (st?.optString("painter") == "gpu") "GPU (${st.optString("device")})" else "CPU, $threads painters") +
             (st?.optString("gpuWhy").orEmpty().let { if (it.isNotEmpty()) ", not the GPU: $it" else "" }))
     }
@@ -851,7 +851,7 @@ internal class AndroidSend(private val a: MainActivity) : SendHost {
                 { marginDrag?.let { s.chooseMargin(it) }; marginDrag = null }) { v -> marginDrag = v.roundToInt() },
             // ai: the code's ink and paper (lizard-ui Colours, 2026-11-16), applied at once (a stream's too)
             Colours(s.ink, s.paper) { i, p -> s.chooseColours(i, p) }),
-        // ai: FPS (chips with VSync on, a slider off), then Rate refresh, a slider a code rate (lizard-ui
+        // ai: FPS (chips with VSync on, a slider off), then Refresh's delays, a slider a code rate (lizard-ui
         // ai: rateRefreshSettings); a stream's greyed
         FoldKey.SendRefresh to (listOf(
             if (s.vsyncOn) ChipChoice("FPS", vFps, (SendRows.FPS + vFps).distinct().map { it to "$it" }) { s.chooseRate(it) }

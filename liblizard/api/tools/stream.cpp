@@ -3,7 +3,7 @@
 // ai: .lizard reader.
 // ai:   lizard_stream export FILE OUT.lizard [--blocks N] [--ring 0|1|2] [--fps F] [--codes 1|2] [--frames N | --cycles L]
 // ai:                 [--painter auto|gpu|cpu] [--seed S] [--assets DIR] [--level L]
-// ai:     FILE's frames (the default: LIZARD-480 in the 128 ring at 15 a second, one code, 2.5 cycles of the file's
+// ai:     FILE's frames (the default: LIZARD-128 with 480 sub-channels at 15 a second, one code, 2.5 cycles of the file's
 // ai:     blocks); the count made odd, so a camera taking every other frame sees every frame across two cycles of the loop;
 // ai:     packed by zstd at L (1 by default) on every core (sender.h exportStart: the GPU's frames drained, or each CPU
 // ai:     painter packing its own).
@@ -81,7 +81,7 @@ int doExport(int argc, char** argv) {
     frames = int(std::ceil(cycles * double(cycle) / g.frame_blocks));
   }
   frames |= 1;
-  std::printf("export: %s (%zu B) as LIZARD-%d, ring %d, %d fps, %d code%s, %d x %d frames, %d of them\n", name.c_str(), data.size(), 16 * fmt.blocks, fmt.ring,
+  std::printf("export: %s (%zu B) as LIZARD-%d, %d sub-channels, %d fps, %d code%s, %d x %d frames, %d of them\n", name.c_str(), data.size(), g.span / 2, 16 * fmt.blocks,
               fmt.fps, fmt.codes, fmt.codes > 1 ? "s" : "", g.width, g.height, frames);
   struct P { std::chrono::steady_clock::time_point t0; int last; } st{std::chrono::steady_clock::now(), 0};
   const int level = std::atoi(arg(argc, argv, "--level", "1").c_str());

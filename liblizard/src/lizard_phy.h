@@ -54,7 +54,7 @@ extern const int LIZARD_RING[LIZARD_RINGS];
 // ring of the spectrum taken in order of rising frequency, two slots a coefficient. Until 2026-09-23 slot i carried
 // codeword bit i and nothing else: the payload's own bits were the picture's phases, so a payload of runs (a small
 // file padded out to its blocks) painted thousands of coefficients at one phase, a peak the clip flattened, and the
-// frame did not decode (LIZARD-64, every block 100 payload bytes then zeros: 6 of 64 blocks on a clean capture,
+// frame did not decode (64 sub-channels, every block 100 payload bytes then zeros: 6 of 64 blocks on a clean capture,
 // against 64); and the codeword being systematic, data first, its 1272 weakest bits, the degree-2 parity, sat on the
 // ring's outermost slots, the ones blur and distance take first. The map (LIZARD_BITMAP, LINEAR, the format's one):
 // slot i carries bit i P mod n XOR the frame's whitening sequence at that slot (lizard_phy.c whiten_fill, PRBS-23), P near
@@ -63,13 +63,13 @@ extern const int LIZARD_RING[LIZARD_RINGS];
 // Whitening is what fixes the small payload (every block 100 bytes then zeros: 6 of 64 blocks to 64 of 64, and
 // all zero the same). Where the bits go matters only where a frame is losing blocks, and most of all where only
 // its first one or two survive: every format's first block runs from the centre of the spectrum out to 40 cycles,
-// so its reliability falls steeply across it. At 8 px of motion blur, 48 frames, LIZARD-64 read 674 B a frame with
-// the bits in order and 870 linear, LIZARD-128 557 and 791; parity on the innermost slots did as well (899, 723) and
+// so its reliability falls steeply across it. At 8 px of motion blur, 48 frames, 64 sub-channels read 674 B a frame with
+// the bits in order and 870 linear, 128 sub-channels 557 and 791; parity on the innermost slots did as well (899, 723) and
 // over the whole race (2026-09-23) four whitened maps were within 1% of each other elsewhere. LINEAR over the inner
 // parity because it spreads every run of the code over the ring rather than betting on which way the damage runs,
 // which also covers the narrow-band damage the simulator cannot make: moire at one spatial frequency lands on
 // consecutive slots of one block. The other maps raced (none, whitened only, parity spread, parity inner) left the
-// code on 2026-10-25; lizard_t.bitmap stays LIZARD_BITMAP, the number a spec names (sim/ob.mjs Focus).
+// code on 2026-10-25; lizard_t.bitmap stays LIZARD_BITMAP, the number a spec names (sim/ob.mjs Lizard).
 enum { LIZARD_BITMAP = 3 };
 // LIZARD_SUB: the coefficients a sub-channel (640 slots: 636 data slots and its two pilots), the unit a format counts and
 // the soft values' moments are taken over (a block's slots run across sub-channels as they fall). LIZARD_STEP: the sub-channels a version steps by: a
@@ -148,7 +148,7 @@ void lizard_align(const lizard_t *f, float d[2]);
 // The clipping ratio c (SPEC 6.7), a format constant: the picture is clipped at c times its rms (L = c sigma, the rms
 // known from the coefficients sent, every one at the same magnitude) and that range mapped onto black to white.
 #define LIZARD_CLIP 2.0f
-// The format at subch sub-channels (a multiple of 16 from 64 to 1072), with the default senders' layout
+// The format at subch sub-channels (a multiple of 16 from 16 to 1072), with the default senders' layout
 // (lizard_tiers_for; lizard_layout another), in a picture of n (LIZARD_PICTURES, lizard_n_for(subch) for the format's own),
 // in the ring whose span (2 LIZARD_RING[r]) span names, 0 the default. 0, or -1 for a configuration that is no format's.
 int lizard_init(lizard_t *f, int n, int subch, int span);
@@ -157,14 +157,14 @@ int lizard_init(lizard_t *f, int n, int subch, int span);
 // state it (a whole version: sub-channels a multiple of LIZARD_STEP).
 int lizard_init_tiers(lizard_t *f, int n, const lizard_tier_t *tier, int tiers, int span);
 // The default senders' layout (2026-11-18: no receiver derives it; a frame's word states its counts) for subch
-// sub-channels (a multiple of LIZARD_STEP, 64 to 1072), over its S = subch x 636 data
+// sub-channels (a multiple of LIZARD_STEP, 16 to 1072), over its S = subch x 636 data
 // slots: m 6/7 blocks, b 3/4 blocks, t 2/3 blocks and c 1/2 blocks, inner first, of s7, s3, s2 and s1 slots
 // (lizard_block_slots), with b s3 + t s2 + c s1 + s7 <= S, m = floor((S - b s3 - t s2 - c s1) / s7) >= 1 (the 6/7 tier
 // takes the rest, the remainder padded), b, t and c each LIZARD_TIER_34, LIZARD_TIER_23 and LIZARD_TIER_OUT thousandths of S in
 // whole blocks, rounded half up, then c, t and b trimmed in that order until one 6/7 block fits (in integers).
-// LIZARD-656: 6/7 x 36, 3/4 x 21, 2/3 x 11, 1/2 x 11, 576 slots padded; LIZARD-64: 6/7 x 3, 3/4 x 2, 2/3 x 1, 1/2 x 1;
-// LIZARD-48: 6/7 x 1, 3/4 x 2, 2/3 x 1, 1/2 x 1; LIZARD-32: 6/7 x 2, 3/4 x 1, 2/3 x 1; LIZARD-16: 6/7 x 1, 3/4 x 1.
-// Writes the tiers present (all four from LIZARD-48 up; LIZARD-16 and -32 have no 1/2 blocks) to tier[] and returns
+// 656 sub-channels: 6/7 x 36, 3/4 x 21, 2/3 x 11, 1/2 x 11, 576 slots padded; 64: 6/7 x 3, 3/4 x 2, 2/3 x 1, 1/2 x 1;
+// 48: 6/7 x 1, 3/4 x 2, 2/3 x 1, 1/2 x 1; 32: 6/7 x 2, 3/4 x 1, 2/3 x 1; 16: 6/7 x 1, 3/4 x 1.
+// Writes the tiers present (all four from 48 sub-channels up; 16 and 32 have no 1/2 blocks) to tier[] and returns
 // their count, or 0 for a count that is no format's.
 int lizard_tiers_for(int subch, lizard_tier_t tier[LIZARD_TIERS]);
 // The blocks a frame of subch sub-channels carries under the default senders' layout (0 for no format).
@@ -229,7 +229,7 @@ int lizard_n_for(int subch);
 int lizard_pxm_for(int n, int span);
 // The margin: modules of white round the frame, part of the symbol (2026-09-23) and painted by the codec, not
 // asked of the page. With the frame's own outermost module, which is light, the ring the decoder reads has three
-// modules of light outside it, and the finder assumes light there: noise painted right up to the ring left LIZARD-256
+// modules of light outside it, and the finder assumes light there: noise painted right up to the ring left a 256-sub-channel symbol
 // 64 to 388 of its 1446 blocks (archive/build-scratch-2026-09/ring_race.mjs). It lies outside the module grid, whose origin stays the ring's
 // outer corner, so nothing a decoder reads moves with it.
 enum { LIZARD_QUIET = 2 };

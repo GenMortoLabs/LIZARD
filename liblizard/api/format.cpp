@@ -25,7 +25,7 @@ static int ringIndex(int ring) {
 }
 static int spanOf(int r) { return 2 * LIZARD_RING[r]; }
 static int modulesOf(int r) { return spanOf(r) + 2 * OB_MARGIN; }   // ai: the border 15 deep (layout.h)
-static void needBlocks(int blocks) { need(blocks >= LIZ_MIN_BLOCKS && blocks <= LIZ_MAX_BLOCKS, "blocks is " + std::to_string(LIZ_MIN_BLOCKS) + " to " + std::to_string(LIZ_MAX_BLOCKS) + " (LIZARD-16 to LIZARD-1072), not " + std::to_string(blocks)); }
+static void needBlocks(int blocks) { need(blocks >= LIZ_MIN_BLOCKS && blocks <= LIZ_MAX_BLOCKS, "blocks is " + std::to_string(LIZ_MIN_BLOCKS) + " to " + std::to_string(LIZ_MAX_BLOCKS) + " (16 to 1,072 sub-channels), not " + std::to_string(blocks)); }
 
 liz_geometry geometryOf(const liz_format& f) {
   needBlocks(f.blocks);
@@ -129,7 +129,7 @@ LIZ_API int liz_pick(double w, double h, int codes, int ring, int top) {
     const int r = ringIndex(ring);
     const double gapFrac = codes > 1 ? (codes - 1) * double(LIZ_GAP_MODULES) / (modulesOf(r) + 2 * LIZARD_QUIET) : 0;
     const double room = std::max(64.0, std::min(w / (codes + gapFrac), h));
-    // ai: no room for even the smallest: LIZARD-16
+    // ai: no room for even the smallest: 16 sub-channels
     int best = LIZ_MIN_BLOCKS;
     for (int b = LIZ_MIN_BLOCKS; b <= top; b++) if (roomFor(b, r) <= room) best = b;
     return best;

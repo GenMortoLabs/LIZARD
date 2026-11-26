@@ -94,7 +94,8 @@ std::unique_ptr<Device> Device::create(const std::string& want, bool validate, s
   app.apiVersion = std::min(instVersion, (uint32_t)VK_API_VERSION_1_3);
   VkInstanceCreateInfo ici{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
   ici.pApplicationInfo = &app;
-  // ai: devices that are a portability layer's (MoltenVK on macOS) are listed only when asked for
+  // ai: devices that are a portability layer's (Vulkan over another API; the macOS build takes Metal itself, wg_metal.mm)
+  // ai: are listed only when asked for
   std::vector<const char*> iexts;
   {
     uint32_t ni = 0;
@@ -325,7 +326,7 @@ std::unique_ptr<Device> Device::create(const std::string& want, bool validate, s
   }
   e2.features.shaderStorageImageExtendedFormats = F.storageR8;
   e2.features.shaderInt16 = F.int16;
-  // ai: a portability layer's device (MoltenVK) must have its subset enabled when it lists it
+  // ai: a portability layer's device must have its subset enabled when it lists it
   if (has("VK_KHR_portability_subset")) enable.push_back("VK_KHR_portability_subset");
 #ifdef __ANDROID__
   if (F.ahb) enable.push_back(VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME);

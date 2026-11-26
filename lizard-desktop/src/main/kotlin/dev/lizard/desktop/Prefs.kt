@@ -12,8 +12,8 @@ import java.util.Locale
 import java.util.prefs.Preferences
 
 // ai: What the sender keeps between runs (the web's send:<id> keys): the encoder (auto, gpu, cpu), the payload (file,
-// ai: test), the format's size (0 auto, else a version 1 to 64), pictures a second, the code's size (25 to 100%), the spacing
-// ai: and the margin (modules, Pick's bounds), the ring (-1 the default, else an index into Ladder.RINGS, kept as its
+// ai: test), the format's size (a version 1 to 67), pictures a second, the code's size (25 to 100%), the spacing
+// ai: and the margin (modules, Room.kt's bounds), the ring (-1 the default, else an index into Ladder.RINGS, kept as its
 // ai: cells), the codes, VSync, the folds and the rail; the receiver's and Home's in a node of their own (Rx, 2026-10-25). forget(): a run that
 // ai: neither reads nor keeps either node's, every setting at its default (the test hooks', SenderTest.kt and
 // ai: ReceiverTest.kt); the receiver's set in the run held in memory.
@@ -125,7 +125,7 @@ object Prefs {
     var enc: String get() = str("enc", "auto"); set(v) { p?.put("enc", v) }
     var payload: String get() = str("payload", "file"); set(v) { p?.put("payload", v) }
     // ai: kept as "version" since the versions went to 16 sub-channels (2026-10-29; "blocks" before counted 8)
-    var blocks: Int get() = int("version", Ladder.VERSION_DEFAULT); set(v) { p?.putInt("version", v) }   // ai: the page's LIZARD-480 default
+    var blocks: Int get() = int("version", Ladder.VERSION_DEFAULT); set(v) { p?.putInt("version", v) }   // ai: the senders' default, version 30 (480 sub-channels)
     var fps: Int get() = int("fps", 60); set(v) { p?.putInt("fps", v) }
     var size: Int get() = int("size", 100); set(v) { p?.putInt("size", v) }
     var margin: Int get() = int("margin", Room.MARGIN_DEFAULT); set(v) { p?.putInt("margin", v) }
@@ -136,7 +136,7 @@ object Prefs {
         get() = Ladder.RINGS.indexOf(int("ringCells", 0))
         set(v) { p?.putInt("ringCells", if (v in Ladder.RINGS.indices) Ladder.RINGS[v] else -1) }
     var codes: Int get() = int("codes", 1); set(v) { p?.putInt("codes", v) }
-    // ai: Rate refresh (2026-11-12): "a,b,c,d", lizard-ui refreshText; "1,1,1,1" unless set
+    // ai: Refresh's four delays (2026-11-12): "a,b,c,d", lizard-ui refreshText; "1,1,1,1" unless set
     var refresh: String get() = str("refresh", "1,1,1,1"); set(v) { p?.put("refresh", v) }
     // ai: Developer Tools' Seed (2026-11-14, lizard-ui seedSetting): as typed, "" a random one each send
     var seed: String get() = str("seed", ""); set(v) { p?.put("seed", v) }

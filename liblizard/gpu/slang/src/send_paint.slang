@@ -7,12 +7,13 @@
 // mod 16) of word dc / 16 from the symbol's r dims.y: a block's data coefficients start on a word and fill whole words
 // (every code's slots a block a multiple of 32), so each word has one writer. IROWS makes the disc's coefficients from
 // them (../send_irows.slang: the pilots and the padding there too), so no coefficient is scattered onto the disc (on the
-// S26 the disc's scattered stores were 0.5 of the paint's 0.67 ms a frame at LIZARD-1024 x 2, 2026-11-24). A block's
+// S26 the disc's scattered stores were 0.5 of the paint's 0.67 ms a frame at two codes of 1,024 sub-channels,
+// 2026-11-24). A block's
 // code and first data slot come from its tier (src/lizard_phy.h lizard_tiers_for: 6/7 blocks of 4480 slots, 3/4 of
 // 5120, 2/3 of 5760, 1/2 of 7680, packed from the frame's first data slot, the lowest frequencies, out), the codes'
 // shapes and tables from TAB, so the shader holds no code of its own.
-// Bindings: BLOCKS (ro, 120 words a block, block b of symbol r at (r blocks + b) 120), TAB (ro, ../../encoder.mjs
-// sendTab: word 0 the whitening's offset, then 16 words a code at 16 + 16 c, (n, k, m, z, mb, rows, lay, perm, slots,
+// Bindings: BLOCKS (ro, 120 words a block, block b of symbol r at (r blocks + b) 120), TAB (ro, core/tx/send_tables.cpp
+// SendConsts: word 0 the whitening's offset, then 16 words a code at 16 + 16 c, (n, k, m, z, mb, rows, lay, perm, slots,
 // nt): its block's slots, its block rows' first entries, its entries (col | shift << 16), its bit map two slots a word;
 // the whitening a bit a frame slot), SD (rw, the data coefficients' bits), P (uniform, core/tx/send_plan.h P_SIZES .. P_WORDS):
 // sizes[0] = (blocks, 0, the data slots the blocks take, the coefficients the frame holds, 320 a sub-channel), sizes[1

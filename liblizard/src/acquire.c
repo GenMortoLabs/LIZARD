@@ -103,12 +103,12 @@ void ob_fbufs_free(ob_fbufs_t *fb) { for (int k = 0; k < OB_FB_SLOTS; k++) { fre
 // ai: so from a module of 2 px (2026-09-29: the threshold of 2.0 px this replaced was exactly r >= 1, the same
 // ai: bytes). The fifteen recorded phone runs (scripts/exp/capture_check.mjs) had tried later starts: every threshold from 2
 // ai: to 3 took 31005 blocks to 44200 where 2 took them to 45477, one run the difference (7677 to 8953); on the
-// ai: simulator 2 and 3 the same under 2 px and within a few percent either way between them (LIZARD-128 at 45
+// ai: simulator 2 and 3 the same under 2 px and within a few percent either way between them (128 sub-channels at 45
 // ai: degrees 2843 to 3166 B).
 // Why the node templates read a blurred image when a module is several pixels across (border_blur). A template
 // reads one point a module, at its centre, and that point only moves when an edge reaches it: at 8 px a module it
 // sits 4 px from every edge, the correlation is flat over most of a module and the node cannot be placed to better
-// than a large part of one. Measured on LIZARD-16 at 94 modules, 1080 fill 0.7: corners 0.76 px RMS off the truth
+// than a large part of one. Measured on 16 sub-channels at 94 modules, 1080 fill 0.7: corners 0.76 px RMS off the truth
 // against 0.16 on the 286-module grid, and half the blocks gone at 30 degrees. Under a box as wide as a module the
 // centre point IS the module's mean, which moves linearly with the offset, so the peak is sharp again at any size.
 //
@@ -896,7 +896,7 @@ static void msh_ncc(const image_t *im, const homo_t *H, int cells, const float *
 // affine map at the node was used until 2026-09-23 and is right only while the template is small in pixels: a
 // corner template is 12 modules, 31 px on a 286-module symbol at 1080 fill 0.7 and 96 px on a 94-module one, and
 // at 30 degrees this camera's perspective changes scale by about 6% across 96 px, which misplaces the template's
-// far cells by over a pixel. Measured: the refined corners of LIZARD-16 at 94 modules came out 1.7 px off the
+// far cells by over a pixel. Measured: the refined corners of 16 sub-channels at 94 modules came out 1.7 px off the
 // truth where the unrefined mark quad was 0.6.
 // edge: the position may read past the capture (node_inside), so each cell's point is placed again (project, the same
 // floats as the read's) and those inside counted; nmin: the cells inside a judged position needs.
@@ -4137,7 +4137,7 @@ static int find_frame(const ob_layout_t *const *Ls, int nL, const image_t *im, o
   // THE CORNER MARKS, coarse to fine, each level's candidates read as the merged square and as the core, every quad the
   // track choosing between them. Spacing cannot choose: a noisy background holds four grains at any spacing asked for,
   // and only the symbol has a track between them. The best reading of the set wins, not the first to reach 0.15: taking
-  // the first lost 2 of 32 clean simulator frames of LIZARD-16 (since removed) to a mirror image of a wrong quad at
+  // the first lost 2 of 32 clean simulator frames of 16 sub-channels to a mirror image of a wrong quad at
   // 0.16, ahead of the true quad at 0.49 the right way round.
   // ai: A quad's contrast gate is read near its corners (thin_levels_near): once with hypothesis 0's map, a quad that
   // ai: fails it not scored at all (a turn or flip only permutes the sides it reads), then for each hypothesis, whose ref

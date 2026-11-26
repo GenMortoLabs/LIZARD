@@ -4,13 +4,14 @@
 // ai:      frames from seq 0 and from seq 7: the first frame new throughout; then a block held exactly where its place's
 // ai:      delay is past 1 and the seq no multiple of it, a held block the frame before's id at its place, a new one an
 // ai:      id never painted before; the new ids asked equal to the new places (none asked where there are none); the
-// ai:      frames holding each rate the rule's count; the ids past 2^32, as a bare block id is 40 bits;
+// ai:      frames holding each rate the rule's count; the ids past 2^32, as a bare block id (the SBN and ESI of the
+// ai:      96-bit block id) is 40 bits;
 // ai:   2. the same run cut in batches of 5 (the GPU encoder's "frames"): the same ids as one run;
 // ai:   3. every delay 1: each frame's ids the test stream's run from its base;
 // ai:   4. setFormat and reset forget the frame before; a frame of another size than the one before is new throughout; a
 // ai:      layout laying other than the symbol's blocks holds nothing;
 // ai:   5. everyOf's bounds (REFRESH_MAX the word's largest delay); refreshPlaces over real formats (every fifth version
-// ai:      from LIZARD-16): each place its tier's rate's delay, the tiers' counts in order from the 6/7 out.
+// ai:      from version 1, 16 sub-channels): each place its tier's rate's delay, the tiers' counts in order from the 6/7 out.
 // ai: node lizard-web/check_refresh.mjs (about a second). Exit 1 on a failure.
 import { init, Refresh, refreshPlaces, everyOf, REFRESH_MAX, tiersFor, blocksFor, VERSIONS } from "../liblizard/sim/ob.mjs";
 
@@ -27,7 +28,7 @@ function runOf(every, codes, seq0, n, cut = n) {
   const r = new Refresh();
   r.setEvery(every); r.places = placesOf(r.every); r.reset();
   const T = V * codes, frames = [];
-  let next = 2 ** 39 + 1000;   // ai: 40-bit ids (src/xfer.h), past what 32 bits hold
+  let next = 2 ** 39 + 1000;   // ai: 40-bit bare ids (src/xfer.h: the block id's SBN and ESI), past what 32 bits hold
   for (let b = 0; b < n; b += cut) for (let f = b; f < Math.min(n, b + cut); f++) {
     let asked = null;
     const got = r.next(seq0 + f, T, (m) => { asked = m; return Float64Array.from({ length: m }, () => next++); });
@@ -73,7 +74,7 @@ for (const codes of [1, 2]) for (const every of [[1, 2, 3, 4], [2, 3, 4, 4]]) fo
     const base = 5000 + f * T, { ids } = r.next(f, T, (m) => Float64Array.from({ length: m }, (_, i) => base + i));
     if (ids.every((id, t) => id === base + t)) same++;
   }
-  check(same === 20, `every 1,1,1,1 at LIZARD-480 x 2: ${same} of 20 frames the run from their base`);
+  check(same === 20, `every 1,1,1,1 at 480 sub-channels, two codes: ${same} of 20 frames the run from their base`);
 }
 
 // ai: 4. forgetting: setFormat and reset make the next frame new throughout; a layout that lays other than the symbol's
@@ -105,9 +106,9 @@ check(REFRESH_MAX === 30 && everyOf([0, REFRESH_MAX + 7, "3", NaN]).join() === `
     const runs = [];
     if (places) for (let b = 0; b < places.length; b++) if (!b || places[b] !== places[b - 1]) runs.push([places[b], 1]); else runs[runs.length - 1][1]++;
     const want = tiers.map(([rate, k]) => [byRate[rate], k]);
-    if (!places || runs.join() !== want.join()) { bad++; console.log(`     LIZARD-${subch}: ${runs.join(" ")} against ${want.join(" ")}`); }
+    if (!places || runs.join() !== want.join()) { bad++; console.log(`     ${subch} sub-channels: ${runs.join(" ")} against ${want.join(" ")}`); }
   }
-  check(bad === 0, `refreshPlaces over ${n} formats, every fifth from LIZARD-${VERSIONS[0]}: each place its tier's delay, the tiers' counts in order from 6/7 out (${bad} wrong)`);
+  check(bad === 0, `refreshPlaces over ${n} formats, every fifth from ${VERSIONS[0]} sub-channels: each place its tier's delay, the tiers' counts in order from 6/7 out (${bad} wrong)`);
   check(refreshPlaces(480, blocksFor(480) + 1, every) === null && refreshPlaces(17, 4, every) === null, "refreshPlaces refuses a count its layout does not lay and a count that is no format");
 }
 

@@ -40,7 +40,7 @@
 // ai:       them: each format configured on the GPU painter and GpuPainter::check (the GPU's frames of the test stream
 // ai:       against the C's paint of the same blocks: the border and the anchors to the byte, the square within the
 // ai:       painter's bound, every symbol read blind by the C with all its blocks); every version in the default ring and
-// ai:       a spread in the others (b % 9 == 2 of the 8-sub-channel counts b, and LIZARD-1024), `all` every version in
+// ai:       a spread in the others (b % 9 == 2 of the 8-sub-channel counts b, and 1,024 sub-channels), `all` every version in
 // ai:       every ring; LIZ_CODES=2 two codes a frame. Exit 1 on a fault
 // ai:   tx_check gpucheck <subch> [ring] [frames] [codes] [encode]   the GPU's frames of the test stream's blocks against
 // ai:       the C's paint at the same counts (the border and the anchors to the byte, every symbol read blind by the C
@@ -234,7 +234,7 @@ int main(int argc, char** argv) {
     const double tMade = nowMs();
     const uint64_t K = x.sourceSymbols();
     const uint64_t joinAt = uint64_t(std::ceil(join * double(x.cycleWhenMade()) / perPicture));
-    printf("broadcast: %zu B, %u source blocks of 2^%d, K %llu, cycle %u; LIZARD-%d, %d places (%d %d %d %d), refresh %g,%g,%g,%g, "
+    printf("broadcast: %zu B, %u source blocks of 2^%d, K %llu, cycle %u; %d sub-channels, %d places (%d %d %d %d), refresh %g,%g,%g,%g, "
            "%.2f fresh a picture; block %.3f, frame %.3f burst %g, tier %g,%g,%g,%g, tierframe %g,%g,%g,%g, join %.3f cycles (picture %llu), seed %u; "
            "made in %.1f s, anon %.0f MB\n",
            m.n, x.sourceBlocks(), int(x.sbSize() ? __builtin_ctzll(x.sbSize()) : 0), (unsigned long long)K, x.cycleWhenMade(), subch, T,
@@ -261,7 +261,7 @@ int main(int argc, char** argv) {
     if (decoder == "none") xr = std::make_shared<XferRx>(dir, logf);
     else {
       painters.resize(std::max(1u, std::thread::hardware_concurrency() / 2));
-      for (auto& f : painters) if (lizard_init(&f, lizard_n_for(subch), subch, 0)) { fprintf(stderr, "broadcast: the codec refused LIZARD-%d\n", subch); return 2; }
+      for (auto& f : painters) if (lizard_init(&f, lizard_n_for(subch), subch, 0)) { fprintf(stderr, "broadcast: the codec refused %d sub-channels\n", subch); return 2; }
       if (painters[0].blocks != T || painters[0].block_bytes != XFER_BLOCK) { fprintf(stderr, "broadcast: the codec's layout is not the senders'\n"); return 1; }
       W = painters[0].px + 2 * LIZARD_QUIET * painters[0].pxm;
       drive.assign(painters.size(), std::vector<float>(size_t(painters[0].px) * painters[0].px));
@@ -507,7 +507,7 @@ int main(int argc, char** argv) {
     long apart = 0;
     std::vector<uint8_t> b;
     for (int f = 0; f < N; f++) { gp->readSlot(f, b); apart += b != a[f]; }
-    printf("flights: LIZARD-%d x %d, %d encodes of %d frames: in flight %.1f ms, one at a time %.1f ms (wall); %ld of %d frames apart\n", subch, codes, E, R, inFlight, oneByOne, apart, N);
+    printf("flights: LIZARD-%d, %d sub-channels x %d, %d encodes of %d frames: in flight %.1f ms, one at a time %.1f ms (wall); %ld of %d frames apart\n", span / 2, subch, codes, E, R, inFlight, oneByOne, apart, N);
     printf(apart ? "FAIL\n" : "ok\n");
     return apart ? 1 : 0;
   }
@@ -603,12 +603,12 @@ int main(int argc, char** argv) {
       const double t0 = nowMs();
       const std::string e = s.configure(f);
       const double t1 = nowMs();
-      if (!e.empty()) { printf("FAIL configure LIZARD-%d: %s\n", subch, e.c_str()); exit(1); }
+      if (!e.empty()) { printf("FAIL configure LIZARD-%d, %d sub-channels: %s\n", f.span / 2, subch, e.c_str()); exit(1); }
       buf.resize(static_cast<size_t>(s.width()) * s.side() * 4);
       while (!s.ready()) std::this_thread::sleep_for(std::chrono::microseconds(100));
       const double t2 = nowMs();
       for (int k = 0; k < 8; k++) while (!s.take(buf.data(), s.width() * 4)) std::this_thread::sleep_for(std::chrono::microseconds(100));
-      printf("LIZARD-%d (n %d) on the %s: configure %.1f ms, first frame %.1f ms after it\n", subch, s.n(), s.painter().c_str(), t1 - t0, t2 - t1);
+      printf("LIZARD-%d, %d sub-channels (n %d) on the %s: configure %.1f ms, first frame %.1f ms after it\n", f.span / 2, subch, s.n(), s.painter().c_str(), t1 - t0, t2 - t1);
     };
     const int a = atoi(argv[2]), b = atoi(argv[3]);
     to(a);
@@ -737,8 +737,8 @@ int main(int argc, char** argv) {
                              {"config", {{"spec", {{"n", s.n()}, {"subch", wantSubch}, {"span", f.span}}}}}};
       if (runOut->finish(meta.dump(), "", runWhy) < 0) printf("LIZ_RUN_OUT: %s\n", runWhy.c_str());
     }
-    printf("paint: LIZARD-%d x %d n %d, %d x %d px (gap %d px), %d painters: %d frames, %ld of %ld blocks verified, words %d, %.1f frames a second taken\n",
-           wantSubch, codes, s.n(), FW, W, gap, threads, frames, verified, total, words, 1000.0 * frames / ms);
+    printf("paint: LIZARD-%d, %d sub-channels x %d n %d, %d x %d px (gap %d px), %d painters: %d frames, %ld of %ld blocks verified, words %d, %.1f frames a second taken\n",
+           f.span / 2, wantSubch, codes, s.n(), FW, W, gap, threads, frames, verified, total, words, 1000.0 * frames / ms);
     printf("stats: %s\n", s.stats().c_str());
     if (refresh) printf("refresh %s%s: repeated 6/7 %ld of %ld, 3/4 %ld of %ld, 2/3 %ld of %ld, 1/2 %ld of %ld\n", byEntry.empty() ? "by rate " : "by place ",
                         byEntry.empty() ? getenv("LIZ_REFRESH") : getenv("LIZ_REFRESH_BLOCKS"),
@@ -800,8 +800,8 @@ int main(int argc, char** argv) {
     const auto c = g->check(blocks.data(), frames);
     char an[160] = "";
     snprintf(an, sizeof an, ", the anchors %ld pixels (%ld dark) %ld apart", c.anchorPx, c.anchorDark, c.anchorDiff);
-    printf("check, %d frames of LIZARD-%d x %d in the %d ring on %s: border %ld pixels apart, the square %ld of %ld pixels off the C, at most %d levels, RMS %.3f%s; read blind: %ld of %ld blocks: %s\n",
-           frames, subch, codes, LIZARD_RING[ring], g->device().c_str(), c.borderDiff, c.squareDiff, c.squarePx, c.squareMax, c.squareRms, an, c.readBlocks - c.readBad, c.readBlocks, c.ok ? "ok" : "FAILED");
+    printf("check, %d frames of LIZARD-%d, %d sub-channels x %d on %s: border %ld pixels apart, the square %ld of %ld pixels off the C, at most %d levels, RMS %.3f%s; read blind: %ld of %ld blocks: %s\n",
+           frames, LIZARD_RING[ring], subch, codes, g->device().c_str(), c.borderDiff, c.squareDiff, c.squarePx, c.squareMax, c.squareRms, an, c.readBlocks - c.readBad, c.readBlocks, c.ok ? "ok" : "FAILED");
     std::vector<std::vector<uint8_t>> out(R);
     // ai: the encodes alternate the test stream made on the device from the ids (the sender's test path) and the same
     // ai: blocks given whole (a file's path): the difference a frame is the device's BLAKE3 (2026-11-15)
@@ -888,7 +888,7 @@ int main(int argc, char** argv) {
       }
     }
     lizard_parity(&p, 0);
-    printf("noise, %d frames of LIZARD-%d x %d in the %d ring on %s, read blind by the C (blocks verified, the LDPC's mean iterations a verified block):\n", frames, subch, codes, LIZARD_RING[ring], g->device().c_str());
+    printf("noise, %d frames of LIZARD-%d, %d sub-channels x %d on %s, read blind by the C (blocks verified, the LDPC's mean iterations a verified block):\n", frames, LIZARD_RING[ring], subch, codes, g->device().c_str());
     for (size_t si = 0; si < S; si++)
       printf("  sigma %5.1f: the C's paint %ld of %ld, %.2f; the GPU's %ld of %ld, %.2f\n", sigmas[si], verified[2 * si], total[2 * si], verified[2 * si] ? double(its[2 * si]) / verified[2 * si] : 0.0,
              verified[2 * si + 1], total[2 * si + 1], verified[2 * si + 1] ? double(its[2 * si + 1]) / verified[2 * si + 1] : 0.0);
@@ -914,7 +914,7 @@ int main(int argc, char** argv) {
       stream_fill(xfer_id_get(blk), want.data(), XFER_PAYLOAD);
       if (!memcmp(want.data(), blk + XFER_ID_BYTES, XFER_PAYLOAD)) stream++;
     }
-    printf("decode: found %d, ring %d, n %d, word %d (version %d = LIZARD-%d), %d blocks verified, %d of them the test stream's, pilots %d sub-channels r %.2f %.2f\n",
+    printf("decode: found %d, ring %d, n %d, word %d (version %d, %d sub-channels), %d blocks verified, %d of them the test stream's, pilots %d sub-channels r %.2f %.2f\n",
            fr.found, fr.ring, fr.n, fr.word, fr.version, LIZARD_STEP * fr.version, got, stream, fr.pilot_subch, fr.pilot_r[0], fr.pilot_r[1]);
     cpu_dec_free(d);
     return got > 0 ? 0 : 1;
@@ -949,7 +949,7 @@ int main(int argc, char** argv) {
       const double t = static_cast<double>(ch(c, kmax) - ch(ink, kmax)) / span;
       for (int k = 0; k < 3; k++) if (fabs(ch(c, k) - (ch(ink, k) + t * (ch(paper, k) - ch(ink, k)))) > 1.01 + fabs(ch(paper, k) - ch(ink, k)) / (2.0 * abs(span))) { off++; break; }
     }
-    printf("colours: LIZARD-%d %d px a side, ink %06X paper %06X: corner %06X, %s %06X, %zu pixels off the line\n", subch, W, ink, paper, px(0),
+    printf("colours: LIZARD-%d, %d sub-channels, %d px a side, ink %06X paper %06X: corner %06X, %s %06X, %zu pixels off the line\n", f.span / 2, subch, W, ink, paper, px(0),
            inverted ? "lightest" : "darkest", px(dark), off);
     return px(0) == paper && px(dark) == ink && off == 0 ? 0 : 1;
   }
@@ -995,7 +995,7 @@ int main(int argc, char** argv) {
     const double t0 = nowMs();
     for (int k = 0; k < frames; k++) while (!s.take(rgba.data(), s.side() * 4)) std::this_thread::sleep_for(std::chrono::microseconds(100));
     const double ms = nowMs() - t0;
-    printf("bench: LIZARD-%d n %d, %d px a side: %.2f ms a frame on one painter (%s)\n", subch, s.n(), s.side(), ms / frames, s.stats().c_str());
+    printf("bench: LIZARD-%d, %d sub-channels, n %d, %d px a side: %.2f ms a frame on one painter (%s)\n", f.span / 2, subch, s.n(), s.side(), ms / frames, s.stats().c_str());
     return 0;
   }
   // ai: pace <subch> [secs] [fps] [codes] (2026-11-08): the GPU painter (painter 1, frames left on the device) taken as a
@@ -1030,7 +1030,7 @@ int main(int argc, char** argv) {
       if (!pf && k == 2 * fps) { madeAt = k; cMade = cpuMs(); wMade = nowMs(); }   // ai: the test stream's steady state from 2 s on
       if ((k + 1) % fps == 0) printf("%s\n", s.stats().c_str());
     }
-    printf("pace: LIZARD-%d x %d at %d a second, %d s: %ld taken, %ld late\n", subch, codes, fps, secs, taken, late);
+    printf("pace: LIZARD-%d, %d sub-channels x %d at %d a second, %d s: %ld taken, %ld late\n", f.span / 2, subch, codes, fps, secs, taken, late);
     if (pf && madeAt >= 0) {
       const long after = (long)secs * fps - madeAt;
       printf("cpu: every source block made %.0f ms after the configure for %.0f core-ms; then %.3f core-ms a frame over %ld frames (%.1f%% of a core)\n",

@@ -1,4 +1,4 @@
-// The rig's chunked transfer without a camera, through the C (lizard.h liz_tx and liz_rx over the plain wasm module:
+// The rig's transfer without a camera, through the C (lizard.h liz_tx and liz_rx over the plain wasm module:
 // core/tx/xfer_tx.cpp and core/rx/xfer_rx_core.cpp as emscripten builds them; the JS transfer, sim/xfer.mjs, until
 // 2026-11-25): the sender's carousel, its blocks dropped the ways a camera drops them, and the receiver putting the file
 // back from what is left, in memory and in a folder store (core/rx/store.h on the module's file system), held to the

@@ -1,14 +1,15 @@
 // ai: The transfer's receiving end with no thread of its own (2026-10-03, for the library, which runs it on the caller's
 // ai: thread and in a wasm build with no threads at all; xfer_rx.h is the app's threaded form over the same two parts):
 // ai:   XferRxCore  the receiving end (the live-header rule, the held ring; the web's JS twin, fountain-worker.mjs and sim/xfer.mjs XferReceiver, until 2026-11-25)
-// ai:               (source block states, bans, a new transfer on a header with other bytes): CRC-verified blocks in, a file out,
-// ai:               each source block checked against the file's BLAKE3 root, kept in a Store (store.h: files or memory)
+// ai:               (source block states, a new transfer on a header with other bytes): CRC-verified blocks in, a file out,
+// ai:               each source block's chaining value made as it decodes and the file's BLAKE3 root checked at the last,
+// ai:               kept in a Store (store.h: files or memory)
 // ai:   XferJudge   the web's blockJudge (sim/ob.mjs; a frame is the test stream's when a verified data block carries its id's
 // ai:               BLAKE3, and its other data blocks are then bad) and lizard-web/recv.mjs take (the dedupe: two rotating id
 // ai:               sets of 65,536, control ids always passed on, a test frame's blocks never; an id is its file's, by its
 // ai:               TOI, so nothing clears them but a Clear)
-// ai: The layouts are src/xfer.h's, with RaptorQ (src/rq.h), BLAKE3 (liblizard/vendor/blake3)
-// ai: and zstd (liblizard/vendor/zstd, liblizard/zstd/shim.c; 2026-10-05: a source block sent as a frame is decompressed on recovery, before its hash).
+// ai: The layouts are src/xfer.h's, with RaptorQ (src/rq.h) and BLAKE3 (liblizard/vendor/blake3); the transfer
+// ai: compresses nothing (a client packs a file as zstd frames before it, tx/pack.h; the description's compression says so).
 // ai: A solve (RaptorQ and BLAKE3 over a 16 MiB source block) is tens of ms: run inside the block() that completes the source block,
 // ai: or with solvers (2026-11-14, XferRx's: a physical core each) on a pool's thread, its result taken in by settle().
 // ai: Since 2026-10-22 a store that keeps transfers (store.h keeps, a file store) holds each in a folder of its own, and

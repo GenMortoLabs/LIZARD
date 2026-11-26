@@ -1,4 +1,4 @@
-// ai: The sender's encoder on the GPU (2026-09-29), for PCs with a good GPU, as the sender has lagged at LIZARD-1024;
+// ai: The sender's encoder on the GPU (2026-09-29), for PCs with a good GPU, as the sender has lagged at 1,024 sub-channels;
 // ai: bit exact only in the ring; batches of 16, since a sender's latency matters little and a dropped frame does.
 // ai: Frames' blocks in, their symbols' pixels out, on the device, and onto a WebGPU canvas a frame at a time; the page
 // ai: (lizard-web/send.mjs) keeps its timing and paces the encodes, and the worker keeps making the blocks.
@@ -39,7 +39,7 @@
 // ai: A configuration holds two batches' frames (half 0 and 1, `batch` frames each: one presenting while the next is
 // ai: made; a frame is encoded again only after its present was submitted) and the scratch of `sub` frames. An encode
 // ai: is one submission, and WebGPU runs a queue in order, so a present waits behind every encode submitted before it:
-// ai: one encode of a whole batch of 16 at LIZARD-1024 on the iGPU (85 ms) cost 6 of 60 frames a second (2026-09-29),
+// ai: one encode of a whole batch of 16 at 1,024 sub-channels on the iGPU (85 ms) cost 6 of 60 frames a second (2026-09-29),
 // ai: which is why the encodes are small and the page paces them (cfg.frameMs, the measured GPU ms a frame of that
 // ai: configuration: timestamps, or a submission's time to done where there are none). A configuration is its own
 // ai: buffers, so frames encoded before a re-pick present from theirs while the next one's are made; cfg left out is
@@ -189,16 +189,16 @@ export class GpuEncoder {
       let batch = this.batch, sub = this.sub;
       while (!c) {
         sub = Math.min(sub, batch);
-        if (batch < 1) throw new Unavailable(`no configuration of LIZARD-${subch} at ${n} fits this device's memory`);
+        if (batch < 1) throw new Unavailable(`no configuration of ${subch} sub-channels at ${n} fits this device's memory`);
         // ai: the tables for encodes of sub frames (the paint's uniform counts its symbols), while fc is the module's codec
         const tables = sendTables(sub, codes, gap);
-        if (tables.why) throw new Unavailable(`LIZARD-${subch} at ${n}: ${tables.why}`);
+        if (tables.why) throw new Unavailable(`${subch} sub-channels at ${n}: ${tables.why}`);
         // ai: TAB, the encoder's for its life (the same for every format; release leaves it, destroy takes the device)
         if (!this.TAB) { this.TAB = this.device.createBuffer({ size: tables.tab.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); this.device.queue.writeBuffer(this.TAB, 0, tables.tab); }
         const t = this.shape({ spec, tables, fc, batch, sub, irows, ipic, ipicFrame }), z = t.sizes;
         if (z.FRAME > most) { batch = Math.floor(batch / 2); continue; }
         if (Math.max(z.BLOCKS, z.SD, z.Y, z.PIC) > most) {
-          if (sub === 1) throw new Unavailable(`one frame of LIZARD-${subch} at ${n} needs a buffer over this device's limit`);
+          if (sub === 1) throw new Unavailable(`one frame of ${subch} sub-channels at ${n} needs a buffer over this device's limit`);
           sub = Math.floor(sub / 2); continue;
         }
         d.pushErrorScope("validation");
@@ -239,7 +239,7 @@ export class GpuEncoder {
     };
     return { spec, n, subch, span, codes, gap, V, B, W, FW, RW, FS, q, sq, words, Vr, sStride, yStride, sdWords, batch, sub, R, copy, sizes, irows, ipic, ipicFrame, bufs: [], whole: 0, frameMs: null, lizard: null,
       blockStride: t.BLOCK_BYTES, pDims: t.P_DIMS, rshThreads: t.RSH_THREADS, rshBand: t.RSH_BAND,
-      label: `LIZARD-${subch} at ${n}, ${W} px a symbol${codes > 1 ? ` x ${codes}` : ""}` };
+      label: `${subch} sub-channels at ${n}, ${W} px a symbol${codes > 1 ? ` x ${codes}` : ""}` };
   }
 
   // ai: The buffers and bind groups of a shaped configuration.
@@ -439,7 +439,7 @@ export class GpuEncoder {
     // ai: the C's blocks: under test each payload its id's stream
     const full = test ? Uint8Array.from(blocks) : blocks;
     if (test) for (let o = 0; o + c.B <= full.length; o += c.B) {
-      full.set(streamBlock(idGet(full, o), c.B - ID_BYTES), o + ID_BYTES);   // ai: the bare id's stream (its tag aside)
+      full.set(streamBlock(idGet(full, o), c.B - ID_BYTES), o + ID_BYTES);   // ai: the bare id's stream (its TOI aside)
     }
     let borderDiff = 0, squareMax = 0, squareDiff = 0, sq2 = 0, squarePx = 0;
     const got = new Uint8Array(count * c.FW * c.W);

@@ -225,7 +225,7 @@ const uint8_t* XferTx::bytesOf(uint32_t c, std::vector<uint8_t>& buf) const {
   const uint64_t at = uint64_t(c) * size_;
   if (data_) return data_ + at;
   buf.resize(len_[c]);
-  if (!read_ || !read_(at, len_[c], buf.data())) throw std::runtime_error("the file could not be read at chunk " + std::to_string(c));
+  if (!read_ || !read_(at, len_[c], buf.data())) throw std::runtime_error("the file could not be read at source block " + std::to_string(c));
   return buf.data();
 }
 
@@ -289,7 +289,7 @@ XferTx::XferTx(const uint8_t* data, Reader read, uint64_t length, const std::str
       throw std::runtime_error(why);
     };
     if (halt) fail("cancelled");
-    if (bad != UINT32_MAX) fail("chaining value of chunk " + std::to_string(bad.load()));
+    if (bad != UINT32_MAX) fail("chaining value of source block " + std::to_string(bad.load()));
     if (xfer_root(cvs_.data(), C, root_)) fail("root");
   } else {
     if (C == 1 && !defer) make(0);
@@ -468,7 +468,7 @@ void XferTx::work() {
   for (uint32_t c; !stop_.load(std::memory_order_relaxed) && (c = next_.fetch_add(1, std::memory_order_relaxed)) < sourceBlocks_;) {
     try { make(c); } catch (const std::exception& e) {
       std::lock_guard<std::mutex> l(faultMu_);
-      if (fault_.empty()) fault_ = "chunk " + std::to_string(c) + ": " + e.what();
+      if (fault_.empty()) fault_ = "source block " + std::to_string(c) + ": " + e.what();
       stop_ = true;
     }
   }
@@ -565,7 +565,7 @@ void XferTx::spiller() {
     } catch (const std::exception& x) {
       {
         std::lock_guard<std::mutex> l(faultMu_);
-        if (fault_.empty()) fault_ = "chunk " + std::to_string(c) + ": " + x.what();
+        if (fault_.empty()) fault_ = "source block " + std::to_string(c) + ": " + x.what();
       }
       std::lock_guard<std::mutex> l(spillMu_);
       stop_ = true;

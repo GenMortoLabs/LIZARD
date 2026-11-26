@@ -1870,7 +1870,7 @@ struct Session::Impl {
       refusedFor = false;
     }
     // ai: a file in focus not yet in: the take and the stop owed again when it is (2026-11-20: a file received again
-    // ai: after its tags were let go has the root of the one before)
+    // ai: after its TOIs were let go has the root of the one before)
     if (!verified) { stoppedFor = false; tookFor = false; }
     if (verified && r && !tookFor) {
       tookFor = true;
@@ -1886,7 +1886,7 @@ struct Session::Impl {
         describeNow();
         say("camera: stopped, the file is in");
       }
-      // ai: the file in (taken out above) and the camera off: its transfer's tags let go (receiver.h release), so a
+      // ai: the file in (taken out above) and the camera off: its transfer's TOIs let go (receiver.h release), so a
       // ai: Start that meets the same file receives it again, a download clicked twice (2026-11-20)
       if (r) r->r->release();
     }

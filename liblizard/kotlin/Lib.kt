@@ -29,7 +29,7 @@ internal object LibNative {
 }
 
 // ai: The format's numbers (lizard.h, read from the C once): a size (a version) is 1 to 67 of 16 sub-channels each
-// ai: (LIZARD-16 to -1072), the senders' size unless one is chosen LIZARD-480; a block carries 460 bytes; the rings are
+// ai: (16 to 1,072 sub-channels), the senders' size unless one is chosen 30 (480 sub-channels); a block carries 460 bytes; the rings are
 // ai: indices into RINGS (their cells a side: 64, 128, 256), RING_DEFAULT the senders' (the 128); QUIET the margin the
 // ai: codec paints round a symbol, modules; span(r) the picture's modules a side (2 x the ring's cells), modules(r) the
 // ai: symbol's (the span and the border), its margin not counted.

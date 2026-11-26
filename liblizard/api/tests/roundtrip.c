@@ -9,8 +9,8 @@
  * ai:      liz_layout_rects) into a memory store, and through one code into a directory store: whole, its root the
  * ai:      sender's, its bytes the file's.
  * ai: Usage: lizard_roundtrip [pick table] [store dir]. Exit 1 on any failure.
- * ai: lizard_roundtrip --dump <dir>: the test stream's first frame (first id 1, picture 0) at the size 13 (LIZARD-208,
- * ai: 25 blocks a symbol) in every ring, one code and two, painted grey into <dir>/paint-13-<ring>-<codes>.grey (dir
+ * ai: lizard_roundtrip --dump <dir>: the test stream's first frame (first id 1, picture 0) at the size 13 (208
+ * ai: sub-channels, 25 blocks a symbol) in every ring, one code and two, painted grey into <dir>/paint-13-<ring>-<codes>.grey (dir
  * ai: made where missing), for the wasm binding's test to hold its own paint to (bindings/wasm/test). */
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,18 +44,18 @@ static void formats(void) {
         liz_format f = {b, ring, 60, codes};
         liz_geometry g, e;
         liz_encoder *enc = liz_encoder_new(&f);
-        CHECK(enc, "LIZARD-%d in ring %d, %d codes: no encoder", 16 * b, ring, codes);
+        CHECK(enc, "LIZARD-%d, %d sub-channels, %d codes: no encoder", liz_ring_cells(ring), 16 * b, codes);
         if (!enc) continue;
         CHECK(liz_geometry_of(&f, &g) == LIZ_OK && liz_encoder_geometry(enc, &e) == LIZ_OK && !memcmp(&g, &e, sizeof g),
-              "LIZARD-%d ring %d: geometry", 16 * b, ring);
-        CHECK(g.width == codes * g.side + (codes - 1) * g.gap && g.frame_blocks == codes * liz_blocks_for(b) && liz_blocks_for(b) >= 2 && liz_blocks_for(b) <= 2 * b, "LIZARD-%d: frame size", 16 * b);
+              "LIZARD-%d, %d sub-channels: geometry", liz_ring_cells(ring), 16 * b);
+        CHECK(g.width == codes * g.side + (codes - 1) * g.gap && g.frame_blocks == codes * liz_blocks_for(b) && liz_blocks_for(b) >= 2 && liz_blocks_for(b) <= 2 * b, "LIZARD-%d, %d sub-channels: frame size", liz_ring_cells(ring), 16 * b);
         liz_encoder_free(enc);
         made++;
       }
   liz_format bad = {0, 0, 60, 1};
   CHECK(!liz_encoder_new(&bad) && liz_last_error()[0], "a format of 0 blocks refused, with a message");
   liz_format past = {LIZ_MAX_BLOCKS + 1, 0, 60, 1};
-  CHECK(!liz_encoder_new(&past) && liz_last_error()[0], "a format past LIZARD-1072 refused, with a message");
+  CHECK(!liz_encoder_new(&past) && liz_last_error()[0], "a format past 1,072 sub-channels refused, with a message");
   CHECK(liz_blocks_for(0) == 0 && liz_blocks_for(LIZ_MIN_BLOCKS - 1) == 0 && liz_blocks_for(LIZ_MAX_BLOCKS + 1) == 0 && liz_room_for(LIZ_MIN_BLOCKS - 1, 0) < 0 && liz_pick(4000, 4000, 1, 0, LIZ_MIN_BLOCKS - 1) < 0,
         "sizes 0 to LIZ_MIN_BLOCKS - 1 and past LIZ_MAX_BLOCKS are no format");
   printf("formats: %d encoders made, their geometry the arithmetic's\n", made);
@@ -156,7 +156,7 @@ static void file(liz_decoder *d, int codes, const char *dir, size_t bytes) {
   if (!tx) { free(data); return; }
   liz_tx_info info;
   liz_tx_info_get(tx, &info);
-  liz_format f = {30, LIZ_RING_DEFAULT, 60, codes};   /* ai: LIZARD-480 */
+  liz_format f = {30, LIZ_RING_DEFAULT, 60, codes};   /* ai: LIZARD-128, 480 sub-channels */
   liz_geometry g;
   liz_geometry_of(&f, &g);
   liz_encoder *enc = liz_encoder_new(&f);

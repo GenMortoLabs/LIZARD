@@ -20,7 +20,7 @@ export declare function version(): string;
 export declare function simd(): boolean;
 
 export interface Format {
-  /** The format's size, 1 to 67 (LIZARD-16 to LIZARD-1072, 16 x the size); a symbol carries the rate profile's blocks
+  /** The format's size, 1 to 67, the version its word states (16 to 1,072 sub-channels, 16 x the size); a symbol carries the rate profile's blocks
    *  (frameBlocks over codes). */
   blocks: number;
   /** 0 to 2 (the 64, 128 or 256 ring), -1 the default (the 128). */

@@ -34,6 +34,8 @@ std::string esc(const std::string& s) {
   for (char c : s) { if (c == '"' || c == '\\') o += '\\'; if (static_cast<unsigned char>(c) >= 0x20) o += c; }
   return o;
 }
+// ai: a format as the label and messages name it: the ring (span / 2 cells) the code's name, its sub-channels an attribute
+std::string named(int subch, int span) { return "LIZARD-" + std::to_string(span / 2) + ", " + std::to_string(subch) + " sub-channels"; }
 }  // namespace
 
 // ai: An export's state (sender.h exportStart), under mu_: the file, how many frames go (target: 0 until the cycle is
@@ -133,13 +135,13 @@ std::unique_ptr<Sender> Sender::play(const std::string& path, std::string& why) 
   // ai: gap whole modules
   lizard_t probe{};
   const int subch = LIZARD_STEP * p->blocks, span = 2 * LIZARD_RING[p->ring];
-  if (lizard_init(&probe, lizard_n_for(subch), subch, span)) { why = path + ": LIZARD-" + std::to_string(subch) + " is no format"; return nullptr; }
+  if (lizard_init(&probe, lizard_n_for(subch), subch, span)) { why = path + ": " + named(subch, span) + " is no format"; return nullptr; }
   const int side = probe.px + 2 * LIZARD_QUIET * probe.pxm, pxm = probe.pxm;
   lizard_free(&probe);
   p->gapModules = p->codes > 1 ? p->gap / pxm : 0;
   for (const auto& fi : r->frames())
     if (int(fi.w) != side || int(fi.h) != side || p->side != side || (p->codes > 1 && p->gapModules * pxm != p->gap)) {
-      why = path + ": its frames are not LIZARD-" + std::to_string(subch) + "'s"; return nullptr;
+      why = path + ": its frames are not " + named(subch, span) + "'s"; return nullptr;
     }
   std::unique_ptr<Sender> s(new Sender());
   s->play_ = std::move(p);
@@ -174,7 +176,7 @@ std::string Sender::configure(const TxFormat& fIn) {
   // ai: the format's picture (src/lizard_phy.h lizard_n_for: a receiver takes it from the word's version)
   lizard_t probe{};
   const int n = lizard_n_for(f.subch);
-  if (lizard_init(&probe, n, f.subch, f.span)) return "the codec refused LIZARD-" + std::to_string(f.subch);
+  if (lizard_init(&probe, n, f.subch, f.span)) return "the codec refused " + named(f.subch, f.span);
   // ai: The device and the painter are made here where no prepare did: the frame ring lives in the painter whatever
   // ai: paints (2026-10-07), so a sender needs a Vulkan device. The GPU paints where asked (or auto); auto keeps it only
   // ai: where two frames of the test stream's blocks come out as the C paints them (gpu/encoder.mjs checkNow's rule), so
@@ -272,7 +274,7 @@ std::string Sender::configure(const TxFormat& fIn) {
   side_ = probe.px + 2 * LIZARD_QUIET * probe.pxm;
   gap_ = f.codes > 1 ? f.gap * probe.pxm : 0;
   width_ = f.codes * side_ + (f.codes - 1) * gap_;
-  // ai: the profile as text: "6/7 x 34, 3/4 x 18, 2/3 x 10, 1/2 x 10" at LIZARD-592 (the stats' tiers), read before
+  // ai: the profile as text: "6/7 x 34, 3/4 x 18, 2/3 x 10, 1/2 x 10" at 592 sub-channels (the stats' tiers), read before
   // ai: the probe is freed
   tiers_.clear();
   rateOf_.clear();
@@ -283,7 +285,7 @@ std::string Sender::configure(const TxFormat& fIn) {
   }
   rateOf_.resize(static_cast<size_t>(probe.blocks), 3);   // ai: (the tiers lay every block: a guard, not a case)
   lizard_free(&probe);
-  label_ = "LIZARD-" + std::to_string(f.subch) + (f.codes > 1 ? " x " + std::to_string(f.codes) : "");
+  label_ = named(f.subch, f.span) + (f.codes > 1 ? " x " + std::to_string(f.codes) : "");
   // ai: an export with no screen on the GPU: its frames packed there too (gpu_zstd.h), straight from the ring, where the
   // ai: packer is made; the painter then keeps no host copies (none is read). Else the CPU's packers, as asked.
   // ai: How an export packs, decided once, at its first configure, for every frame of its file (lizfile::Packing): on
@@ -316,7 +318,7 @@ std::string Sender::configure(const TxFormat& fIn) {
   gen_++;
   // ai: each thread at the priority a user's process may give it (sys/priority.h)
   playBase_ = made_;
-  if (play_) label_ = "LIZARD-" + std::to_string(f.subch) + (f.codes > 1 ? " x " + std::to_string(f.codes) : "");
+  if (play_) label_ = named(f.subch, f.span) + (f.codes > 1 ? " x " + std::to_string(f.codes) : "");
   producer_ = std::thread([this] { sys::raiseThread(); if (play_) playProduce(); else produce(); });
   if (gpu) painters_.emplace_back([this] { sys::raiseThread(); paintGpu(); });
   else {

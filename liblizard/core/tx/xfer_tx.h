@@ -11,9 +11,9 @@
 // ai: shuffle are drawn from it, a random one a sender unless set before the first frame (reseed), so no send repeats
 // ai: another's ids or their places in the frame, and no period of the carousel meets a periodic loss (an exact round
 // ai: of every source block put each source block in frames of one parity where the source blocks were twice a frame's data blocks). The
-// ai: same ids and bytes as the JS sender for the same file and seed (tools/tx_check.cpp holds it to one). The source blocks
-// ai: are made a worker a core (2026-11-06): a source block's encoder and chaining value depend on no other source block, so
-// ai: the bytes are the serial sender's.
+// ai: same ids and bytes as the wasm build's for the same file and seed (tools/tx_check.cpp ids holds it to
+// ai: gen/xfer_tx_ref.mjs's). The source blocks are made a worker a core (2026-11-06): a source block's encoder and
+// ai: chaining value depend on no other source block, so the bytes are the serial sender's.
 // ai: Streaming (2026-11-06): the constructor hashes the source blocks' own bytes (their chaining values and the root, all the
 // ai: header needs) and returns; the workers make the source blocks (their encoders) behind
 // ai: it while frames go. Until the last is made, a frame carries the header alone, no data (since 2026-11-16: the
@@ -99,7 +99,7 @@ class XferTx {
   // ai: The bare ids of the next frame of n blocks, each under toiFor's TOI (advances the carousel: a frame asked for
   // ai: twice is two frames).
   void frameIds(xfer_id_t* out, int n);
-  // ai: What tagged block `id` carries: 460 bytes into out.
+  // ai: What the block of bare id `id` carries (under toiFor's TOI): 460 bytes into out.
   void block(xfer_id_t id, uint8_t* out) const;
 
   uint32_t sourceBlocks() const { return sourceBlocks_; }

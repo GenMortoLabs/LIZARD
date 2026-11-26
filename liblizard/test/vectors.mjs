@@ -48,10 +48,10 @@ const greyRow = (e, y, x0, k) => Array.from({ length: k }, (_, i) => grey(e.driv
 const greySquare = (e, a, b) => { const o = new Uint8Array((b - a) * (b - a)); let q = 0; for (let y = a; y < b; y++) for (let x = a; x < b; x++) o[q++] = grey(e.drive[y * e.side + x]); return o; };
 
 // ai: A symbol's cell map (SPEC 4.1: S x S modules, src/layout.h CELL_* a module, CELL_WORD on the word's cells) for
-// ai: LIZARD-subch in ring B at a layout (null the default senders'; [6/7, 3/4, 2/3, 1/2] through _lizard_layout_set) and a
+// ai: subch sub-channels in ring B at a layout (null the default senders'; [6/7, 3/4, 2/3, 1/2] through _lizard_layout_set) and a
 // ai: clock [fps, delay] (_lizard_clock_set).
 function cellMap(subch, B, layout = null, clock = [60, 1]) {
-  if (setup(nFor(subch), subch, 2 * B) < 0) throw new Error(`setup LIZARD-${subch} ring ${B}`);
+  if (setup(nFor(subch), subch, 2 * B) < 0) throw new Error(`setup ${subch} sub-channels, ring ${B}`);
   if (layout && M._lizard_layout_set(...layout)) throw new Error(`layout ${layout}`);
   if (M._lizard_clock_set(...clock)) throw new Error(`clock ${clock}`);
   const pDims = M._malloc(24);
@@ -78,7 +78,7 @@ function wordCells({ S, kind }) {
 const nibbles = (bits) => bits.join("").match(/.{1,4}/g).join(" ");
 
 // ai: 4.7, the timing track: the hash's four steps for side 0's pair 0, cells 0 to 15 of each side by the hash, and every
-// ai: track cell of LIZARD-64 painted in each ring held to the hash (a band cell from module 15 of its side, OB_THIN_RESERVE,
+// ai: track cell of 64 sub-channels (version 4) painted in each ring held to the hash (a band cell from module 15 of its side, OB_THIN_RESERVE,
 // ai: two modules a cell, the word's cells skipped, track cell j the j-th of the rest).
 {
   const steps = (s, p) => {
@@ -106,7 +106,7 @@ const nibbles = (bits) => bits.join("").match(/.{1,4}/g).join(" ");
   }
 }
 
-// ai: 4.9, one corner: LIZARD-64 in the 64 ring at the default senders' counts, 60 a second, delay 1. The top-left
+// ai: 4.9, one corner: 64 sub-channels (version 4) in the 64 ring at the default senders' counts, 60 a second, delay 1. The top-left
 // ai: corner, modules x 0 to 37 and y 0 to 17, and the band at depth 5 along each side, drawn from the cell map: W / w a
 // ai: word cell dark / light; T / t a track cell (the band, depth 5 or 6, from module 15 to S - 16 of its side); # / .
 // ai: any other dark / light module; g a guard module (depth 12 to 14, LIZARD_CP), P the picture (depth 15 on).
@@ -149,7 +149,7 @@ const nibbles = (bits) => bits.join("").match(/.{1,4}/g).join(" ");
   ].forEach((exp, s) => want(`4.9 band at depth 5, side ${s}`, Array.from({ length: S }, (_, t) => ch(...bandAt(S, s, t))).join(""), exp));
 }
 
-// ai: 5.3, the placement: 5.2's fourth and fifth vectors (LIZARD-64 at the default senders' counts, 60 a second, delay
+// ai: 5.3, the placement: 5.2's fourth and fifth vectors (64 sub-channels at the default senders' counts, 60 a second, delay
 // ai: 1, in the 64 and the 128 ring), each side's word cells in order.
 for (const [B, exp] of [
   [64, ["0100 1100 1111 1010 0100 1011 1001 0111", "0000 0000 0111 1011 1100 0110 1111 0110", "0000 0000 1001 0111 1100 0111 0011 1010", "0010 1011 1000 0110 0100 1011 1010 1101"]],
@@ -179,14 +179,14 @@ for (const [B, exp] of [
     const sides = wordCells(cellMap(subch, B, layout, clock));
     const cw = new Uint8Array(exp.length / 2);
     for (let k = 0; k < cw.length; k++) for (let b = 0; b < 8; b++) cw[k] |= (sides[k % 4][8 * Math.floor(k / 4) + b] ?? 0) << (7 - b);
-    want(`5.2 LIZARD-${subch} ring ${B}${layout ? ` layout ${layout}` : ""} clock ${clock} (${sides[0].length} word cells a side)`, hex(cw), exp);
+    want(`5.2 ${subch} sub-channels, ring ${B}${layout ? ` layout ${layout}` : ""} clock ${clock} (${sides[0].length} word cells a side)`, hex(cw), exp);
   }
 }
-// ai: 6.12 P2, LIZARD-64, every payload byte zero: n 384 in the 128 ring: side 572, pxm 2, the picture resampled by 4/3
+// ai: 6.12 P2, 64 sub-channels (version 4), every payload byte zero: n 384 in the 128 ring: side 572, pxm 2, the picture resampled by 4/3
 // ai: from pixel 30, the resampled square [24, 548) (modules 12 to 273: the picture and its 3-module guard,
 // ai: LIZARD_CP = 3), the anchors (SPEC 6.13) 5 x 5 of 6 modules from modules 38, 89, 140, 191, 242 (7 x 7 of 4 until
 // ai: 2026-11-09).
-// ai: (LIZARD-32 at n 256 in the 64 ring until 2026-11-01, LIZARD-16 until 2026-10-31.)
+// ai: (32 sub-channels at n 256 in the 64 ring until 2026-11-01, 16 sub-channels until 2026-10-31.)
 {
   const e = encode(384, 64, () => {}, true, 256);
   want("P2 slot bits sha256", sha(e.slots), "e62f8d3a928e7da162a9c2e3c46751e2c537cd07d5017c5d65f4a7fbf7173d8b");
@@ -203,7 +203,7 @@ for (const [B, exp] of [
   // ai: day, 8dd1f3c8... the RS(n, 5) word before)
   want("P2 whole drive sha256", sha(greySquare(e, 0, 572)), "e3bd57c575094489e2bac4ddb7187b87e9e5b72dc8e46ec85340b534405b8ab1");
 }
-// ai: 6.12 P3, LIZARD-64, every payload byte zero: n 384 in the 64 ring, side 474, pxm 3 (a copy), the picture
+// ai: 6.12 P3, 64 sub-channels (version 4), every payload byte zero: n 384 in the 64 ring, side 474, pxm 3 (a copy), the picture
 // ai: from pixel 45, the resampled square [36, 438), the anchors (SPEC 6.13) 3 x 3 of 4 modules from modules 34, 77,
 // ai: 120 (7 x 7 of 2 until 2026-11-09).
 {
@@ -216,7 +216,7 @@ for (const [B, exp] of [
   want("P3 square sha256", sha(greySquare(e, 36, 438)), "d9fc59c979f06e47863f17dcc115bb48115631efd9be8e6d7b5fcc65a4402a2b");
   want("P3 whole drive sha256", sha(greySquare(e, 0, 474)), "d8c373a14aa9f024b638034aa94d216608cc5f02b7e7487a8f9c486a5a81a569");   // ai: (0472f801... with a rate code 2026-11-18, 6e1dd56c... before)
 }
-// ai: 6.12 P4, LIZARD-64, every payload byte zero: n 384 in the 256 ring, side 542, pxm 1, the picture resampled by 4/3
+// ai: 6.12 P4, 64 sub-channels (version 4), every payload byte zero: n 384 in the 256 ring, side 542, pxm 1, the picture resampled by 4/3
 // ai: into 512 pixels from pixel 15 (P2's picture pixels but where the anchors differ), the resampled square [12, 530),
 // ai: the anchors (SPEC 6.13) 7 x 7 of 8 modules from modules 48, 121, 194, 267, 340, 413, 486, the word RS(64, 6).
 {
@@ -235,11 +235,11 @@ for (const [B, exp] of [
   want("P4 square zeros / 255s", `${sq.filter((v) => v === 0).length} / ${sq.filter((v) => v === 255).length}`, "4845 / 6946");
   want("P4 whole drive sha256", sha(greySquare(e, 0, 542)), "1922765a807bed6b1680613da519b3750593650d0e7f539521a1134e6f4649a4");
 }
-// ai: 7.4, LIZARD-64 (6/7 x 3, 3/4 x 2, 2/3 and 1/2 blocks from data slots 0, 4480, 8960, 13,440, 18,560, 23,680 and
+// ai: 7.4, 64 sub-channels, version 4 (6/7 x 3, 3/4 x 2, 2/3 and 1/2 blocks from data slots 0, 4480, 8960, 13,440, 18,560, 23,680 and
 // ai: 29,440, the padding from 37,120 to 40,704: the default senders' since 2026-11-23, the 6/7 on the rest; 6/7 x 4 and
 // ai: one each of the others before; in every sub-channel coefficient 0 the count pilot and 160 the
 // ai: reference, the blocks over the other 318 in order: the pilots apart from the blocks since 2026-11-21, a tail on
-// ai: every block from 2026-11-20, the 6/7 and 3/4 blocks' alone before; LIZARD-32 until 2026-11-01, LIZARD-16 until
+// ai: every block from 2026-11-20, the 6/7 and 3/4 blocks' alone before; 32 sub-channels until 2026-11-01, 16 sub-channels until
 // ai: 2026-10-31), block b = id b LE32 then byte j = j mod 256: each block's CRC-64 and its first 128 data slots, the
 // ai: padding's first 128, the first two sub-channels' four pilot slots at counts 0 and 3, and every frame slot packed.
 {
@@ -277,8 +277,8 @@ for (const [B, exp] of [
 }
 // ai: 7.10 and 7.11, the transfer: each of 7.10's files (byte i = i mod 251) a send of its own under its content's TOI,
 // ai: its session header under 0x5E55105A17C0 + its index: the TOI, the description's bytes, SHA-256 of the 460-byte
-// ai: header, the values made source block by source block combining to the root and not with a bit of the last changed;
-// ai: chunk chaining values; 7.11's key rule on vector.bin's description; the packed form; names cut; the ids.
+// ai: session header, the values made source block by source block combining to the root and not with a bit of the last changed;
+// ai: BLAKE3's 1 KiB chunks' chaining values; 7.11's key rule on vector.bin's description; the packed form; names cut; the ids.
 {
   const put = (b) => { const p = M._malloc(Math.max(1, b.length)); M.HEAPU8.set(b, p); return p; };
   const enc = new TextEncoder(), SESSION0 = 0x5e55105a17c0, toiHex = (t) => "0x" + t.toString(16).toUpperCase().padStart(12, "0");

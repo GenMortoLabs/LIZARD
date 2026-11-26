@@ -51,7 +51,7 @@ LIZ_API liz_encoder* liz_encoder_new(const liz_format* format) {
     e->fmt = *format;
     e->g = geometryOf(*format);
     if (lizard_init(&e->f, e->g.n, LIZARD_STEP * format->blocks, e->g.span))
-      throw Error(LIZ_E_FORMAT, "the codec refused LIZARD-" + std::to_string(LIZARD_STEP * format->blocks));
+      throw Error(LIZ_E_FORMAT, "the codec refused LIZARD-" + std::to_string(e->g.span / 2) + ", " + std::to_string(LIZARD_STEP * format->blocks) + " sub-channels");
     e->made = true;
     // ai: the arithmetic of format.cpp held to the codec's own
     if (e->f.pxm != e->g.pxm || e->f.px + 2 * LIZARD_QUIET * e->f.pxm != e->g.side || e->f.block_bytes != LIZ_BLOCK || e->f.blocks != lizard_blocks_for(LIZARD_STEP * format->blocks))

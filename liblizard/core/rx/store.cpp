@@ -203,7 +203,7 @@ class FileStore final : public Store {
     xfer_id_put(r, sym);
     memcpy(r + IDB, payload, PAYLOAD);
     put32(i, sym);
-    if (!h || fwrite(r, 1, REC, h->f) != REC || fwrite(i, 1, 4, h->g) != 4) { fail("store: a block of chunk " + std::to_string(c) + " not written"); return false; }
+    if (!h || fwrite(r, 1, REC, h->f) != REC || fwrite(i, 1, 4, h->g) != 4) { fail("store: a symbol of source block " + std::to_string(c) + " not written"); return false; }
     sizes[c] += REC;
     return true;
   }
@@ -339,7 +339,7 @@ class FileStore final : public Store {
     if (c >= files.size() || !files[c].f) return;
     // ai: a stream's last bytes go at its close: one that cannot (the disk full) is the store's failure
     const bool ok = fclose(files[c].f) == 0;
-    if ((fclose(files[c].g) != 0 || !ok) && error.empty()) fail("store: chunk " + std::to_string(c) + " not written: " + strerror(errno));
+    if ((fclose(files[c].g) != 0 || !ok) && error.empty()) fail("store: source block " + std::to_string(c) + " not written: " + strerror(errno));
     files[c] = Open{};
     const uint32_t i = at[c], last = openList.back();
     openList[i] = last;
@@ -447,7 +447,7 @@ class MemoryStore final : public Store {
     if (!fits(REC)) { fail("store: the memory store is full (" + std::to_string(pool->cap) + " B)"); return false; }
     auto& v = chunks[c];
     const size_t at = v.size();
-    v.resize(at + REC);   // ai: zeroed by resize: the id's bytes 8 to 11 too
+    v.resize(at + REC);   // ai: zeroed by resize: the id's bytes 5 to 11 too (its TOI and spare byte)
     xfer_id_put(v.data() + at, sym);
     memcpy(v.data() + at + IDB, payload, PAYLOAD);
     held += REC;
@@ -474,7 +474,7 @@ class MemoryStore final : public Store {
     chunks.erase(it);
   }
   bool writeOut(uint64_t off, const uint8_t* p, size_t len) override {
-    if (off + len > out.size()) { fail("store: a chunk past the file's end"); return false; }
+    if (off + len > out.size()) { fail("store: a source block past the file's end"); return false; }
     memcpy(out.data() + off, p, len);
     return true;
   }

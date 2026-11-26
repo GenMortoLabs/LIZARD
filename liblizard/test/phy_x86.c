@@ -45,7 +45,7 @@ int main(void) {
       const uint8_t *wh = w->white + 2 * (size_t)first;
       for (int i = c->k - c->np; i < c->k; i++) cb[i] = 0;
       for (int i = 0; i < c->nt; i++) cb[w->perm[t][i]] = wh[i] ? (int8_t)-slot[i] : slot[i];
-      if (memcmp(ca, cb, (size_t)mn + 64)) { printf("map_in apart: LIZARD-%d block %d\n", subch, b); bad++; }
+      if (memcmp(ca, cb, (size_t)mn + 64)) { printf("map_in apart: %d sub-channels, block %d\n", subch, b); bad++; }
       nmap++;
     }
     free(slot); free(ca); free(cb);
@@ -64,7 +64,7 @@ int main(void) {
         for (int l = 0; l < 4; l++) {
           float er, ei;
           turned(&f, w, f.pos[i + l], d[0], d[1], &er, &ei);
-          if (memcmp(&er, &ar[l], 4) || memcmp(&ei, &ai[l], 4)) { if (bad < 10) printf("turn4 apart: LIZARD-%d coefficient %d (%g %g against %g %g)\n", subch, i + l, ar[l], ai[l], er, ei); bad++; }
+          if (memcmp(&er, &ar[l], 4) || memcmp(&ei, &ai[l], 4)) { if (bad < 10) printf("turn4 apart: %d sub-channels, coefficient %d (%g %g against %g %g)\n", subch, i + l, ar[l], ai[l], er, ei); bad++; }
           nturn++;
         }
       }

@@ -223,7 +223,7 @@ static void map_in(const lizard_t *f, const struct lizard_ws *w, int t, int firs
 // ai: noise; its own zr in the term makes one that noise turned far count little), fitted twice, the second time about
 // ai: the first's answer.
 // ai: It is taken wherever the fit stands (8 pilots or more, its matrix invertible); the test that took it only where
-// ai: it stood out of the fit's noise (ALIGN_CHI 13.8, one chance in a thousand) went 2026-11-07: made for LIZARD-16's
+// ai: it stood out of the fit's noise (ALIGN_CHI 13.8, one chance in a thousand) went 2026-11-07: made for 16 sub-channels'
 // ai: 32 pilot coefficients, it read +0.22% looser on today's formats. Returns the pilots it used; d the shift or 0, 0.
 #define ALIGN_TURNS 4096
 // (u, v) back out of the packed index init() built: pos = (v / bw) n bw + ((u + n) % n) bw + v % bw.
@@ -473,7 +473,7 @@ static int ws_init(lizard_t *f) {
 
 // The word restates this lizard_t rather than being handed to us, so it cannot come to disagree with what is
 // painted: the version and the layout's counts are the codec's (lizard_layout), the clock the sender's (lizard_clock).
-// The fountain's header is payload. A configuration the word cannot express (a sub-channel count that is not a multiple of
+// The transfer's session header is payload. A configuration the word cannot express (a sub-channel count that is not a multiple of
 // 16, LIZARD_STEP, which only lizard_init_tiers makes) blanks the
 // band instead: a receiver that finds nothing there knows it was told nothing, where one that finds a lie does not.
 static void fmt_paint(lizard_t *f) {
@@ -667,7 +667,7 @@ int lizard_block_slots(int rate) { return ob_block_slots(rate); }
 // ai: 3/4 trimmed a block at a time until one 6/7 block fits; the 6/7 filling the rest, its remainder padded. A sender's
 // ai: choice alone (a frame's word states its counts). The shares the 3/4 filling's (2026-11-19 to 11-23: 6/7 390, 2/3
 // ai: 150 and 1/2 200 stated, the 3/4 the rest), the rounding now the 6/7's: 47 of the 67 versions move a block between
-// ai: the two, LIZARD-48 a 6/7 pair for a 1/2 block (research/build/fill67-2026-11-23/model.py). Until 2026-11-19 a
+// ai: the two, 48 sub-channels (version 3) a 6/7 pair for a 1/2 block (research/build/fill67-2026-11-23/model.py). Until 2026-11-19 a
 // ai: least-squares search over every count.
 int lizard_tiers_for(int subch, lizard_tier_t tier[LIZARD_TIERS]) {
   if (subch < LIZARD_STEP * OB_FMT_VERSION_MIN || subch % LIZARD_STEP || subch > LIZARD_STEP * OB_FMT_VERSION_MAX) return 0;
@@ -746,7 +746,7 @@ int lizard_debug(lizard_t *f, int on, const int8_t **sym, const float **coef) {
 
 // The encoder's drive as the sender's page paints it: each sample a grey level, (int)(drive * 255 + 0.5) clamped to
 // 0..255, as RGBA with alpha 255 (little-endian, so the bytes are R G B A), inside the margin (lizard_phy.h). lizard-web/send.mjs
-// did this in a JS loop, 30 ms a frame at LIZARD-1024; here it is SIMD, and the vector and the scalar code do the
+// did this in a JS loop, 30 ms a frame at 1,024 sub-channels; here it is SIMD, and the vector and the scalar code do the
 // same float operations, so the two builds agree to the byte.
 // ai: The optional guard ring (a closed black ring round more white) was painted here from 2026-09-23 and deleted on
 // ai: 2026-09-26; STATUS "The guard ring deleted".
@@ -1329,7 +1329,7 @@ void lizard_encode(const lizard_t *f, const uint8_t *blocks, float *drive) {
     }
   }
   // The frame, a module's run of pixels at a time, outside the modules the picture and its guard interval are
-  // resampled over below: the ring is 15% of a LIZARD-1024 drive, and painting the whole of it was 7 of 25 ms.
+  // resampled over below: the ring is 15% of a 1,024-sub-channel drive, and painting the whole of it was 7 of 25 ms.
   {
     const int fw = f->frame.w, m0 = f->margin - cp, m1 = fw - m0;
     for (int y = 0; y < W; y++) {
@@ -1685,8 +1685,8 @@ int lizard_acquire_quad(const lizard_t *f, const uint8_t *img, int iw, int ih, f
 // ai: The picture size a format takes, sim/ob.mjs N_FOR: the first of LIZARD_PICTURES that oversamples its top
 // ai: ring by half again (n >= 3R), the last where none does. The sizes are 2^k and 3 x 2^k (since 2026-09-27), so no
 // ai: step is more than 1.5 times the last and n / 2R stays between 1.5 and 2.24; the powers of two alone put
-// ai: LIZARD-144 at 1024 (2.99). 1152 and 1280 (since 2026-10-29) split the step from 1024 to 1536: LIZARD-576 to -720
-// ai: and -736 to -880 paint and read 0.56 and 0.69 of 1536's samples, the CPU painter and the C's sampler and transform
+// ai: 144 sub-channels at 1024 (2.99). 1152 and 1280 (since 2026-10-29) split the step from 1024 to 1536: 576 to 720
+// ai: sub-channels (versions 36 to 45) and 736 to 880 (46 to 55) paint and read 0.56 and 0.69 of 1536's samples, the CPU painter and the C's sampler and transform
 // ai: the cheaper by that. 384 is the smallest: 256 held only versions 1 and 2, and left the list (2026-11-06); they and
 // ai: version 3 paint at 384. A receiver reads n off the word's version through this.
 const int LIZARD_PICTURES[LIZARD_NPICTURES] = { 384, 512, 768, 1024, 1152, 1280, 1536 };

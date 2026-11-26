@@ -7,7 +7,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import dev.lizard.Session
-import dev.lizard.lib.Ladder
 import dev.lizard.readout.Readout
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -666,7 +665,7 @@ class ReceiveState(private val app: App) {
     // ai: refused the other's Start): a window off Receive with its camera stopped and no replay recording or saving lets
     // ai: its session go on a thread of its own (session.h's destructor: the camera closed, the receiver let go, the
     // ai: lock released), so a window that sends holds none. The transfer in hand stays in the store, which the next
-    // ai: session (the next Receive, here or in another window) resumes when its header is read again; a session made
+    // ai: session (the next Receive, here or in another window) resumes when its session header is read again; a session made
     // ai: here meanwhile waits for the lock on its own thread.
     private fun letGo() {
         val s = session ?: return
@@ -738,7 +737,7 @@ class ReceiveState(private val app: App) {
         if (j != null) {
             val word = j["word"] as? JsonObject
             val v = word?.num("version")?.toInt() ?: 0
-            val named = if (v > 0) "LIZARD-${Ladder.STEP * v}${word?.num("fps")?.toInt()?.takeIf { it > 0 }?.let { " at $it fps" } ?: ""}" else "no word yet"
+            val named = if (v > 0) "version $v${word?.num("fps")?.toInt()?.takeIf { it > 0 }?.let { " at $it fps" } ?: ""}" else "no word yet"
             val told = (j["totals"] as? JsonObject)?.let { t -> "total ${t.num("blocks").toLong()} blocks in ${t.num("frames").toLong()} frames" }
             if (now) put("code", "found ${f(100 * j.num("foundShare"), 0)}%" + (if (j.num("side") > 0) ", symbol ${f(j.num("side"), 0)} px" else "") + ", $named",
                 "${Readout.rate(j.num("goodputKBs"))}, ${j.num("blocks").toInt()} blocks in ${f(j.num("windowSecs"), 2)} s" + (told?.let { "; $it" } ?: ""))

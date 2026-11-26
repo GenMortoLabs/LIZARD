@@ -60,8 +60,9 @@ static std::string jstr(const std::string& v) {
   return o + "\"";
 }
 
-// ai: A source block's refused symbols (a rejected source block's: one of them passed its CRC wrongly), sorted: rare, so a sorted
-// ai: list. Since 2026-11-15 a source block keeps no set of the symbols it holds: a send's ids are each pass of a source block's 2^24
+// ai: A source block keeps no list of refused symbols (no ban list since 2026-11-21: a rejected source block's symbols
+// ai: are dropped and collected again, reject below). Since 2026-11-15 a source block keeps no set of the symbols it
+// ai: holds either: a send's ids are each pass of a source block's 2^24
 // ai: in an order of its own (core/tx/xfer_tx.cpp esiOf), so they never repeat within a send; a camera's repeats are
 // ai: the judge's (seenIds); the rare repeat across sends (K / 2^24 of a source block's) is dropped at its solve. The dense runs
 // ai: of bits held until then (Bits, 2026-11-14) would have grown to 2 MiB a source block over shuffled ids.
@@ -185,7 +186,7 @@ struct XferRxCore::Rx {
       h->K.resize(sourceBlocks); h->len.resize(sourceBlocks);
       for (uint32_t c = 0; c < sourceBlocks; c++) { h->len[c] = uint32_t(xfer_sb_len(&h->h, c)); h->K[c] = xfer_symbols(h->len[c]); }
       hdr = std::move(h);
-      say("xfer: header " + hdr->name + ", " + std::to_string(hdr->h.length) + " B, " + std::to_string(sourceBlocks) + " chunks, root " + hdr->root);
+      say("xfer: header " + hdr->name + ", " + std::to_string(hdr->h.length) + " B, " + std::to_string(sourceBlocks) + " source blocks, root " + hdr->root);
       sbs.resize(sourceBlocks);
       Store::Before before;
       if (!store->open(keyOf(hdr->root, toi), hdr->bytes.data(), hdr->bytes.size(), hdr->h.length, before)) { stop(); return true; }
@@ -230,7 +231,7 @@ struct XferRxCore::Rx {
         if (!store->append(c, sym, p)) return stop();
         s.recs++;
         const int rc = s.dec->add(sym, p);
-        if (rc < 0) say("xfer: RaptorQ out of memory on chunk " + std::to_string(c));
+        if (rc < 0) say("xfer: RaptorQ out of memory on source block " + std::to_string(c));
         if (rc == 1) recovered(c);
         return;
       }
@@ -256,7 +257,7 @@ struct XferRxCore::Rx {
         s.recs = uint32_t(store->read(c).size() / REC);
         had += s.recs;
       }
-      say("xfer: resumed " + hdr->name + ", " + std::to_string(verified) + " of " + std::to_string(sourceBlocks) + " chunks verified, " +
+      say("xfer: resumed " + hdr->name + ", " + std::to_string(verified) + " of " + std::to_string(sourceBlocks) + " source blocks verified, " +
           std::to_string(had) + " blocks in hand");
       if (verified == sourceBlocks) { complete(); return done || failed; }
       return false;
@@ -305,7 +306,7 @@ struct XferRxCore::Rx {
       s.state = COLLECTING; rejected++;
       s.dec.reset();
       store->drop(c); s.recs = s.dups = 0;
-      say("xfer: chunk " + std::to_string(c) + " rejected");
+      say("xfer: source block " + std::to_string(c) + " rejected");
       for (size_t o = cut; o + REC <= recs.size(); o += REC) {
         const uint32_t sym = uint32_t(xfer_id_get(recs.data() + o));
         if (!store->append(c, sym, recs.data() + o + XFER_ID_BYTES)) return stop();
@@ -326,7 +327,7 @@ struct XferRxCore::Rx {
       }
       if (d.oom) {
         // ai: the JS throws here: out of memory, the source block collected afresh
-        say("xfer: no RaptorQ decoder for chunk " + std::to_string(d.c));
+        say("xfer: no RaptorQ decoder for source block " + std::to_string(d.c));
         return rejectSolved(d.c, s, d.nrecs);
       }
       if (d.solved) {
@@ -384,7 +385,7 @@ struct XferRxCore::Rx {
         rejected += h.h.source_blocks; verified = 0;
         for (SbState& s : sbs) { s.state = COLLECTING; s.dec.reset(); s.recs = s.dups = 0; }
         store->forgetVerified();
-        say("xfer: " + h.name + "'s chunks do not make its root; collected again");
+        say("xfer: " + h.name + "'s source blocks do not make its root; collected again");
         return;
       }
       finish();
@@ -397,7 +398,7 @@ struct XferRxCore::Rx {
       s.state = COLLECTING; rejected++;
       s.dec.reset();
       store->drop(c); s.recs = s.dups = 0;
-      say("xfer: chunk " + std::to_string(c) + " rejected");
+      say("xfer: source block " + std::to_string(c) + " rejected");
     }
     // ai: the blocks paused (Rx::pause): the clock stopped where blocks are still wanted, every source block verified or
     // ai: solving being the solves' time, which counts
@@ -468,7 +469,7 @@ struct XferRxCore::Rx {
   // ai: every description held (a session header's), by the session's TOI
   std::map<uint64_t, std::vector<uint8_t>> descs;
   // ai: data blocks forwarded since the last that went to a transfer held (live), and the blocks of a TOI no transfer
-  // ai: holds yet, held (their ids tagged) until a header of theirs is read
+  // ai: holds yet, held (each id with its TOI) until a session header of theirs is read
   int64_t sinceOwn = NEVER;
   struct Held { xfer_id_t id; xfer_toi_t toi; std::array<uint8_t, XFER_PAYLOAD> p; };
   std::vector<Held> held;

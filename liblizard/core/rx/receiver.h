@@ -24,7 +24,7 @@ struct ReceiverConfig {
   // ai: decoder variants), read-only
   std::string assets;
   std::string cacheDir;    // ai: the pipeline cache and scratch; empty, no pipeline cache
-  std::string storeDir;    // ai: the transfer's chunks and the received file
+  std::string storeDir;    // ai: the transfer's source blocks and the received file
   // ai: auto: the GPU decoder's best variant where the device runs one and is no software device (Vulkan's CPU type:
   // ai: lavapipe, SwiftShader; 2026-10-25), else the C on the CPU, why in its stats' gpuWhy; gpu: the GPU decoder on
   // ai: any device, a software one too, else an error; cpu: the C; pc: none here, the frames served to a PC that
@@ -113,7 +113,7 @@ class Receiver {
   // ai: Forget one transfer by its root, the one in hand or one parked unfinished (2026-10-22, an app's Delete of an
   // ai: unfinished transfer; xfer_rx.h forget). Done when it returns.
   virtual void forget(const std::string& root) { (void)root; }
-  // ai: The finished transfers' tags let go (xfer_rx.h releaseDone): the same file in the light again received again.
+  // ai: The finished transfers' TOIs let go (xfer_rx.h releaseDone): the same file in the light again received again.
   // ai: The receive session's, when it stops the camera for a file in (2026-11-20). Done when it returns.
   virtual void release() {}
   // ai: Whether frames must come with their luma plane (the CPU decoder reads bytes; the GPU's takes the camera's

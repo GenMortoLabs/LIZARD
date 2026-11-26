@@ -13,7 +13,7 @@ class LizardException(val code: Int, message: String) : RuntimeException(message
 
 enum class PixelFormat(internal val code: Int, val bytes: Int) { GREY(1, 1), RGBX(2, 4), RGBA(3, 4), BGRA(4, 4) }
 
-// ai: blocks, the format's size (1 to 67: LIZARD-16 to -1072, 16 x blocks; a symbol carries the rate profile's blocks, the
+// ai: blocks, the format's size (1 to 67, the word's version: 16 to 1,072 sub-channels, 16 x blocks; a symbol carries the rate profile's blocks, the
 // ai: geometry's frameBlocks over codes); ring 0 to RINGS - 1 (the 64, 128 or 256 ring) or RING_DEFAULT; the
 // ai: display rate its word states; codes, 1 or 2 symbols side by side
 data class Format(val blocks: Int, val ring: Int = Lizard.RING_DEFAULT, val fps: Int = 60, val codes: Int = 1)
@@ -22,8 +22,8 @@ data class Geometry(val n: Int, val span: Int, val pxm: Int, val side: Int, val 
 
 data class Rect(val x: Int, val y: Int, val w: Int, val h: Int)
 
-// ai: where a block of a symbol lies (lizard.h liz_block_place): its code rate (0 6/7, 1 3/4, 2 2/3, 3 1/2; the 6/7 and
-// ai: 3/4 blocks carry the pilots), its first slot and slots (640 a sub-channel), the sub-channels it spans
+// ai: where a block of a symbol lies (lizard.h liz_block_place): its code rate (0 6/7, 1 3/4, 2 2/3, 3 1/2), its first
+// ai: data slot and slots (636 data slots a sub-channel, the pilots apart from the blocks), the sub-channels it spans
 data class BlockPlace(val rate: Int, val firstSlot: Int, val slots: Int, val firstSubch: Int, val lastSubch: Int)
 
 object Lizard {

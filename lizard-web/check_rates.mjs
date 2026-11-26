@@ -10,8 +10,8 @@
 // ai: right, and the run passes only if the page counts bad blocks. REPICK=<subch> (the test stream): the clip's second
 // ai: half at that version, as a sender re-picks mid-stream (ids go on from where the first half left them), held to
 // ai: both halves' version read through the lens and decoded at the display's rate.
-// Files (XFER=600k by default, a comma list of the cases below): a LIZARD file as the sender page sends it, a chunked
-// ai: transfer (the C's sending end, sim/ob.mjs Sender over lizard.h liz_tx), its header in the light only, as the sender sends it, so
+// Files (XFER=600k by default, a comma list of the cases below): a file as the sender page sends it, a transfer in
+// ai: source blocks (the C's sending end, sim/ob.mjs Sender over lizard.h liz_tx), its session header in the light only, as the sender sends it, so
 // the receiver has the light and nothing else. The page hands the finished file back (recv.html?save=post) and it is
 // ai: held to the file sent: the same bytes, and BLAKE3 from the wasm (the vendored C, proved against the official
 // ai: vectors by test/xfer_wasm.mjs) equal to the sender's root; b3sum, where installed, must agree too but is not required.
@@ -27,7 +27,7 @@ import { N_FOR, versionOf } from "../liblizard/sim/ob.mjs";
 const at = (p) => fileURLToPath(new URL(p, import.meta.url));
 const dir = process.argv[2] ?? at("../research/build/check"), CW = +(process.env.CW ?? 1920), CH = +(process.env.CH ?? 1080), FD = 24, FC = 30, ONLY_TEST = process.env.ONLY === "test", FRAMES = ONLY_TEST ? 330 : 420;
 // stream: the same generator the live sender uses, so this measures what the demo measures.
-// SUBCH picks the LIZARD version (96 unless asked; a bigger one needs a clip tall enough for its picture, CW and CH).
+// SUBCH picks the format by its sub-channels (96, version 6, unless asked; a bigger one needs a clip tall enough for its picture, CW and CH).
 const SUBCH = +(process.env.SUBCH ?? 96), REPICK = +(process.env.REPICK ?? 0), LIE = process.env.LIE === "1", LIE_EVERY = 24;
 // ai: The C's paint of a version (sim/ob.mjs Lizard; one LIZARD codec a module: a second replaces the first's under
 // ai: it): frame(seq, ids, src) a frame's blocks by frameBlocks (the test stream's under TOI 1 unless src names another
@@ -85,7 +85,7 @@ async function clip(path, frameOf, frames = FRAMES) {
       sw = fr.w * PX; sh = fr.h * PX; ox = (CW - sw) >> 1; oy = (CH - sh) >> 1;
       // ai: One clip pixel a sample (a grey frame), so the whole symbol, its margin included, must fit the square the
       // ai: receiver decodes (the full clip under CROP=full); rows past the clip were dropped silently before, and at
-      // ai: CW=1280 CH=720 LIZARD-96's 744 px lost its margin on every side (found 2026-09-26). Under MOTION it must fit
+      // ai: CW=1280 CH=720 96 sub-channels' 744 px lost its margin on every side (found 2026-09-26). Under MOTION it must fit
       // ai: wherever the motion takes it.
       if (ox - A < x0 || oy - A < y0 || ox + sw + A > x0 + cw || oy + sh + A > y0 + ch) throw new Error(`clip: a ${sw} x ${sh} px frame${A ? ` moved up to ${A} px each way` : ""} does not fit the receiver's ${cw} x ${ch} crop of a ${CW} x ${CH} clip; raise CW and CH${A ? " or lower MOTION" : ""}`);
       if (esi?.length !== sw * sh) esi = Buffer.alloc(sw * sh);
@@ -310,11 +310,11 @@ if (!ONLY_TEST) {
       first = await chrome(resolve(pathA), ca / FC + 8);
       rmSync(pathA, { force: true });
       const x1 = first.xfer;
-      console.log(`  the first page, ${(ca / FC).toFixed(0)} s of the clip's first ${Math.round(100 * c.resume)}%: ${x1?.verified ?? 0} of ${x1?.header?.sourceBlocks ?? "?"} chunks verified, ${/complete/.test(first.file ?? "") ? "COMPLETE" : "not complete"}; killed`);
+      console.log(`  the first page, ${(ca / FC).toFixed(0)} s of the clip's first ${Math.round(100 * c.resume)}%: ${x1?.verified ?? 0} of ${x1?.header?.sourceBlocks ?? "?"} source blocks verified, ${/complete/.test(first.file ?? "") ? "COMPLETE" : "not complete"}; killed`);
       if (/complete/.test(first.file ?? "")) process.exitCode = 1;
     } else await clip(path, (seq) => phy.frame(seq, xs.frameIds(B), file), clipFrames);
     const clipSecs = (c.resume ? Math.ceil(((frames - Math.ceil(frames * c.resume)) * FC) / FD) : clipFrames) / FC;
-    console.log(`${name}: ${c.length} B, ${info.sourceBlocks} chunk${info.sourceBlocks === 1 ? "" : "s"} of 2^${info.sbLog2}, header in the light only; clip ${clipFrames} frames (${clipSecs.toFixed(0)} s) made in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+    console.log(`${name}: ${c.length} B, ${info.sourceBlocks} source block${info.sourceBlocks === 1 ? "" : "s"} of 2^${info.sbLog2}, session header in the light only; clip ${clipFrames} frames (${clipSecs.toFixed(0)} s) made in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
     rmSync(`${RECEIVED}/${fname}`, { force: true });
     const s = await chrome(resolve(path), clipSecs * (c.corrupt === undefined ? 2 : 1.5) + 30, (st) => /complete|FAILED/.test(st.file ?? ""), `&save=post${process.env.STORE ? "&store=" + process.env.STORE : ""}`);
     const m = /in ([\d.]+) s \(([\d.]+) KB/.exec(s.file ?? ""), secs = least / FD;
@@ -341,14 +341,14 @@ if (!ONLY_TEST) {
     const x = s.xfer;
     if (x) {
       const mem = x.mem ?? {};
-      console.log(`  header ${x.lightSeen ? "read from the light" : "never read from the light"}; ${x.verified ?? "?"} of ${x.header?.sourceBlocks ?? "?"} chunks verified, ${x.rejected ?? 0} rejected; blocks held ${x.store === "opfs" ? "on disk (OPFS)" : `in memory (${(mem.storeBytes / 1048576).toFixed(1)} MB)`}`);
+      console.log(`  session header ${x.lightSeen ? "read from the light" : "never read from the light"}; ${x.verified ?? "?"} of ${x.header?.sourceBlocks ?? "?"} source blocks verified, ${x.rejected ?? 0} rejected; blocks held ${x.store === "opfs" ? "on disk (OPFS)" : `in memory (${(mem.storeBytes / 1048576).toFixed(1)} MB)`}`);
       console.log(`  solving and checking took ${((x.solveMs ?? 0) / 1000).toFixed(2)} s of the engine's solvers' time in all`);
       console.log(`  the engine's shared heap ${(mem.codecHeap / 1048576).toFixed(1)} MB; Chrome's renderer peaked at ${(s.chromeMem.renderer / 1048576).toFixed(0)} MB resident (PSS ${(s.chromeMem.pss / 1048576).toFixed(0)} MB at most, ${medianMB(s.chromeMem.pssAt)} MB the median a second; the page, the engine and its threads, ${s.workers} decoding at the end), the whole tree ${(s.chromeMem.total / 1048576).toFixed(0)} MB`);
     }
     const ok = same && agree && !!x?.lightSeen && (c.corrupt === undefined || x?.rejected >= 1);
     console.log(`  bad ${s.bad}`);
     if (!ok) process.exitCode = 1;
-    console.log(`  ${ok ? "ok" : "FAILED"}${c.corrupt !== undefined ? `: the corrupted chunk was ${x?.rejected >= 1 ? "refused and taken again" : "NOT refused"}` : ""}\n`);
+    console.log(`  ${ok ? "ok" : "FAILED"}${c.corrupt !== undefined ? `: the corrupted source block was ${x?.rejected >= 1 ? "refused and taken again" : "NOT refused"}` : ""}\n`);
     xs.free(); phy.free();
     rmSync(path, { force: true });
   }

@@ -308,7 +308,7 @@ FN(jboolean, txSeed)(JNIEnv*, jclass, jlong h, jint seed) {
   return tx(h)->s->seed(static_cast<uint32_t>(seed)) ? JNI_TRUE : JNI_FALSE;
 }
 
-// ai: The blocks a frame of subch sub-channels carries under the format's rate profile (src/lizard_phy.h lizard_blocks_for),
+// ai: The blocks a frame of subch sub-channels carries under the default senders' layout (src/lizard_phy.h lizard_blocks_for),
 // ai: for the Blocks slider's figures before a configure
 FN(jint, blocksFor)(JNIEnv*, jclass, jint subch) { return lizard_blocks_for(subch); }
 

@@ -1,5 +1,5 @@
 // ai: The web sender's picker as a table, for the C API's test (tests/roundtrip.c) to hold liz_room_for and liz_pick
-// ai: to (2026-10-03): ROOM_FOR for every size (4 to 64, LIZARD-64 to -1024) and ring, then pickVersion on the room lizard-web/send.mjs gives two
+// ai: to (2026-10-03): ROOM_FOR for every size (4 to 64: 64 to 1,024 sub-channels) and ring, then pickVersion on the room lizard-web/send.mjs gives two
 // ai: codes or one in a w x h area (the width over the codes and their gap, against the height). Prints the table.
 // ai:   node api/tests/pick_ref.mjs [out]   (the table to out, else to stdout; needs the codec's wasm built: ./build.sh)
 import { init } from "../../sim/ob.mjs";

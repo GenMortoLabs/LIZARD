@@ -239,7 +239,7 @@ void casePair(liz_decoder* dec) {
   const char* c = "pair";
   sim::Sender s;
   s.codes = 2;
-  s.blocks = 15;   // ai: LIZARD-240
+  s.blocks = 15;   // ai: version 15, 240 sub-channels
   const sim::Display d;
   const sim::Optics o;
   auto sc = make(c, s, d, o);

@@ -1,15 +1,15 @@
 // The sender's encoder, off the page's thread (lizard-web/send.mjs), for a LIZARD symbol. It builds each frame's
 // blocks (the test stream, or the fountain for a file), encodes them and writes the finished RGBA pixels in wasm
 // (src/lizard_phy.c lizard_paint_rgba), a few frames ahead of the page, so the page only puts pixels on its canvas. At
-// LIZARD-1024 that was 13 ms here and a few on the page, where the page used to spend 45 ms a frame on both (2026-09-23,
+// 1024 sub-channels that was 13 ms here and a few on the page, where the page used to spend 45 ms a frame on both (2026-09-23,
 // n = 2048 then).
 //
 // Messages run one at a time in arrival order (the chain below), so a frame asked for after a re-pick is encoded with
 // the new code and one asked for before it with the old: the page's block ids stay right across the change.
 //
-// A file goes as a chunked transfer (lizard.h liz_tx, the C's sending end through the threaded module,
+// A file goes as a RaptorQ transfer in source blocks (lizard.h liz_tx, the C's sending end through the threaded module,
 // liblizard/bindings/wasm/dist/lizard-mt.mjs, since 2026-11-25: its source blocks made on the module's threads behind the
-// first frames): its header in the light, a fountain per source block, and the block ids chosen by the transfer's
+// first frames): its session header in the light, a fountain per source block, and the block ids chosen by the transfer's
 // schedule, so the page's baseId only counts blocks. It is made when the page's file is picked ("prepare"), and a start
 // names it by its pick; a start with bytes makes one there, as before.
 // ai: codes: symbols a frame, 1 or 2 (the page's "codes"). Two are painted side by side in one buffer, a gap of
@@ -47,8 +47,8 @@ let testToi = 1;
 const drawToi = () => { const r = crypto.getRandomValues(new Uint32Array(2)); return ((r[0] & 0xffffff) * 2 ** 24 + (r[1] & 0xffffff)) || 1; };
 const refresh = new Refresh();
 // ai: the test stream's n new ids from the page's base (a frame's own range: baseId to baseId + its blocks)
-const run = (base, n) => Float64Array.from({ length: n }, (_, i) => base + i);   // ai: ids are 40 bits (src/xfer.h)
-// ai: a frame's new data blocks: its new ids but the transfer's header (every test stream block is data)
+const run = (base, n) => Float64Array.from({ length: n }, (_, i) => base + i);   // ai: bare ids are 40 bits (src/xfer.h)
+// ai: a frame's new data blocks: its new ids but the session header's (every test stream block is data)
 const dataOf = (ids, fresh) => { let n = 0; for (let t = 0; t < ids.length; t++) if (fresh[t] && (!xs || !isControlId(ids[t]))) n++; return n; };
 function dropRun() {
   if (xs) { if (xsPick !== null && !made) made = { pick: xsPick, xs }; else xs.free(); }
@@ -75,9 +75,9 @@ function heap() {
 // ai: A picked file's transfer, the C's (liblizard/bindings/wasm/send.cpp lizw_prepare over lizard.h liz_tx_new_read), made
 // ai: on a thread of the module's: the file read where it lies, a slice at a time, by its reader (blob-reader.mjs, a
 // ai: worker holding the file, as the module's threads ask); packed where that pays (core/tx/pack.h, the default client's: the stream in a folder of its own under
-// ai: /opfs/lizard-send); its chaining values hashed and its header made, then its source blocks made by the module's
+// ai: /opfs/lizard-send); its chaining values hashed and its session header made, then its source blocks made by the module's
 // ai: threads, a worker a core, their symbols spilled to the same folder (no encoder kept); until every one is made a
-// ai: frame carries the header alone. prepare() polls it, a cancel (stopped) stopping the pack at its next round of
+// ai: frame carries the session header alone. prepare() polls it, a cancel (stopped) stopping the pack at its next round of
 // ai: frames and the hash at its next source block. frameIds(n) takes the next n blocks of its schedule and gives their
 // ai: ids; block and toiFor answer from the blocks taken (kept while a frame of the run may still name them: keep). made
 // ai: settles once every source block is (the bytes it carries and its cycle then said to the page). The reader lives
@@ -230,7 +230,7 @@ async function handle(m) {
         if (k + 1 < codes) for (let x = 0; x < gap; x++) out.set(part.rgba.subarray((y + 1) * row - 4, (y + 1) * row), at + row + 4 * x);
       }
     }
-    // ai: data: the frame's new data blocks, its header and its repeats not counted; the page
+    // ai: data: the frame's new data blocks, its session header and its repeats not counted; the page
     // ai: counts cycles with it (xfer.cycle data blocks a cycle). Every new block of the test stream is data.
     const data = dataOf(ids, fresh);
     xs?.keep(ids);

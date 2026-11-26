@@ -1,5 +1,5 @@
 /* ai: The engines through lizard.h (2026-10-03), on a machine with the GPU's assets:
- * ai:   lizard_engine send <assets> <gpu|cpu|auto> [device]: a 3 MB file painted by liz_sender (LIZARD-480, two codes;
+ * ai:   lizard_engine send <assets> <gpu|cpu|auto> [device]: a 3 MB file painted by liz_sender (LIZARD-128, 480 sub-channels, two codes;
  * ai:     the frames through the GPU's ring, so the assets, whichever painter) and every frame read back by liz_decode
  * ai:     into a memory liz_rx: whole, its bytes and root the sender's.
  * ai: The folder runs (meta.json and NNNN.gray frames; receive and paint) went 2026-10-29: replays are .lizard files.

@@ -79,7 +79,7 @@ class DesktopSend(private val app: App) : SendHost {
         val vFps = sm?.fps ?: s.fps
         return mapOf(
         FoldKey.SendCode to listOfNotNull(
-            // ai: Blocks a frame (send.html #blocks): a version 4 to 64, committed on release (its first step auto until
+            // ai: Blocks a frame (send.html #blocks): a version 1 to 67, committed on release (its first step auto until
             // ai: 2026-11-07); Blocks or Density and the ring's names by Show statistics (lizard-ui SendRows, 2026-11-07)
             greyedUnless(!held, Slide(SendRows.blocksTitle(stats), SendRows.blocksText(Native.blocksFor(Ladder.STEP * vBlocks), stats), vBlocks.toFloat(),
                 Ladder.VERSION_MIN.toFloat()..Ladder.VERSION_MAX.toFloat(), Ladder.VERSION_MAX - Ladder.VERSION_MIN - 1, done = { s.repick() }) { s.chooseBlocks(it.roundToInt()) }),
@@ -95,7 +95,7 @@ class DesktopSend(private val app: App) : SendHost {
                 done = { s.repick() }) { s.chooseMargin(it.roundToInt()) },
             // ai: the code's ink and paper (lizard-ui Colours, 2026-11-16), applied at once (a stream's too)
             Colours(s.ink, s.paper) { i, p -> s.chooseColours(i, p) }),
-        // ai: FPS (chips under VSync, a slider without it), then Rate refresh, a slider a code rate (lizard-ui
+        // ai: FPS (chips under VSync, a slider without it), then Refresh's delays, a slider a code rate (lizard-ui
         // ai: rateRefreshSettings); a stream's greyed
         FoldKey.SendRefresh to (listOf(
             if (s.vsync) ChipChoice("FPS", vFps, (SendRows.FPS + vFps).distinct().map { it to "$it" }) { s.chooseFps(it); s.commitFps() }

@@ -117,8 +117,8 @@ const bad = stream.slice();
 for (let i = 0; i < got.length; i++) if (toiGet(bad, i * REC) === txToi && idSbn(idGet(bad, i * REC)) === 1) { bad[i * REC + ID_BYTES + 200] ^= 0x01; break; }
 writeFileSync(`${OUT}/bad.bin`, bad);
 // ai: The same transfer under another name (src/xfer.h xfer_same_file: its sender's TOIs, the seed's, the
-// ai: same): renamed.bin is stream.bin with every header block of its second half that sender's header; a receiver takes
-// ai: it as the same transfer.
+// ai: same): renamed.bin is stream.bin with every session header of its second half that sender's; a receiver takes it
+// ai: as the same transfer.
 const other = sender("check-9MB-renamed.txt", txSeed);
 let otherHeader = null;
 for (let f = 0; !otherHeader && f < 10000; f++) {
@@ -128,7 +128,7 @@ for (let f = 0; !otherHeader && f < 10000; f++) {
 M._liz_tx_free(other);
 const renamed = stream.slice();
 // ai: from the frame xfer_check.cpp splits at (half the blocks, down to a frame of B), so its second receiver reads no
-// ai: header of the first sender's
+// ai: session header of the first sender's
 for (let i = Math.floor(got.length / 2 / B) * B; i < got.length; i++) if (idGet(renamed, i * REC) === ID_HEADER) renamed.set(otherHeader, i * REC + ID_BYTES);
 writeFileSync(`${OUT}/renamed.bin`, renamed);
 const ref = { blocks: got.length, cycle, join, sentFrames: sent.length, root: info.root, toi: txToi, file: receive(stream), bad: receive(bad), test: receive(test), renamed: receive(renamed) };

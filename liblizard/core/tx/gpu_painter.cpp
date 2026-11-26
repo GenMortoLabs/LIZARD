@@ -119,7 +119,9 @@ std::string GpuPainter::configure(int subch, int span, int fps, int frames, int 
   if (fReady_) { lizard_free(&f_); fReady_ = false; }
   // ai: the format's picture (src/lizard_phy.h lizard_n_for)
   const int n = lizard_n_for(subch);
-  if (lizard_init(&f_, n, subch, span)) return "the codec refused LIZARD-" + std::to_string(subch);
+  // ai: the format as the logs name it: the ring the code's name, its sub-channels an attribute
+  const std::string named = "LIZARD-" + std::to_string(span / 2) + ", " + std::to_string(subch) + " sub-channels";
+  if (lizard_init(&f_, n, subch, span)) return "the codec refused " + named;
   fReady_ = true;
   fps_ = fps;
   try {
@@ -160,7 +162,7 @@ std::string GpuPainter::configure(int subch, int span, int fps, int frames, int 
           d.flush();
           frames_ = R;
           depth_ = depth;
-          log_("gpu sender: LIZARD-" + std::to_string(subch) + (t.codes > 1 ? " x " + std::to_string(t.codes) : "") + " at " + std::to_string(n) + ", " + std::to_string(t.FW) + " x " + std::to_string(t.W) + " px, a ring of " +
+          log_("gpu sender: " + named + (t.codes > 1 ? " x " + std::to_string(t.codes) : "") + " at " + std::to_string(n) + ", " + std::to_string(t.FW) + " x " + std::to_string(t.W) + " px, a ring of " +
                std::to_string(depth) + " frames for the CPU's painters, " + std::to_string(d.allocated.load() >> 20) + " MB on " + name_);
           return "";
         }
@@ -201,7 +203,7 @@ std::string GpuPainter::configure(int subch, int span, int fps, int frames, int 
         frames_ = R;
         depth_ = depth;
         staging_.assign(Z * V * send::BLOCK_BYTES, 0);
-        log_("gpu sender: LIZARD-" + std::to_string(subch) + (t.codes > 1 ? " x " + std::to_string(t.codes) : "") + " at " + std::to_string(n) + ", " + std::to_string(t.FW) + " x " + std::to_string(t.W) + " px, encodes of " + std::to_string(R) +
+        log_("gpu sender: " + named + (t.codes > 1 ? " x " + std::to_string(t.codes) : "") + " at " + std::to_string(n) + ", " + std::to_string(t.FW) + " x " + std::to_string(t.W) + " px, encodes of " + std::to_string(R) +
              (t.copy ? ", the copy form" : "") + ", a ring of " + std::to_string(depth) + " frames, " + std::to_string(d.allocated.load() >> 20) + " MB on " + name_);
         return "";
       } catch (const OutOfMemory&) {
@@ -209,7 +211,7 @@ std::string GpuPainter::configure(int subch, int span, int fps, int frames, int 
       }
       }
     }
-    return "no encode of LIZARD-" + std::to_string(subch) + " fits this device's memory";
+    return "no encode of " + named + " fits this device's memory";
   } catch (const std::exception& e) {
     return std::string("the GPU sender: ") + e.what();
   }

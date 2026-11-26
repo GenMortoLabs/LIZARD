@@ -10,7 +10,7 @@
 // ai: 2026-10-25 and, back from 2026-11-06, again 2026-11-22; the Android and desktop apps run the GPU decoder natively).
 // ai: The whole receiver is blind (2026-09-26): the decoder is told nothing, each frame is read at the picture
 // ai: size and version its own word names, its blocks judged from the light (a test frame is known by its blocks'
-// ai: bytes), nothing carries between frames beyond a batch, and a file comes from the light's header. Nothing is fetched
+// ai: bytes), nothing carries between frames beyond a batch, and a file comes from its session header in the light. Nothing is fetched
 // ai: from a server: stats rows and received files are posted as development logs (devlog.mjs), best effort,
 // ai: never awaited.
 // One canvas, #shot, is both what is on screen and what is read back for the decoder. It used to be two answers:
@@ -55,9 +55,9 @@ const PARAMS = new URLSearchParams(location.search), VERIFY = PARAMS.has("verify
 // ai: menu was: srccrop=full, workers=<n>. The page records no replays since 2026-10-09: the Android app's Save replays
 // ai: does.
 const LAB = (k, d) => PARAMS.get(k) ?? d;
-// ai: A chunked file's header comes in the light, and only from there. ?save=post hands a finished file to the
+// ai: A file's session header comes in the light, and only from there. ?save=post hands a finished file to the
 // rig (lizard-web/server.mjs /api/file) for a scripted run to check (lizard-web/check_rates.mjs).
-// ?store=memory keeps a chunked transfer's blocks in memory even where OPFS is there, to measure what OPFS saves.
+// ?store=memory keeps a transfer's blocks in memory even where OPFS is there, to measure what OPFS saves.
 const SAVE_POST = PARAMS.get("save") === "post", STORE = PARAMS.get("store") === "memory" ? "memory" : undefined;
 const CORES = navigator.hardwareConcurrency || 4, DELAY = +PARAMS.get("delay") || 0;
 // The crop is the centred square: the code is square, and the sides of a 16:9 frame are 44% of its pixels.
@@ -94,7 +94,7 @@ let photoCaps = {}, levels = null;   // what the camera says it can be told, and
 // The last format word read out of a symbol (src/fmt.h): the version and the layout's counts.
 // ai: LIZARD's decoders read everything from the light; this is what the light last said of the format, as shown
 // ai: and recorded. It moves only when two results in a row that read a word agree on the new one (bandSeen is the
-// ai: last word read), so a stray wrong word (a random frame passes the word check at 6.0e-7 a read, SPEC 5.4) is never
+// ai: last word read), so a stray wrong word (a garbage read is taken for a word at 1.4e-5 a read, SPEC 5.4) is never
 // ai: shown and a real change shows two frames later. Decoding is untouched: every frame decodes by its own word.
 let band = null, bandSeen = null;
 // ai: What the light says: LIZARD's word.
@@ -125,7 +125,7 @@ const LIVE_MS = 3000;   // ai: the test stream, or a code's word, is still "bein
 const recent = (at) => performance.now() - at < LIVE_MS;
 // ai: One state at a time, the first that holds: error, starting, loading (the camera on and no decoder answer yet since
 // ai: it or the decoder started: `answered`, the box covered by #loading, a loading indicator in place of the camera,
-// ai: since 2026-09-29), receiving (a header read, its file not yet offered),
+// ai: since 2026-09-29), receiving (a session header read, its file not yet offered),
 // ai: received (the camera off, or the transfer in hand the file offered), idle (camera off), then scanning: the test
 // ai: stream, a code found with no file yet, or looking. Drawn from what the page holds, on every change and once a
 // ai: second from the stats tick. The received file's buttons stay whatever the state, until the next file replaces them.
@@ -406,7 +406,7 @@ function preview(kind) {
 }
 const previewNow = () => (!vfWhyNot() ? "video" : "shot");
 
-// A finished file, as bytes or as a Blob (a chunked transfer's comes from OPFS as a File, on disk).
+// A finished file, as bytes or as a Blob (a transfer's comes from OPFS as a File, on disk).
 // ai: Offered, never downloaded unasked (2026-10-01): Open (#open, in a tab of its own), Save (#save, a link to a File of
 // ai: it under its name), Share (#share, the system's share sheet, where the browser shares such a file; it went for
 // ai: Clear on 2026-09-29 and came back with the received files), until the next file. It
@@ -428,7 +428,7 @@ function showFile(name, data, how = "checksum ok", sent = 0) {
   ui.err = "";   // ai: a transfer's error is not fatal (the engine goes on), so a file can still finish after one
   // ai: The camera off once the file is in (2026-10-01):
   // ai: nothing is left to read, and the phone cools. Once a file (the engine offers it once), so Start after
-  // ai: it reads on. Then its transfer's tags let go (2026-11-20, core/rx/xfer_rx.h releaseDone; the apps' receive session
+  // ai: it reads on. Then its transfer's TOIs let go (2026-11-20, core/rx/xfer_rx.h releaseDone; the apps' receive session
   // ai: the same), the page's dedupe with them: the same file in the light at a later Start is received again.
   if (sourceOn()) { second(); stopCamera(); }
   engine.postMessage({ type: "release" });
@@ -452,7 +452,7 @@ watchLibrary(async () => {
 });
 $("open").onclick = () => { if (fileUrl) window.open(fileUrl, "_blank"); };
 $("share").onclick = () => { if (fileOut) navigator.share({ files: [fileOut], title: fileOut.name }).catch(() => {}); };
-// A chunked transfer as it goes (the engine's, core/rx/xfer_rx.h): where the header came from, each source block's share of its blocks,
+// A transfer as it goes (the engine's, core/rx/xfer_rx.h): where its session header came from, each source block's share of its blocks,
 // and what the engine holds. xferStats rides in the stats, per source block left out.
 // ai: xferNow: the last such message whole, per included, for the state line and its meter (showState).
 let xferStats = null, xferNow = null;
@@ -462,7 +462,7 @@ function showXfer(m) {
   xferStats = rest; xferNow = m;
   showState();
   if (m.done) return;   // the file line takes over
-  const whence = !m.header ? (m.lightSeen ? "a header was read from the light and refused" : "waiting for the header, none read from the light yet") : "header read from the light";
+  const whence = !m.header ? (m.lightSeen ? "a session header was read from the light and refused" : "waiting for the session header, none read from the light yet") : "session header read from the light";
   const h = m.header, lines = [`file: ${whence}`];
   if (h) {
     // A glyph a source block: # verified, 0 to 9 tenths of its blocks in hand.
@@ -480,15 +480,15 @@ async function offerXfer(m) {
   if (m.lib) data = await openKept(m.lib);
   showFile(m.name || "received.bin", data, `every chunk verified, BLAKE3 ${m.root}`, m.sent ?? 0);
 }
-// ai: A header with another root is another transfer, whose ids repeat the last one's (source block and symbol count from 0):
-// ai: the page's set of ids goes, and the file line and its clock with it. The first header keeps what came before it.
+// ai: A session header with another root is another transfer (its bare ids count from 0 again, under a TOI of its own):
+// ai: the file line and its clock start again. The first session header keeps what came before it.
 let xferRoot = "";
 // ai: The engine's answers: ready once, a result or a busy a frame handed it, the transfer's progress, a file in, an error.
 engine.onmessage = ({ data: m }) => {
   if (m.type === "ready") { Object.assign(eng, { ready: true, size: m.size, ceiling: m.ceiling, store: m.store, storeWhy: m.storeWhy, frames: !!m.frames, readyAt: performance.now() }); showState(); return fileRoom(); }
   if (m.type === "result" || m.type === "busy") { eng.inflight = Math.max(0, eng.inflight - 1); onResult(m); return fileRoom(); }
   if (m.type === "xfer" && m.header?.root && m.header.root !== xferRoot) {
-    // ai: the dedupe kept: an id names its file by its tag (src/xfer.h, 2026-11-19; cleared here until then)
+    // ai: the dedupe kept: a block names its file by its TOI (src/xfer.h; the ids were cleared here until 2026-11-19)
     if (xferRoot) { file = ""; tFirst = 0; avgAt = 0; }
     xferRoot = m.header.root;
   }
@@ -522,7 +522,7 @@ function take(m) {
   // ai: an answer to a frame from before the camera's last start (a stop and start in quick succession) is not the first
   if (camAt && firstDecodeMs == null && (m.tag ?? camAt) >= camAt - 100) firstDecodeMs = Math.round(performance.now() - camAt);
   // ai: fresh: the frame's data blocks new to the transfer (a test frame's counted too, none of its blocks a file's: the
-  // ai: light says they are the test stream's); a control block (a transfer's header) is never new, its id every transfer's
+  // ai: light says they are the test stream's); a control block (the session header) is never new, its id every transfer's
   const news = m.fresh;
   if (m.test) ui.testAt = performance.now();
   else if (m.seen) ui.fileAt = performance.now();
@@ -672,7 +672,7 @@ function second() {
   stats.verdict = why?.text ?? null;
   // ai: The flags, each worded once: on its line of the readout below, and with the verdict on #why.
   const clipping = levels && stats.greyRange < 0.5 * 255 ? "TOO LITTLE RANGE: the picture is clipping, not the code's fault" : "";
-  // What the band said: the format (a word states no display rate, src/fmt.h).
+  // What the band said: the format (the sender's clock the word also states, src/fmt.h, is not shown).
   const bandLine = band ? `band: ${NAME(subchOf(band.version))}` : "band: no format word read yet";
   const num = (v) => (typeof v === "number" ? v.toFixed(1) : "?");
   const decLine = `decoders ${stats.workers}, at most ${stats.workersMax}, ${stats.vfSent ? `frames as VideoFrames (from the ${stats.vfSource}${stats.vfFormat ? `, ${stats.vfFormat}` : ""}, copied to luma in the engine)${stats.lumaSent ? `, ${stats.lumaSent} by the grab` : ""}` : `frames by the grab${stats.vfNote ? ` (${stats.vfNote})` : ""}`}`;

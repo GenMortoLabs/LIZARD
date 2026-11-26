@@ -29,7 +29,7 @@ class RoundTripTest {
     assertTrue(Lizard.version.matches(Regex("""\d+\.\d+\.\d+""")))
     assertEquals(128, Lizard.ringCells())
     val g = Lizard.geometry(Format(30, codes = 2))
-    // ai: LIZARD-480 carries the rate profile's 58 blocks a symbol
+    // ai: size 30 (480 sub-channels) carries the rate profile's 58 blocks a symbol
     assertEquals(Geometry(1024, 256, 4, 1160, 2368, 1160, 48, 116), g)
     assertEquals(29, Lizard.pick(1920.0, 1080.0, codes = 2))
     assertEquals(2, Lizard.layoutRects(1920, 1080, 2).size)
@@ -96,7 +96,7 @@ class RoundTripTest {
 
   @Test fun failures() {
     assertFailsWith<IllegalArgumentException> { Encoder(Format(0)) }
-    // ai: past LIZARD-1072 is no format
+    // ai: past size 67 (1,072 sub-channels) is no format
     assertFailsWith<IllegalArgumentException> { Encoder(Format(Lizard.MAX_BLOCKS + 1)) }
     assertFailsWith<IllegalArgumentException> { Lizard.geometry(Format(Lizard.MAX_BLOCKS + 1)) }
     assertFailsWith<IllegalArgumentException> { Lizard.geometry(Format(10, ring = 7)) }

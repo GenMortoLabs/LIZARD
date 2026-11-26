@@ -6,7 +6,7 @@
 // ai: Huffman builder, lengths at most 11 bits, and its table's description), and the frames put together from the
 // ai: streams. A block of one value is an RLE block, a block the code would not shrink (or a short last one) a raw one.
 // ai: The frames are larger than libzstd's at level 1 (literals only: 80.5% of the raw bytes against 73.3% on 2:1
-// ai: LIZARD-480 frames, 2026-11-18), and every frame of a file packed alike (lizfile::Packing gpu). packCpu: the same
+// ai: frames of 480 sub-channels, 2026-11-18), and every frame of a file packed alike (lizfile::Packing gpu). packCpu: the same
 // ai: frames on the CPU, byte for byte, the check's twin.
 #pragma once
 #include <cstdint>

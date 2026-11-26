@@ -1,4 +1,4 @@
-// ai: Layer 3, the transfer (lizard.h): the sending end (core/tx/xfer_tx.h: the file's source blocks, header and
+// ai: Layer 3, the transfer (lizard.h): the sending end (core/tx/xfer_tx.h: the file's source blocks, session header and
 // ai: schedule, or the test stream as the senders make it) and the receiving end with no thread (core/rx/
 // ai: xfer_rx_core.h: the judge, the dedupe, the fountain and the BLAKE3 checks, in a memory or folder store).
 #include <cstring>
@@ -65,7 +65,7 @@ LIZ_API liz_tx* liz_tx_new(const uint8_t* data, size_t length, const char* name,
 LIZ_API liz_tx* liz_tx_new_sized(const uint8_t* data, size_t length, const char* name, int flags, int sbLog2) {
   return guardNew<liz_tx>([&] {
     need(data || !length, "the file's bytes");
-    need(sbLog2 >= XFER_LOG2_MIN && sbLog2 <= XFER_LOG2_MAX, "sb_log2 within the header's (10 to 24)");
+    need(sbLog2 >= XFER_LOG2_MIN && sbLog2 <= XFER_LOG2_MAX, "sb_log2 within the session header's (10 to 24)");
     std::vector<uint8_t> owned;
     if (flags & LIZ_TX_COPY) owned.assign(data, data + length);
     return fileTx(std::move(owned), data, length, name, flags, sbLog2);
@@ -75,7 +75,7 @@ LIZ_API liz_tx* liz_tx_new_sized(const uint8_t* data, size_t length, const char*
 LIZ_API liz_tx* liz_tx_new_read(liz_read_fn read, void* user, uint64_t length, const char* name, int flags, int sbLog2, const char* spillDir) {
   return guardNew<liz_tx>([&] {
     need(read, "a reader");
-    need(sbLog2 == -1 || (sbLog2 >= XFER_LOG2_MIN && sbLog2 <= XFER_LOG2_MAX), "sb_log2 -1 or within the header's (10 to 24)");
+    need(sbLog2 == -1 || (sbLog2 >= XFER_LOG2_MIN && sbLog2 <= XFER_LOG2_MAX), "sb_log2 -1 or within the session header's (10 to 24)");
     xfer_header_t h{};
     const int k = sbLog2 >= 0 ? sbLog2 : xfer_sb_log2_for(length);
     if (k < 0 || xfer_header_init(&h, length, k)) throw Error(LIZ_E_TOOBIG, "the file is too large for the transfer's source blocks");
@@ -143,7 +143,7 @@ LIZ_API int liz_refresh_places(int subch, int blocks, const int every[4], int* p
     const int tiers = lizard_tiers_for(subch, tier);
     int laid = 0;
     for (int t = 0; t < tiers; t++) laid += tier[t].blocks;
-    if (tiers <= 0 || laid != blocks) throw Error(LIZ_E_ARG, "LIZARD-" + std::to_string(subch) + " lays " + std::to_string(laid) + " blocks, not " + std::to_string(blocks));
+    if (tiers <= 0 || laid != blocks) throw Error(LIZ_E_ARG, std::to_string(subch) + " sub-channels lay " + std::to_string(laid) + " blocks, not " + std::to_string(blocks));
     lizard::refresh::places(tier, tiers, blocks, every, place);
     return LIZ_OK;
   });
