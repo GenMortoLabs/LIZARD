@@ -61,9 +61,24 @@ int ob_fmt_pack(const ob_fmt_t *f, uint8_t data[OB_FMT_DATA]) {
   // ai: the clock k: 0 a still (its delay not stated), else fps 1 to 240 with delay 1 to 30
   const uint64_t k = f->fps ? 1 + (uint64_t)(f->fps - 1) * OB_FMT_DELAY_MAX + (uint64_t)(f->delay - 1) : 0;
   const uint64_t x = (uint64_t)i * OB_FMT_CLOCKS + k;
-  data[0] = OB_FMT_MAGIC;
-  for (int k = 0; k < 5; k++) data[1 + k] = (uint8_t)(x >> (32 - 8 * k));
+  for (int k = 0; k < OB_FMT_DATA; k++) data[k] = (uint8_t)(x >> (32 - 8 * k));
   return 0;
+}
+
+void ob_whiten_fill(uint8_t *out, int n) {
+  uint32_t s = 0x7fffff;
+  for (int i = 0; i < n; i++) { const uint32_t b = ((s >> 22) ^ (s >> 17)) & 1; s = ((s << 1) | b) & 0x7fffff; out[i] = (uint8_t)b; }
+}
+
+void ob_fmt_mask(uint8_t *m, int bytes) {
+  uint8_t w[8 * OB_FMT_BYTES_MAX];
+  if (bytes > OB_FMT_BYTES_MAX) bytes = OB_FMT_BYTES_MAX;
+  ob_whiten_fill(w, 8 * bytes);
+  for (int k = 0; k < bytes; k++) {
+    uint8_t v = 0;
+    for (int b = 0; b < 8; b++) v = (uint8_t)((v << 1) | w[8 * k + b]);
+    m[k] = v;
+  }
 }
 
 // Whole word runs inside the band: the word's cells are the band's whole runs of word cells (the rings' bands end on
@@ -95,17 +110,18 @@ int ob_fmt_encode(const ob_fmt_t *f, uint8_t *cw, int bytes) {
   memset(cw, 0, (size_t)bytes);
   if (ob_fmt_pack(f, cw)) return -1;
   rs_encode(cw, OB_FMT_DATA, bytes - OB_FMT_DATA);
+  uint8_t m[OB_FMT_BYTES_MAX];
+  ob_fmt_mask(m, bytes);
+  for (int k = 0; k < bytes; k++) cw[k] ^= m[k];
   return 0;
 }
 
-// RS can miscorrect past its distance, and a wrong word is worse than none: it would send the receiver to another
-// picture size and cost every block of the frame. The magic and an index under OB_FMT_CONFIGS x OB_FMT_CLOCKS are the
-// check: a false word costs that one frame (its blocks fail their CRC-64), never a byte of a file.
+// RS can miscorrect past its distance: an index under OB_FMT_CONFIGS x OB_FMT_CLOCKS is the one check past its own. A
+// false word costs that one frame (its blocks fail their CRC-64), never a byte of a file.
 static int accept(const uint8_t *cw, ob_fmt_t *f) {
   memset(f, 0, sizeof *f);
-  if (cw[0] != OB_FMT_MAGIC) return 0;
   uint64_t x = 0;
-  for (int k = 0; k < 5; k++) x = x << 8 | cw[1 + k];
+  for (int k = 0; k < OB_FMT_DATA; k++) x = x << 8 | cw[k];
   const uint64_t c = x;
   if (c >= (uint64_t)OB_FMT_CONFIGS * OB_FMT_CLOCKS || ob_fmt_config((long)(c / OB_FMT_CLOCKS), &f->version, f->count)) {
     memset(f, 0, sizeof *f);
@@ -119,8 +135,9 @@ static int accept(const uint8_t *cw, ob_fmt_t *f) {
 int ob_fmt_decode(const float *q, int cells, int bytes, ob_fmt_t *f) {
   const int nroots = bytes - OB_FMT_DATA;
   if (bytes < OB_FMT_BYTES || bytes > OB_FMT_BYTES_MAX || cells < 8 * ((bytes + 3) / 4)) return -1;
-  uint8_t cw[OB_FMT_BYTES_MAX], got[OB_FMT_BYTES_MAX];
+  uint8_t cw[OB_FMT_BYTES_MAX], got[OB_FMT_BYTES_MAX], m[OB_FMT_BYTES_MAX];
   float worst[OB_FMT_BYTES_MAX];
+  ob_fmt_mask(m, bytes);
   for (int k = 0; k < bytes; k++) {
     const float *qs = q + (k & 3) * cells + 8 * (k >> 2);
     uint8_t v = 0;
@@ -130,17 +147,17 @@ int ob_fmt_decode(const float *q, int cells, int bytes, ob_fmt_t *f) {
       v = (uint8_t)((v << 1) | (s > 0));
       if (a < lo) lo = a;
     }
-    cw[k] = v; worst[k] = lo;
+    cw[k] = v ^ m[k]; worst[k] = lo;
   }
   memcpy(got, cw, (size_t)bytes);
   if (rs_decode(got, bytes, nroots) >= 0 && accept(got, f)) return 0;
   // ai: Then the soft values: the least confident bytes go in as erasures, 2 more a step. rs_decode_er refuses any
   // ai: result past 2e + f <= nroots (rs.c solve), which the garbage figures below assume. The last step leaves one
   // ai: root over its erasures (nroots - 1; three until 2026-11-23, when the word's false reads were judged noise), so
-  // ai: the steps run 1, 3, 5, ... where nroots is even (10, 26, 58 in the three rings since 2026-11-22; 2, 4, ... on the
-  // ai: odd 11, 27, 59 before). Garbage (soft values uniform in -0.5 to 0.5)
-  // ai: passes the magic and the index's range (under OB_FMT_CONFIGS x OB_FMT_CLOCKS) at the rate
-  // ai: test/fmt_test.c works out exactly. A faded side reads near 0 confidence and the steps
+  // ai: the steps run 2, 4, 6, ... on the odd nroots (11, 27, 59 in the three rings since 2026-11-26; 1, 3, ... on the
+  // ai: even 10, 26, 58 of the word with a magic). Garbage (soft values uniform in -0.5 to 0.5), and a band read flat
+  // ai: through the mask, passes the index's range (under OB_FMT_CONFIGS x OB_FMT_CLOCKS) at the rate
+  // ai: test/fmt_test.c works out exactly, about 3.5e-3 a read. A faded side reads near 0 confidence and the steps
   // ai: erase its bytes: two faded sides read in every ring, three in the 128 and 256. Two glared sides are erased the
   // ai: same way (SPEC.md 5.3).
   int order[OB_FMT_BYTES_MAX];

@@ -88,7 +88,7 @@ received archive into a folder, and the web receiver offers it as the `.tar` it 
    outline; the anchors give the lens's bend inside it.
 4. **Read the format word.** It states the version (so the picture's size), how many blocks each code rate has and
    the sender's clock (its pictures a second and its slowest block place's delay), as one index under
-   Reed-Solomon and a magic byte; where every block lies follows from that. A frame whose own word cannot be read is
+   Reed-Solomon and a fixed mask; where every block lies follows from that. A frame whose own word cannot be read is
    not decoded.
 5. **Sample and transform.** Read the picture at the sender's sample positions, erase the anchors, and take a 2D
    FFT, back to frequencies. Remove the screen's uneven brightness, and use the pilots to correct any offset of a fraction of a
@@ -316,9 +316,10 @@ grows with its frequency), which is turned back before decoding.
   code rate has, as broadcast signalling states each stream's blocks: no receiver repeats a sender's choice to find
   the layout, so every implementation reads the same one, and a sender can change its split without any receiver
   changing. The word carries only what decoding needs, enumerated into one index that fits its 40 bits, with no CRC
-  of its own: a false read costs a frame, never data, since every block carries its own CRC. It has one magic byte
-  and no extension: a format that changes the picture is another format, with a magic of its own, and what extends
-  LIZARD goes in the session header's CBOR map.
+  and no magic byte of its own: a false read costs a frame, never data, since every block carries its own CRC, and
+  every byte that would only check goes to Reed-Solomon. A fixed mask over the word keeps a blank band from reading as
+  a word, and the picture has no extension: a format that changes it is another format, masking its word with a
+  sequence of its own, and what extends LIZARD goes in the session header's CBOR map.
 - **Soft-decision LDPC.** The decoder uses how sure it is of each bit, not just its value, which lets the same parity
   correct far more errors.
 - **One large code with many blocks**, rather than many small codes side by side: each small code would need its own

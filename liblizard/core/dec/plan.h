@@ -8,6 +8,8 @@ namespace lizard::plan {
 // ai: The tree's version: what the host makes and reads of a variant (core/dec/build.cpp) against gen's index of it
 // ai: (setup/<variant>.json treeVersion, liblizard/gen/gen.mjs TREE_VERSION): raised in both places whenever what the
 // ai: host takes from gen changes, so an index of another version is refused before any of it is read.
+// ai: 26: the word without its magic: RS(n, 5), five unknown bytes from any five read, the mask (src/fmt.c ob_fmt_mask)
+// ai: the code's base row and each byte's second cols byte, the gate's budget the C's rate without the magic's 1 / 256.
 // ai: 25: the host makes the setup itself (build.cpp): gen's setup/<variant>.json the variant's index (each module's
 // ai: recipe, name, lanes and needs; the nets' files as blobs/<hash>.bin), no recorded tree or buffer blobs read.
 // ai: 24: the squares' fill's sums in a lane buffer of their own (ANCH_FIND's group binding 8, ANCH_FIT's 10).
@@ -20,7 +22,7 @@ namespace lizard::plan {
 // ai: 19: the word's index and the clock (RS(n, 6), five unknown bytes; record word 30 the clock, word 6 the word's
 // ai: last 32 bits), the pilots apart from the blocks (PILOT a frame's four readings, then its shift; EP a vec4 a
 // ai: sub-channel; L in data-slot order, dims.lStride 159 a sub-channel), the block's CRC-64/LIZARD (REC 120 words).
-constexpr int TREE_VERSION = 25;
+constexpr int TREE_VERSION = 26;
 
 // ai: The nets' files (the library's paths, gen's index naming each one's blob): the classifier installed and its
 // ai: int8 twin, the proposer in float and int8, each code's learned LDPC stop by its checks (the 6/7's 640, the

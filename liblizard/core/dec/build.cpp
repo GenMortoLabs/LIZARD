@@ -412,7 +412,7 @@ Recipe refitRecipe() {
 struct WordPlan {
   static constexpr int WMAX = 128, MIDS_MAX = 512, SWAP = 6;
   static constexpr double CON_MIN = 0.08, TAU = 0.1, SIDE_KEEP = 0.75;
-  const int ROWS = 1 + 8 * (OB_FMT_DATA - 1), VECS = (4 * WMAX) / 128, UNKNOWN = OB_FMT_DATA - 1, PER = 1 + UNKNOWN * SWAP + UNKNOWN;
+  const int ROWS = 1 + 8 * OB_FMT_DATA, VECS = (4 * WMAX) / 128, UNKNOWN = OB_FMT_DATA, PER = 1 + UNKNOWN * SWAP + UNKNOWN;
   const int SETS = PER, TOP = UNKNOWN + SWAP, BYTES_MAX = (4 * WMAX) / 8, GATE = 4 * ((4 * WMAX + 2 + 7) / 8);
   const int TOPS = (LIZARD_NPICTURES + 3) / 4, BEFORE_N = OB_FMT_VERSION_MAX - OB_FMT_VERSION_MIN + 2, BEFORE_VECS = (BEFORE_N + 3) / 4;
   // ai: the Word uniform's layout in vec4u (wordTables prints it for the lab)
@@ -425,7 +425,7 @@ struct WordPlan {
               {"W_COLS", js(before - cols)}, {"W_BEFORE", js(BEFORE_VECS)}, {"LATTICE_VECS", js((LIZARD_RINGS * LATTICE_MAX) / 4)},
               {"MIDS_MAX", js(MIDS_MAX)}, {"WMAX", defU(WMAX)}, {"BYTES_MAX", defU(BYTES_MAX)}, {"TOP", defU(TOP)}, {"SETS", defU(SETS)},
               {"ROWS", defU(ROWS)}, {"VECS", defU(VECS)}, {"GATE", defU(GATE)}, {"UNKNOWN", defU(UNKNOWN)}, {"SWAP", defU(SWAP)},
-              {"MAGIC", defU(OB_FMT_MAGIC)}, {"WORDS_HI", defU(hi)}, {"WORDS_LO", defU(lo)}, {"CLOCKS", defU(OB_FMT_CLOCKS)},
+              {"WORDS_HI", defU(hi)}, {"WORDS_LO", defU(lo)}, {"CLOCKS", defU(OB_FMT_CLOCKS)},
               {"DELAY_MAX", defU(OB_FMT_DELAY_MAX)}, {"VERSION_MIN", defU(OB_FMT_VERSION_MIN)}, {"VERSION_MAX", defU(OB_FMT_VERSION_MAX)},
               {"VERSION_SLOTS", defU(OB_FMT_SLOTS)}, {"UNIT", defU(OB_FMT_UNIT)}};
     for (int k = 0; k < OB_TIERS; k++) d.emplace_back("UNIT" + std::to_string(k), defU(lizard_block_slots(OB_TIER_RATE[k]) / OB_FMT_UNIT));
@@ -440,8 +440,9 @@ struct WordPlan {
 };
 
 // ai: The word's code and gate (over the C's src/rs.c and src/fmt.c): a ring's codeword length for W cells
-// ai: a side, its bits in the reader's order, the magic's base and the 40 data bits' rows, and the gate's table (the
-// ai: most bit errors a match may hold at m bits compared within the false-word budget, -1 none)
+// ai: a side, its bits in the reader's order, the mask's base (ob_fmt_mask) and the 40 data bits' rows (the code's
+// ai: linear part, unmasked), and the gate's table (the most bit errors a match may hold at m bits compared within the
+// ai: false-word budget, -1 none)
 int bytesFor(int W) { return W < 32 ? 0 : std::min(4 * (W / 8), static_cast<int>(OB_FMT_BYTES_MAX)); }
 std::vector<uint8_t> wordBytes(const uint8_t (&data)[OB_FMT_DATA], int bytes) {
   std::vector<uint8_t> cw(static_cast<size_t>(bytes), 0);
@@ -471,7 +472,7 @@ double falseWord(int W) {
   };
   double steps = pass(0);
   for (int f = first; f <= nroots - 1; f += 2) steps += pass(f);
-  return (steps * (WORDS / std::pow(2.0, 40))) / 256;
+  return steps * (WORDS / std::pow(2.0, 40));
 }
 std::vector<int> gateTable(int W) {
   if (W != 32 && W != 64 && W != 128) throw std::runtime_error("a ring of " + std::to_string(W) + " word cells a side: the gate holds 32, 64, 128");
@@ -517,11 +518,12 @@ struct WordTables {
     uni.assign(4 * static_cast<size_t>(P.size), 0);
     for (size_t r = 0; r < rs.size(); r++) {
       const int W = rs[r].word.cells, bytes = bytesFor(W);
-      uint8_t d[OB_FMT_DATA] = {OB_FMT_MAGIC, 0, 0, 0, 0, 0};
-      std::vector<std::vector<uint32_t>> code = {wordBits(wordBytes(d, bytes), W)};
-      for (int j = 1; j < OB_FMT_DATA; j++)
+      std::vector<uint8_t> mask(static_cast<size_t>(bytes));
+      ob_fmt_mask(mask.data(), bytes);
+      std::vector<std::vector<uint32_t>> code = {wordBits(mask, W)};
+      for (int j = 0; j < OB_FMT_DATA; j++)
         for (int b = 0; b < 8; b++) {
-          uint8_t e[OB_FMT_DATA] = {0, 0, 0, 0, 0, 0};
+          uint8_t e[OB_FMT_DATA] = {0, 0, 0, 0, 0};
           e[j] = static_cast<uint8_t>(1u << b);
           code.push_back(wordBits(wordBytes(e, bytes), W));
         }
@@ -534,14 +536,15 @@ struct WordTables {
       for (int k = 0; k < 4; k++) uni[4 * (static_cast<size_t>(P.planAt) + r) + static_cast<size_t>(k)] = plans[r][static_cast<size_t>(k)];
       std::vector<std::vector<uint8_t>> unit;
       for (int j = 0; j < OB_FMT_DATA; j++) {
-        uint8_t e[OB_FMT_DATA] = {0, 0, 0, 0, 0, 0};
+        uint8_t e[OB_FMT_DATA] = {0, 0, 0, 0, 0};
         e[j] = 1;
         unit.push_back(wordBytes(e, bytes));
       }
+      // ai: a byte's two u32: data byte 4's coefficient and the mask's byte, then data bytes 0 to 3's coefficients
       for (int p = 0; p < bytes; p++) {
-        const size_t at = 4 * static_cast<size_t>(P.cols) + 2 * (static_cast<size_t>(P.BYTES_MAX) * r + static_cast<size_t>(p));
-        uni[at] = unit[0][static_cast<size_t>(p)] | (unit[5][static_cast<size_t>(p)] << 8);
-        uni[at + 1] = unit[1][static_cast<size_t>(p)] | (unit[2][static_cast<size_t>(p)] << 8) | (unit[3][static_cast<size_t>(p)] << 16) | (static_cast<uint32_t>(unit[4][static_cast<size_t>(p)]) << 24);
+        const size_t at = 4 * static_cast<size_t>(P.cols) + 2 * (static_cast<size_t>(P.BYTES_MAX) * r + static_cast<size_t>(p)), q = static_cast<size_t>(p);
+        uni[at] = unit[4][q] | (static_cast<uint32_t>(mask[q]) << 8);
+        uni[at + 1] = unit[0][q] | (unit[1][q] << 8) | (unit[2][q] << 16) | (static_cast<uint32_t>(unit[3][q]) << 24);
       }
     }
     uint8_t exp[256] = {}, log[256] = {};
@@ -1925,8 +1928,11 @@ json discTable(int n, int subch) {
 
 json wordCodes(const json& req) {
   const std::vector<Ring> R = rings();
-  // ai: a codeword of `bytes` from six data bytes (src/rs.c rs_encode) and its 4 W bits as the C lays them (ob_fmt_bit)
-  const auto cwOf = [](const uint8_t* data, int bytes) { std::vector<uint8_t> cw(static_cast<size_t>(bytes), 0); memcpy(cw.data(), data, OB_FMT_DATA); rs_encode(cw.data(), OB_FMT_DATA, bytes - OB_FMT_DATA); return cw; };
+  // ai: a painted codeword of `bytes` from five data bytes (src/rs.c rs_encode, then the mask, ob_fmt_mask) and its 4 W
+  // ai: bits as the C lays them (ob_fmt_bit); lin the code's linear part, unmasked (the rows)
+  const auto lin = [](const uint8_t* data, int bytes) { std::vector<uint8_t> cw(static_cast<size_t>(bytes), 0); memcpy(cw.data(), data, OB_FMT_DATA); rs_encode(cw.data(), OB_FMT_DATA, bytes - OB_FMT_DATA); return cw; };
+  const auto maskOf = [](int bytes) { std::vector<uint8_t> m(static_cast<size_t>(bytes)); ob_fmt_mask(m.data(), bytes); return m; };
+  const auto cwOf = [&](const uint8_t* data, int bytes) { auto cw = lin(data, bytes); const auto m = maskOf(bytes); for (size_t k = 0; k < cw.size(); k++) cw[k] ^= m[k]; return cw; };
   const auto bitsOf = [](const std::vector<uint8_t>& cw, int W) {
     std::vector<uint32_t> b(static_cast<size_t>((4 * W + 31) / 32), 0);
     for (int s = 0; s < 4; s++) for (int c = 0; c < W; c++) if (ob_fmt_bit(cw.data(), static_cast<int>(cw.size()), s, c)) b[static_cast<size_t>((s * W + c) >> 5)] |= 1u << ((s * W + c) & 31);
@@ -1937,11 +1943,10 @@ json wordCodes(const json& req) {
   for (const Ring& t : R) {
     const int W = t.word.cells, n = t.word.bytes;
     if (W > Wmax) { Wmax = W; Bmax = n; }
-    uint8_t d[OB_FMT_DATA] = {OB_FMT_MAGIC, 0, 0, 0, 0, 0};
     json rows = json::array();
-    for (int j = 1; j < OB_FMT_DATA; j++)
-      for (int b = 0; b < 8; b++) { uint8_t e[OB_FMT_DATA] = {0, 0, 0, 0, 0, 0}; e[j] = static_cast<uint8_t>(1u << b); rows.push_back(bitsOf(cwOf(e, n), W)); }
-    rings[std::to_string(W)] = {{"W", W}, {"bytes", n}, {"base", bitsOf(cwOf(d, n), W)}, {"rows", rows}, {"gate", gateTable(W)}};
+    for (int j = 0; j < OB_FMT_DATA; j++)
+      for (int b = 0; b < 8; b++) { uint8_t e[OB_FMT_DATA] = {0, 0, 0, 0, 0}; e[j] = static_cast<uint8_t>(1u << b); rows.push_back(bitsOf(lin(e, n), W)); }
+    rings[std::to_string(W)] = {{"W", W}, {"bytes", n}, {"base", bitsOf(maskOf(n), W)}, {"mask", maskOf(n)}, {"rows", rows}, {"gate", gateTable(W)}};
   }
   json words = json::array();
   for (const auto& w : req.value("words", json::array())) {
@@ -1990,7 +1995,7 @@ json wordCodes(const json& req) {
     const auto cw = cwOf(data, it->word.bytes);
     codes.push_back({{"cw", cw}, {"bits", bitsOf(cw, W)}});
   }
-  return {{"consts", {{"MAGIC", OB_FMT_MAGIC}, {"DATA", OB_FMT_DATA}, {"BYTES_MAX", OB_FMT_BYTES_MAX}, {"VERSION_MIN", OB_FMT_VERSION_MIN}, {"VERSION_MAX", OB_FMT_VERSION_MAX},
+  return {{"consts", {{"DATA", OB_FMT_DATA}, {"BYTES_MAX", OB_FMT_BYTES_MAX}, {"VERSION_MIN", OB_FMT_VERSION_MIN}, {"VERSION_MAX", OB_FMT_VERSION_MAX},
                       {"FPS_MAX", OB_FMT_FPS_MAX}, {"DELAY_MAX", OB_FMT_DELAY_MAX}, {"CLOCKS", OB_FMT_CLOCKS}, {"CONFIGS", OB_FMT_CONFIGS},
                       {"WORDS", static_cast<double>(OB_FMT_CONFIGS) * OB_FMT_CLOCKS}, {"TAU", WordPlan::TAU}, {"SIDE_KEEP", WordPlan::SIDE_KEEP}, {"CON_MIN", WordPlan::CON_MIN}}},
           {"rings", rings}, {"words", words}, {"reads", reads}, {"codes", codes}};

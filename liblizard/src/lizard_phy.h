@@ -57,7 +57,7 @@ extern const int LIZARD_RING[LIZARD_RINGS];
 // frame did not decode (64 sub-channels, every block 100 payload bytes then zeros: 6 of 64 blocks on a clean capture,
 // against 64); and the codeword being systematic, data first, its 1272 weakest bits, the degree-2 parity, sat on the
 // ring's outermost slots, the ones blur and distance take first. The map (LIZARD_BITMAP, LINEAR, the format's one):
-// slot i carries bit i P mod n XOR the frame's whitening sequence at that slot (lizard_phy.c whiten_fill, PRBS-23), P near
+// slot i carries bit i P mod n XOR the frame's whitening sequence at that slot (fmt.c ob_whiten_fill, PRBS-23), P near
 // n over the golden ratio, so every run of the code is spread over the ring.
 //
 // Whitening is what fixes the small payload (every block 100 bytes then zeros: 6 of 64 blocks to 64 of 64, and

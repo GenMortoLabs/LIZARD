@@ -12,7 +12,7 @@
 // time (the S26's Adreno returned zeros from one): the code's rows, GF(256)'s tables and the generator's columns are
 // read from the uniform, the lattice too.
 // Defines (core/dec/build.cpp WordPlan): the Word uniform's lengths W_CODE, W_TOPS, W_GATE, W_GF, W_COLS, W_BEFORE, RING_COUNT,
-// LATTICE_VECS (core/dec/build.cpp WordPlan); MIDS_MAX, WMAX, BYTES_MAX, TOP, SETS, ROWS, VECS, GATE, UNKNOWN, SWAP, MAGIC,
+// LATTICE_VECS (core/dec/build.cpp WordPlan); MIDS_MAX, WMAX, BYTES_MAX, TOP, SETS, ROWS, VECS, GATE, UNKNOWN, SWAP,
 // WORDS_HI and WORDS_LO (the words' count as two u32), CLOCKS, DELAY_MAX, VERSION_MIN, VERSION_MAX, VERSION_SLOTS,
 // UNIT and UNIT0 to UNIT3, SLOT_COUNT (the picture slots, the Word uniform's tops one past the first each) (uint); TAU,
 // SIDE_KEEP, CON_MIN (float); RESID (lib/lens.slang); lib/cfg.slang's.
@@ -87,9 +87,9 @@ uint gexp(uint e) { return gbyte(e % 255u); }
 uint glog(uint x) { return gbyte(256u + x); }
 uint gmul(uint a, uint b) { return (a == 0u || b == 0u) ? 0u : gexp(glog(a) + glog(b)); }
 #include "lib/cfg.slang"
-// A candidate's five bytes after the magic, data lo (bytes 1 to 4, byte 1 low) and hi (byte 5), as the word's 40
-// bits (src/fmt.c ob_fmt_pack: byte 1 the most significant): x.x the top 8 (byte 1), x.y the other 32, the word's
-// index alone (no CRC since 2026-11-23); refused past the last word.
+// A candidate's five bytes, data lo (bytes 0 to 3, byte 0 low) and hi (byte 4), as the word's 40 bits (src/fmt.c
+// ob_fmt_pack: byte 0 the most significant): x.x the top 8 (byte 0), x.y the other 32, the word's index alone (no CRC,
+// no magic); refused past the last word.
 uint2 bitsOfWord(uint lo, uint hi) {
   return uint2(lo & 255u, (((lo >> 8u) & 255u) << 24u) | (((lo >> 16u) & 255u) << 16u) | ((lo >> 24u) << 8u) | (hi & 255u));
 }
@@ -127,18 +127,18 @@ uint p3Of(uint r) {
   return n;
 }
 uint beforeAt(uint k) { return W.before[k >> 2u][k & 3u]; }
-// a row of a set's system: position p's columns of the five unknown bytes (bytes 1 to 4, then 5), its value less
-// the magic's part
-void setRow(uint at, uint r, uint p, uint v, uint magic) {
+// a row of a set's system: position p's columns of the five unknown bytes (bytes 0 to 3, then 4), its value with the
+// mask's byte taken off (the cols' first u32: byte 4's coefficient, then the mask's byte)
+void setRow(uint at, uint r, uint p, uint v) {
   uint i = 2u * (BYTES_MAX * r + p);
-  uint g05 = W.cols[i >> 2u][i & 3u];
+  uint g4 = W.cols[i >> 2u][i & 3u];
   uint g = W.cols[(i + 1u) >> 2u][(i + 1u) & 3u];
   mat[at] = g & 255u;
   mat[at + 1u] = (g >> 8u) & 255u;
   mat[at + 2u] = (g >> 16u) & 255u;
   mat[at + 3u] = g >> 24u;
-  mat[at + 4u] = (g05 >> 8u) & 255u;
-  mat[at + 5u] = v ^ gmul(g05 & 255u, magic);
+  mat[at + 4u] = g4 & 255u;
+  mat[at + 5u] = v ^ ((g4 >> 8u) & 255u);
 }
 uint codeBit(uint at, uint lo, uint hi, uint i) {
   uint k = i >> 5u;
@@ -220,13 +220,13 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
   float top = SIDE_KEEP * max(max(sides.x, sides.y), max(sides.z, sides.w));
   uint low = (sides.x < top ? 1u : 0u) | (sides.y < top ? 2u : 0u) | (sides.z < top ? 4u : 0u) | (sides.w < top ? 8u : 0u);
   uint keep = 15u & ~(low & d2);
-  // Gauss-Jordan over GF(256) (2026-11-15; ordered statistics decoding over the code's bit rows before): RS(n, 6) is
-  // MDS, so the magic (byte 0) and any five other bytes give the word. Each byte's hard value (its 8 cells MSB
-  // first, dark 1), its reliability (the least |qs| of its cells) and its least reliable bit; bytes 1 to n - 1 ranked
-  // by reliability (the lower index first on a tie), the first TOP kept. Set 0 solves the UNKNOWN most reliable;
+  // Gauss-Jordan over GF(256) (2026-11-15; ordered statistics decoding over the code's bit rows before): RS(n, 5) is
+  // MDS, so any five bytes give the word, each read byte less the mask's (src/fmt.c ob_fmt_mask). Each byte's hard
+  // value (its 8 cells MSB first, dark 1), its reliability (the least |qs| of its cells) and its least reliable bit;
+  // every byte ranked by reliability (the lower index first on a tie), the first TOP kept. Set 0 solves the UNKNOWN most reliable;
   // sets 1 to UNKNOWN SWAP swap one of them for one of the next SWAP; the last UNKNOWN flip one's least reliable bit.
   // A lane a set solves its UNKNOWN x UNKNOWN system by Gauss-Jordan in its own rows of workgroup memory (the
-  // magic's column moved to the right side; the Adreno's pivoted eliminations on private arrays returned zeros,
+  // Adreno's pivoted eliminations on private arrays returned zeros,
   // workgroup memory is not private); a solve whose index is past the last word refused (no CRC since 2026-11-23)
   // (wordOk; src/fmt.c accept). A lane a (set, u32 of the word) builds that word of the
   // candidate from the code's rows and scores it against qs; a lane a set sums them; lane 0 keeps the best, the
@@ -255,16 +255,15 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
     wk[li] = wi;
   }
   GroupMemoryBarrierWithGroupSync();
-  if (li >= 1u && li < nby) {
+  if (li < nby) {
     float r = rl[li];
     uint rank = 0u;
-    for (uint i = 1u; i < nby; i++) { float o = rl[i]; if (o > r || (o == r && i < li)) { rank += 1u; } }
+    for (uint i = 0u; i < nby; i++) { float o = rl[i]; if (o > r || (o == r && i < li)) { rank += 1u; } }
     if (rank < TOP) { tb[rank] = li; }
   }
   GroupMemoryBarrierWithGroupSync();
   if (li < SETS) {
     uint t = li;
-    uint magic = MAGIC;
     uint p0 = tb[0];
     uint p1 = tb[1];
     uint p2 = tb[2];
@@ -277,11 +276,11 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
     }
     uint fl = t > UNKNOWN * SWAP ? t - (UNKNOWN * SWAP + 1u) : UNKNOWN;
     uint m0 = li * 30u;
-    setRow(m0, rg, p0, hb[p0] ^ (fl == 0u ? 0x80u >> wk[p0] : 0u), magic);
-    setRow(m0 + 6u, rg, p1, hb[p1] ^ (fl == 1u ? 0x80u >> wk[p1] : 0u), magic);
-    setRow(m0 + 12u, rg, p2, hb[p2] ^ (fl == 2u ? 0x80u >> wk[p2] : 0u), magic);
-    setRow(m0 + 18u, rg, p3, hb[p3] ^ (fl == 3u ? 0x80u >> wk[p3] : 0u), magic);
-    setRow(m0 + 24u, rg, p4, hb[p4] ^ (fl == 4u ? 0x80u >> wk[p4] : 0u), magic);
+    setRow(m0, rg, p0, hb[p0] ^ (fl == 0u ? 0x80u >> wk[p0] : 0u));
+    setRow(m0 + 6u, rg, p1, hb[p1] ^ (fl == 1u ? 0x80u >> wk[p1] : 0u));
+    setRow(m0 + 12u, rg, p2, hb[p2] ^ (fl == 2u ? 0x80u >> wk[p2] : 0u));
+    setRow(m0 + 18u, rg, p3, hb[p3] ^ (fl == 3u ? 0x80u >> wk[p3] : 0u));
+    setRow(m0 + 24u, rg, p4, hb[p4] ^ (fl == 4u ? 0x80u >> wk[p4] : 0u));
     bool ok = true;
     for (uint c = 0u; c < 5u; c++) {
       uint pr = 5u;

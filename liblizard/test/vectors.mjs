@@ -127,8 +127,8 @@ const nibbles = (bits) => bits.join("").match(/.{1,4}/g).join(" ");
     ".#####################################",
     ".##...................................",
     ".##...................................",
-    ".##..######....TTttTTttwwWWwwwwTTttTTt",
-    ".##..######....TTttTTttwwWWwwwwTTttTTt",
+    ".##..######....TTttTTttwwwwwwwwTTttTTt",
+    ".##..######....TTttTTttwwwwwwwwTTttTTt",
     ".##..######...........................",
     ".##..######...........................",
     ".##..######...........................",
@@ -142,19 +142,19 @@ const nibbles = (bits) => bits.join("").match(/.{1,4}/g).join(" ");
     ".##..TT.....gggPPPPPPPPPPPPPPPPPPPPPPP",
   ].join("|"));
   [
-    ".##..######....TTttTTttwwWWwwwwTTttTTttWWWWwwwwTTttttTTWWWWWWWWTTttTTttWWwwWWwwTTttttTTwwWWwwwwTTttttTTWWwwWWWWttTTttTTWWwwwwWWttTTTTttwwWWWWWW....######..##.",
-    ".##..######....TTttTTttwwwwwwwwttTTTTttwwwwwwwwTTttTTttwwWWWWWWttTTTTttWWwwWWWWTTttttTTWWWWwwwwttTTttTTwwWWWWwwttTTTTttWWWWWWWWTTttttTTwwWWWWww....######..##.",
-    ".##..######....ttTTttTTwwwwwwwwttTTTTttwwwwwwwwTTttTTttWWwwwwWWttTTttTTwwWWWWWWTTttTTttWWWWwwwwttTTTTttwwWWWWWWttTTttTTwwwwWWWWttTTttTTWWwwWWww....######..##.",
-    ".##..######....ttTTTTttwwwwWWwwTTttttTTWWwwWWWWttTTttTTWWwwwwwwttTTTTttwwWWWWwwttTTTTttwwWWwwwwTTttTTttWWwwWWWWttTTTTttWWwwWWwwttTTTTttWWWWwwWW....######..##.",
+    ".##..######....TTttTTttwwwwwwwwTTttTTttwwwwwwwwTTttttTTwwWWWWWWTTttTTttwwWWwwwwTTttttTTwwwwWWwwTTttttTTWWWWWWwwttTTttTTWWwwwwwwttTTTTttwwwwWWWW....######..##.",
+    ".##..######....TTttTTttwwwwwwwwttTTTTttwwwwwwwwTTttTTttWWWWWWwwttTTTTttWWWWwwWWTTttttTTWWWWWWWWttTTttTTWWWWwwWWttTTTTttWWWWwwWWTTttttTTWWwwwwww....######..##.",
+    ".##..######....ttTTttTTwwwwwwWWttTTTTttwwWWwwWWTTttTTttWWWWwwWWttTTttTTWWwwWWWWTTttTTttWWWWwwWWttTTTTttWWwwwwWWttTTttTTWWWWWWwwttTTttTTWWwwWWWW....######..##.",
+    ".##..######....ttTTTTttWWWWWWWWTTttttTTWWwwWWwwttTTttTTwwWWWWwwttTTTTttwwWWwwwwttTTTTttwwWWWWwwTTttTTttWWwwwwwwttTTTTttwwwwwwWWttTTTTttwwwwwwww....######..##.",
   ].forEach((exp, s) => want(`4.9 band at depth 5, side ${s}`, Array.from({ length: S }, (_, t) => ch(...bandAt(S, s, t))).join(""), exp));
 }
 
 // ai: 5.3, the placement: 5.2's fourth and fifth vectors (64 sub-channels at the default senders' counts, 60 a second, delay
 // ai: 1, in the 64 and the 128 ring), each side's word cells in order.
 for (const [B, exp] of [
-  [64, ["0100 1100 1111 1010 0100 1011 1001 0111", "0000 0000 0111 1011 1100 0110 1111 0110", "0000 0000 1001 0111 1100 0111 0011 1010", "0010 1011 1000 0110 0100 1011 1010 1101"]],
-  [128, ["0100 1100 1111 1010 1110 0100 1100 1110 0111 0010 1000 1101 1001 0111 1101 0000", "0000 0000 0111 1011 1011 1111 0111 1100 1001 0111 1100 1100 0010 0010 1010 1101",
-    "0000 0000 1110 0100 1110 1111 1010 0100 0110 0100 0010 1001 1000 0000 0000 0011", "0010 1011 1001 1001 0000 1010 0000 1101 1100 1110 0111 1101 0000 0010 0010 1101"]],
+  [64, ["0000 0000 0111 0100 0010 1110 1000 0011", "0000 0000 1110 1101 1111 1101 1101 1000", "0001 0101 1101 1011 1101 1001 1110 1011", "1111 1010 0110 0100 0110 1000 0001 0000"]],
+  [128, ["0000 0000 0111 0100 1111 1100 0011 1111 0101 1001 0100 1000 1001 0000 1101 0100", "0000 0000 1100 0010 0110 1001 1101 0011 0101 1000 0010 0010 1010 1011 1000 1110",
+    "0001 0101 0000 0000 1011 1000 1101 0011 0011 0111 0111 1010 0111 0100 0001 1101", "1111 1010 0100 0000 0001 1100 0110 0101 1111 0011 1100 1010 0111 0110 1011 0011"]],
 ]) wordCells(cellMap(64, B)).forEach((bits, s) => want(`5.3 ring ${B} side ${s} word cells`, nibbles(bits), exp[s]));
 
 // ai: 5.2's words, each symbol painted in the ring named, the word read back out of the layout's cells: word cell c
@@ -162,19 +162,20 @@ for (const [B, exp] of [
 // ai: 4 floor(c / 8) + s (5.3).
 {
   // ai: [subch, ring, layout (null the default senders'; [6/7, 3/4, 2/3, 1/2] through _lizard_layout_set), the clock
-  // ai: [fps, delay] (60 and 1 the codec's until set, _lizard_clock_set), the codeword]; since 2026-11-23 the 40 bits the
-  // ai: index alone, every layout of the four counts, RS(n, 6) (a 35-bit index and its CRC-5, the 3/4 filling, from
-  // ai: 2026-11-22; the 32-bit static word and RS(n, 5) before)
+  // ai: [fps, delay] (60 and 1 the codec's until set, _lizard_clock_set), the painted codeword (the mask on)]; since
+  // ai: 2026-11-26 RS(n, 5) under the mask, no magic; from 2026-11-23 the 40 bits the index alone behind the magic 0x4C,
+  // ai: RS(n, 6) (a 35-bit index and its CRC-5, the 3/4 filling, from 2026-11-22; the 32-bit static word and RS(n, 5)
+  // ai: before)
   for (const [subch, B, layout, clock, exp] of [
-    [512, 64, null, [60, 1], "4c063a383d78d40782800b0278f682d9"],
-    [1024, 64, null, [60, 1], "4cb1d6740c644793200d56dba803ca22"],
-    [576, 64, null, [60, 4], "4c0ae6c99ca5f564b4c913f656f83dca"],
-    [64, 64, null, [60, 1], "4c00002bfa7b97864bc6c74b97f63aad"],
-    [64, 128, null, [60, 1], "4c00002bfa7be499e4bfef0ace7ca40d729764ce8dcc297d97228002d0ad032d"],
-    [256, 256, null, [30, 2], "4c003df80ea2154994885d3fb06778874fd0afdabe0a5968957866ee53f71745a8008d56bb4022fde941fd0e01638cc6fcd56dad53fe8c28fa709a437c711d54"],
-    [1072, 64, [90, 0, 0, 30], [240, 30], "4ce04b3aa62067c2e58f7b025f172a8f"],
-    [16, 64, null, [30, 2], "4c000000900de6f08b482b52049b997b"],
-    [1072, 128, [152, 0, 0, 0], [0, 1], "4ce0c82eedd5fa520494b962de0eae552d16c5c9c33c062b7d1fad22fcb2c23e"],
+    [512, 64, null, [60, 1], "063a063d771f893fd0184d63d6f6584c"],
+    [1024, 64, null, [60, 1], "b1d64a0c6bf494d0ca075ce109c5c489"],
+    [576, 64, null, [60, 4], "0ae6f79caa97b679a8c8feead63335da"],
+    [64, 64, null, [60, 1], "000015fa74eddb642efdd96883d8eb10"],
+    [64, 128, null, [60, 1], "000015fa74c20040fc69b81c3fd3d365595837f348227aca90ab7476d48e1db3"],
+    [256, 256, null, [30, 2], "003dc60ead3ab54087df55af349316edc5af5fc598d48a6f14cb46d56003932dca9070bb7bb200e8d4034b43a9f36a5ba471ec219a036de91ae46e72c438ba30"],
+    [1072, 64, [90, 0, 0, 30], [240, 30], "e04b04a62f4d9abc763deb37a59a7896"],
+    [16, 64, null, [30, 2], "00003e9002c061a37b93f6c38a5f5ef3"],
+    [1072, 128, [152, 0, 0, 0], [0, 1], "e0c810edda81b1912e56a307bc13b33ea69275002331b32782315942697754d5"],
   ]) {
     const sides = wordCells(cellMap(subch, B, layout, clock));
     const cw = new Uint8Array(exp.length / 2);
@@ -201,7 +202,7 @@ for (const [B, exp] of [
   want("P2 square zeros / 255s", `${sq.filter((v) => v === 0).length} / ${sq.filter((v) => v === 255).length}`, "5830 / 6634");
   // ai: (2026-11-18: the border's word moved with its 32 bits, version, counts and CRC-4; 9c086111... with a rate code that
   // ai: day, 8dd1f3c8... the RS(n, 5) word before)
-  want("P2 whole drive sha256", sha(greySquare(e, 0, 572)), "e3bd57c575094489e2bac4ddb7187b87e9e5b72dc8e46ec85340b534405b8ab1");
+  want("P2 whole drive sha256", sha(greySquare(e, 0, 572)), "731516b5369ad9d8290050174ef610e8594e76578642a77fabcdbad1c01309dc");
 }
 // ai: 6.12 P3, 64 sub-channels (version 4), every payload byte zero: n 384 in the 64 ring, side 474, pxm 3 (a copy), the picture
 // ai: from pixel 45, the resampled square [36, 438), the anchors (SPEC 6.13) 3 x 3 of 4 modules from modules 34, 77,
@@ -214,7 +215,7 @@ for (const [B, exp] of [
   want("P3 grey row 45 cols 45..60", greyRow(e, 45, 45, 16), "79 113 177 166 119 151 228 224 135 65 64 102 120 90 57 93");
   want("P3 grey row 107 cols 100..115 (anchor 0, 0)", greyRow(e, 107, 100, 16), "91 41 255 255 0 0 0 255 255 0 0 0 255 255 169 180");
   want("P3 square sha256", sha(greySquare(e, 36, 438)), "d9fc59c979f06e47863f17dcc115bb48115631efd9be8e6d7b5fcc65a4402a2b");
-  want("P3 whole drive sha256", sha(greySquare(e, 0, 474)), "d8c373a14aa9f024b638034aa94d216608cc5f02b7e7487a8f9c486a5a81a569");   // ai: (0472f801... with a rate code 2026-11-18, 6e1dd56c... before)
+  want("P3 whole drive sha256", sha(greySquare(e, 0, 474)), "5cbfc18d5ca68566b1b45f85177dda93c00a7e49926eb1dcde2af447b0deef95");   // ai: (0472f801... with a rate code 2026-11-18, 6e1dd56c... before)
 }
 // ai: 6.12 P4, 64 sub-channels (version 4), every payload byte zero: n 384 in the 256 ring, side 542, pxm 1, the picture resampled by 4/3
 // ai: into 512 pixels from pixel 15 (P2's picture pixels but where the anchors differ), the resampled square [12, 530),
@@ -233,7 +234,7 @@ for (const [B, exp] of [
   const sq = greySquare(e, 12, 530);
   want("P4 square sha256", sha(sq), "a77759cd3d43354d9ccfcbde06c82990cad361e3de4425a61de3681026d06f55");
   want("P4 square zeros / 255s", `${sq.filter((v) => v === 0).length} / ${sq.filter((v) => v === 255).length}`, "4845 / 6946");
-  want("P4 whole drive sha256", sha(greySquare(e, 0, 542)), "1922765a807bed6b1680613da519b3750593650d0e7f539521a1134e6f4649a4");
+  want("P4 whole drive sha256", sha(greySquare(e, 0, 542)), "5c679fda43e32188509cdccd0c4a5454cf2cc57d6b727313a9cf48f2310260a0");
 }
 // ai: 7.4, 64 sub-channels, version 4 (6/7 x 3, 3/4 x 2, 2/3 and 1/2 blocks from data slots 0, 4480, 8960, 13,440, 18,560, 23,680 and
 // ai: 29,440, the padding from 37,120 to 40,704: the default senders' since 2026-11-23, the 6/7 on the rest; 6/7 x 4 and

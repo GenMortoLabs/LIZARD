@@ -115,13 +115,9 @@ static int max_n(const lizard_t *f) { int m = 0; for (int t = 0; t < f->tiers; t
 
 // ---------------------------------------------------------------- the bit map (lizard_phy.h LIZARD_BITMAP)
 
-// The whitening sequence: PRBS-23, x^23 + x^18 + 1, from the all-ones state, one bit a slot of the frame in pos
-// order. It depends on nothing but the slot, so a format's frame is a prefix of a bigger one's at the same n and a
-// receiver standing at the top format still reads every lower one.
-static void whiten_fill(uint8_t *out, int n) {
-  uint32_t s = 0x7fffff;
-  for (int i = 0; i < n; i++) { const uint32_t b = ((s >> 22) ^ (s >> 17)) & 1; s = ((s << 1) | b) & 0x7fffff; out[i] = (uint8_t)b; }
-}
+// The whitening sequence (fmt.c ob_whiten_fill: PRBS-23, x^23 + x^18 + 1, from the all-ones state), one bit a slot of
+// the frame in pos order. It depends on nothing but the slot, so a format's frame is a prefix of a bigger one's at the
+// same n and a receiver standing at the top format still reads every lower one.
 static int gcd(int a, int b) { while (b) { const int t = a % b; a = b; b = t; } return a; }
 // Slot i of a block carries sent bit perm_fill's perm[i], which is codeword bit sent_bit(perm[i]) (below): n here is the
 // sent length (ai: a tier's table holds the two composed, codeword bits, made once in lizard_setup). Slot i takes bit
@@ -399,7 +395,7 @@ static int ws_init(lizard_t *f) {
   w->fmt_q = w->fmt_cells ? malloc((size_t)4 * w->fmt_cells * sizeof(float)) : 0;
   double *e = malloc((size_t)2 * n * sizeof(double));
   if (!w->tre || !w->tim || !w->wre || !w->wim || !tab || !w->bits || !w->data || !e || !w->blk_its || !w->blk_est || (w->fmt_cells && !w->fmt_q) || !w->slot || !w->llr2 || !w->white || !w->llrf || !w->sub_est || !w->sub_w) { free(tab); free(e); return -1; }
-  whiten_fill(w->white, f->subch * LIZARD_SUB * 2);
+  ob_whiten_fill(w->white, f->subch * LIZARD_SUB * 2);
   {
     const int nd = f->subch * PB_DSUB;
     w->dwhite = malloc((size_t)2 * nd); w->dllr = malloc((size_t)2 * nd);

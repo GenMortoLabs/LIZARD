@@ -1,8 +1,9 @@
-// The format word (src/fmt.c) at each ring's code: RS(16,6), RS(32,6), RS(64,6) over every word cell of the 64, 128
-// and 256 ring (RS(n, 5) until 2026-11-22). Lengths from the layout, the configuration's index against every
-// configuration counted, the SPEC test vectors, round trips through the soft values, whole sides lost, errors with and
-// without the least confident bytes erased, the acceptance checks (another magic refused: 0xB3, its complement; an index
-// past the last), how often garbage is accepted. ai: the animated word's and the header carousel's tests went
+// The format word (src/fmt.c) at each ring's code: RS(16,5), RS(32,5), RS(64,5) over every word cell of the 64, 128
+// and 256 ring, under the mask (ob_fmt_mask; RS(n, 6) with the magic 0x4C from 2026-11-22 to 11-26). Lengths from the
+// layout, the configuration's index against every configuration counted, the SPEC test vectors, round trips through the
+// soft values, whole sides lost, errors with and without the least confident bytes erased, the acceptance checks (an
+// index past the last; a band read flat, light or dark, and a word under another mask, read as garbage), how often
+// garbage is accepted. ai: the animated word's and the header carousel's tests went
 // 2026-11-19 with them (archive/animated-header-2026-11-19/).
 //   gcc -O2 -Wall -Wextra -Isrc -o build/fmt_test test/fmt_test.c src/fmt.c src/rs.c src/layout.c src/ldpc.c -lm && build/fmt_test
 //   build/fmt_test N      N garbage reads a length through ob_fmt_decode (default 20000, about 10 s; 2000000 for
@@ -47,17 +48,17 @@ static void any_counts(int v, int count[OB_TIERS]) {
 // senders' counts at 32, 64, 36, 4 and 16, a layout set at 67; a still, the clock's ends; version 1 at 30 a second,
 // delay 2, since 2026-11-22; made again 2026-11-23, the clock enumerated as 7,201 values, a still's one; and again that
 // day, every layout of the four counts, the 40 bits the index alone: the default senders' the 6/7 on the rest, the last
-// row version 67's most blocks, 152 6/7)
+// row version 67's most blocks, 152 6/7; and again 2026-11-26, no magic, RS(n, 5) under the mask)
 static const struct { int a; ob_fmt_t f; const char *hex; } VEC[] = {
-  { 0, { .version = 32, .count = { 29, 17, 8, 8 }, .fps = 60, .delay = 1 }, "4c063a383d78d40782800b0278f682d9" },
-  { 0, { .version = 64, .count = { 56, 33, 17, 17 }, .fps = 60, .delay = 1 }, "4cb1d6740c644793200d56dba803ca22" },
-  { 0, { .version = 36, .count = { 30, 19, 10, 10 }, .fps = 60, .delay = 4 }, "4c0ae6c99ca5f564b4c913f656f83dca" },
-  { 0, { .version = 4, .count = { 3, 2, 1, 1 }, .fps = 60, .delay = 1 }, "4c00002bfa7b97864bc6c74b97f63aad" },
-  { 1, { .version = 4, .count = { 3, 2, 1, 1 }, .fps = 60, .delay = 1 }, "4c00002bfa7be499e4bfef0ace7ca40d729764ce8dcc297d97228002d0ad032d" },
-  { 2, { .version = 16, .count = { 15, 8, 4, 4 }, .fps = 30, .delay = 2 }, "4c003df80ea2154994885d3fb06778874fd0afdabe0a5968957866ee53f71745a8008d56bb4022fde941fd0e01638cc6fcd56dad53fe8c28fa709a437c711d54" },
-  { 0, { .version = 67, .count = { 90, 0, 0, 30 }, .fps = 240, .delay = 30 }, "4ce04b3aa62067c2e58f7b025f172a8f" },
-  { 0, { .version = 1, .count = { 1, 1, 0, 0 }, .fps = 30, .delay = 2 }, "4c000000900de6f08b482b52049b997b" },
-  { 1, { .version = 67, .count = { 152, 0, 0, 0 }, .fps = 0, .delay = 1 }, "4ce0c82eedd5fa520494b962de0eae552d16c5c9c33c062b7d1fad22fcb2c23e" },
+  { 0, { .version = 32, .count = { 29, 17, 8, 8 }, .fps = 60, .delay = 1 }, "063a063d771f893fd0184d63d6f6584c" },
+  { 0, { .version = 64, .count = { 56, 33, 17, 17 }, .fps = 60, .delay = 1 }, "b1d64a0c6bf494d0ca075ce109c5c489" },
+  { 0, { .version = 36, .count = { 30, 19, 10, 10 }, .fps = 60, .delay = 4 }, "0ae6f79caa97b679a8c8feead63335da" },
+  { 0, { .version = 4, .count = { 3, 2, 1, 1 }, .fps = 60, .delay = 1 }, "000015fa74eddb642efdd96883d8eb10" },
+  { 1, { .version = 4, .count = { 3, 2, 1, 1 }, .fps = 60, .delay = 1 }, "000015fa74c20040fc69b81c3fd3d365595837f348227aca90ab7476d48e1db3" },
+  { 2, { .version = 16, .count = { 15, 8, 4, 4 }, .fps = 30, .delay = 2 }, "003dc60ead3ab54087df55af349316edc5af5fc598d48a6f14cb46d56003932dca9070bb7bb200e8d4034b43a9f36a5ba471ec219a036de91ae46e72c438ba30" },
+  { 0, { .version = 67, .count = { 90, 0, 0, 30 }, .fps = 240, .delay = 30 }, "e04b04a62f4d9abc763deb37a59a7896" },
+  { 0, { .version = 1, .count = { 1, 1, 0, 0 }, .fps = 30, .delay = 2 }, "00003e9002c061a37b93f6c38a5f5ef3" },
+  { 1, { .version = 67, .count = { 152, 0, 0, 0 }, .fps = 0, .delay = 1 }, "e0c810edda81b1912e56a307bc13b33ea69275002331b32782315942697754d5" },
 };
 
 // Soft values as the reader lays them out, q[side * cells + i]: +mag for a dark cell, -mag for a light one.
@@ -86,12 +87,15 @@ static ob_fmt_t any_word(void) {
   any_counts(f.version, f.count);
   return f;
 }
-// ai: a word's codeword from its six data bytes as given (x the 40 bits after the magic), for words the encoder refuses
-static void raw_word(uint8_t *c, int magic, uint64_t x, int nroots) {
+// ai: a word's painted codeword from its 40 bits as given, for words the encoder refuses: the five data bytes, RS, then
+// ai: the mask (src/fmt.c ob_fmt_encode), or another mask where `other` is set (its complement: another format's word)
+static void raw_word(uint8_t *c, uint64_t x, int nroots, int other) {
+  uint8_t m[OB_FMT_BYTES_MAX];
   memset(c, 0, OB_FMT_BYTES_MAX);
-  c[0] = (uint8_t)magic;
-  for (int i = 0; i < 5; i++) c[1 + i] = (uint8_t)(x >> (32 - 8 * i));
+  for (int i = 0; i < OB_FMT_DATA; i++) c[i] = (uint8_t)(x >> (32 - 8 * i));
   rs_encode(c, OB_FMT_DATA, nroots);
+  ob_fmt_mask(m, OB_FMT_DATA + nroots);
+  for (int k = 0; k < OB_FMT_DATA + nroots; k++) c[k] ^= other ? (uint8_t)~m[k] : m[k];
 }
 // ai: a word's 40 bits from a configuration's index as given and a clock: the index alone (src/fmt.c ob_fmt_pack)
 static uint64_t bits_of(long index, int fps, int delay) {
@@ -211,12 +215,12 @@ int main(int argc, char **argv) {
 
   for (int a = 0; a < NR; a++) {
     const int W = WS[a], B = BS[a], nroots = B - OB_FMT_DATA, t = nroots / 2;
-    // ai: The erasure steps (src/fmt.c): 1, 3, ... on an even nroots (10, 26, 58), to nroots - 1, one root left in every
+    // ai: The erasure steps (src/fmt.c): 2, 4, ... on an odd nroots (11, 27, 59), to nroots - 1, one root left in every
     // ai: ring (three until 2026-11-23). Weak bytes past it are errors over the roots it leaves, so reach is the most weak
     // ai: bytes a word reads with.
     const int first = 2 - ((nroots - 1) & 1), last = nroots - 1, reach = last + (nroots - last) / 2;
     int ok = 0, wrong = 0, tries = 0;
-    printf("RS(%d,6), ring %d, %d word cells a side, %d bytes a side, %d roots\n", B, RB[a], W, B / 4, nroots);
+    printf("RS(%d,5), ring %d, %d word cells a side, %d bytes a side, %d roots\n", B, RB[a], W, B / 4, nroots);
     // Round trips, with cell noise.
     for (int it = 0; it < 500; it++) {
       const ob_fmt_t f = any_word();
@@ -244,7 +248,8 @@ int main(int argc, char **argv) {
       // ai: lost * B / 4 faded bytes, read while they are within reach.
       const int need = lost * B / 4, in = need <= reach;
       printf("  %d side%s lost, %2d bytes: read %3d of %3d, wrong %d%s\n", lost, lost > 1 ? "s" : "", need, got, n, bad, in ? "" : "  (past the steps)");
-      CHECK(!bad, "%d sides lost: %d wrong", lost, bad);
+      // ai: past the steps the faded bytes are garbage, taken at about the garbage rate (3.5e-3 a read: 0.7 of 200)
+      CHECK(in ? !bad : bad <= 4, "%d sides lost: %d wrong", lost, bad);
       CHECK(in ? got == n : got < n / 50 + 1, "%d sides lost: read %d of %d, reach %d", lost, got, n, reach);
     }
     // ai: Errors. The error bytes are made the most confident (0.45 against 0.4), so no erasure step lands on one: t
@@ -268,50 +273,63 @@ int main(int argc, char **argv) {
     }
     // Acceptance: a codeword RS takes that is not a word.
     { uint8_t c[OB_FMT_BYTES_MAX];
-      const int k8[OB_TIERS] = { 8, 2, 2, 1 };
-      const long i8 = ob_fmt_index(8, k8);
-      raw_word(c, 0x4d, bits_of(i8, 60, 1), nroots); soften(c, B, W, 0.4f, q);
-      { ob_fmt_t g; CHECK(ob_fmt_decode(q, W, B, &g) < 0, "magic 0x4d"); }
-      raw_word(c, 0xb2, bits_of(i8, 60, 1), nroots); soften(c, B, W, 0.4f, q);
-      { ob_fmt_t g; CHECK(ob_fmt_decode(q, W, B, &g) < 0, "magic 0xb2"); }
+      // ai: a band read flat, every cell light or every cell dark (a frame painted with no word, or a washed-out band):
+      // ai: through the mask it is the mask or its complement, no word
+      for (int k = 0; k < 2; k++) {
+        for (int i = 0; i < 4 * W; i++) q[i] = k ? 0.4f : -0.4f;
+        ob_fmt_t g;
+        CHECK(ob_fmt_decode(q, W, B, &g) < 0, "a band read flat %s taken as a word", k ? "dark" : "light");
+      }
       // ai: an index past the last: the first, and the 40 bits' largest
       static const uint64_t PAST[] = { (uint64_t)OB_FMT_CONFIGS * OB_FMT_CLOCKS, ((uint64_t)1 << 40) - 1 };
       for (int k = 0; k < 2; k++) {
-        raw_word(c, OB_FMT_MAGIC, PAST[k], nroots); soften(c, B, W, 0.4f, q);
+        raw_word(c, PAST[k], nroots, 0); soften(c, B, W, 0.4f, q);
         ob_fmt_t g;
         CHECK(ob_fmt_decode(q, W, B, &g) < 0, "index %llu", (unsigned long long)PAST[k]);
       }
       { const ob_fmt_t w = { .version = 67, .count = { 152, 0, 0, 0 }, .fps = 60, .delay = 1 };
-        raw_word(c, OB_FMT_MAGIC, bits_of(OB_FMT_CONFIGS - 1, 60, 1), nroots); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "the last index: version 67, 152 6/7 blocks"); }
+        raw_word(c, bits_of(OB_FMT_CONFIGS - 1, 60, 1), nroots, 0); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "the last index: version 67, 152 6/7 blocks"); }
       { const ob_fmt_t w = { .version = 1, .count = { 0, 0, 0, 0 }, .fps = 0, .delay = 1 };
-        raw_word(c, OB_FMT_MAGIC, bits_of(0, 0, 1), nroots); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "index 0: version 1, no blocks, a still"); }
+        raw_word(c, bits_of(0, 0, 1), nroots, 0); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "index 0: version 1, no blocks, a still"); }
       { const ob_fmt_t w = { .version = 4, .count = { 0, 0, 0, 4 }, .fps = 240, .delay = 30 };
-        raw_word(c, OB_FMT_MAGIC, bits_of(166 + 4, 240, 30), nroots); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "version 4 (166 layouts of versions 1 to 3 before it), four 1/2 blocks, fps 240, delay 30"); }
+        raw_word(c, bits_of(166 + 4, 240, 30), nroots, 0); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "version 4 (166 layouts of versions 1 to 3 before it), four 1/2 blocks, fps 240, delay 30"); }
       { const ob_fmt_t w = { .version = 67, .count = { 152, 0, 0, 0 }, .fps = 240, .delay = 30 };
-        raw_word(c, OB_FMT_MAGIC, (uint64_t)OB_FMT_CONFIGS * OB_FMT_CLOCKS - 1, nroots); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "the last word"); }
-      // ai: another format's magic (0xB3, the complement of 0x4C): refused, a valid word's 40 bits after it too
-      raw_word(c, 0xb3, bits_of(i8, 60, 1), nroots); soften(c, B, W, 0.4f, q);
-      { ob_fmt_t g; CHECK(ob_fmt_decode(q, W, B, &g) < 0, "magic 0xb3 with a word's bits"); }
+        raw_word(c, (uint64_t)OB_FMT_CONFIGS * OB_FMT_CLOCKS - 1, nroots, 0); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "the last word"); }
+      // ai: another format's words (each word's codeword under the mask's complement): garbage to this reader, taken at
+      // ai: about the garbage rate (3.5e-3; at most 5 of 1,000 random words)
+      { int took = 0;
+        for (int it = 0; it < 1000; it++) {
+          const ob_fmt_t f = any_word();
+          uint8_t d[OB_FMT_DATA];
+          ob_fmt_pack(&f, d);
+          uint64_t x = 0;
+          for (int k = 0; k < OB_FMT_DATA; k++) x = x << 8 | d[k];
+          raw_word(c, x, nroots, 1); soften(c, B, W, 0.4f, q);
+          ob_fmt_t g;
+          took += ob_fmt_decode(q, W, B, &g) == 0;
+        }
+        printf("  another mask's words taken: %d of 1000\n", took);
+        CHECK(took <= 5, "another mask's words taken %d of 1000", took); }
     }
 
     // ai: Garbage: soft values uniform in -0.5 .. 0.5, what a wrong grid reads. Exact rates first: RS passing a step,
-    // ai: the steps together, then with the magic and its check (a false codeword's data bytes are uniform: 1/256 for the
-    // ai: magic, then the share of the 40 bits after it that are a word: an index under OB_FMT_CONFIGS x OB_FMT_CLOCKS and
-    // ai: its range, `fits`). Then measured through ob_fmt_decode, with the rate the steps to nroots - 3 had beside it.
+    // ai: the steps together, then the index's range (a false codeword's data bytes are uniform: the share of the 40 bits
+    // ai: that are a word, an index under OB_FMT_CONFIGS x OB_FMT_CLOCKS, `fits`). Then measured through ob_fmt_decode,
+    // ai: with the rate the steps to nroots - 3 would have beside it.
     const int other = nroots - 3;
     double steps = p_pass(B, 0), alt = p_pass(B, 0);
     for (int f = first; f <= last; f += 2) steps += p_pass(B, f);
     for (int f = first; f <= other; f += 2) alt += p_pass(B, f);
     const double fits = (double)OB_FMT_CONFIGS * OB_FMT_CLOCKS / 1099511627776.0;   // ai: the words' share of the 2^40 values
-    const double mv = steps * fits / 256.0;
+    const double mv = steps * fits;
     long acc = 0;
     for (long it = 0; it < NG; it++) {
       for (int i = 0; i < 4 * W; i++) q[i] = uni() - 0.5f;
       ob_fmt_t f;
       acc += ob_fmt_decode(q, W, B, &f) == 0;
     }
-    printf("  garbage, exact: errors only %.1e, steps %d to %d %.1e, the magic and its check %.1e (steps to %d: %.1e)\n",
-           p_pass(B, 0), first, last, steps, mv, other, alt * fits / 256.0);
+    printf("  garbage, exact: errors only %.1e, steps %d to %d %.1e, the index's range %.1e (steps to %d: %.1e)\n",
+           p_pass(B, 0), first, last, steps, mv, other, alt * fits);
     printf("  garbage, measured over %ld reads: %ld accepted (expected %.2f)\n", NG, acc, mv * NG);
     CHECK(acc <= 10 + 4 * mv * NG, "garbage accepted %ld of %ld", acc, NG);
   }

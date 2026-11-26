@@ -149,16 +149,17 @@ json discTable(int n, int subch);
 // ai: { consts: the reader's sizes (WMAX, ROWS, VECS, UNKNOWN, SWAP, PER, SETS, TOP, BYTES_MAX, GATE, CON_MIN), layout:
 // ai: the uniform's sections in vec4u (range, planAt, tops, gate, gf, cols, before, size), uni: its words }
 json wordTables();
-// ai: The format word as the C has it, for the lab's word instruments (scripts/gpu/word_check.mjs, scripts/exp/word_arms.mjs):
-// ai: { consts: the word's (MAGIC, DATA, the versions, the clock's range, CLOCKS, CONFIGS, WORDS) and the reader's (TAU,
+// ai: The format word as the C has it, for the lab's word instruments (scripts/gpu/word_check.mjs):
+// ai: { consts: the word's (DATA, the versions, the clock's range, CLOCKS, CONFIGS, WORDS) and the reader's (TAU,
 // ai: SIDE_KEEP, CON_MIN), rings: by each ring's W (word cells a side) its codeword bytes (src/fmt.c ob_fmt_bytes), its
-// ai: linear code (base: the magic alone, rows: each of the 40 data bits; each word's bits as the C lays them, ob_fmt_bit,
-// ai: side * W + cell, a u32 a 32 bits) and the host's gate (E[m]), words: each req.words entry ([version, four counts, fps,
-// ai: delay]) as src/fmt.c packs it (its six data bytes, null where it is no word) with its codeword and bits in each ring
-// ai: and the word as a reader states it (read: [version, four counts, fps, delay]; a still's delay 1),
-// ai: reads: each req.reads entry (six data bytes, the magic first) as src/fmt.c reads its clean codeword (ob_fmt_decode
-// ai: in the largest ring: version, counts, fps, delay; null where it reads none), codes: each req.codes entry ([six data
-// ai: bytes], W) as rs_encode makes its codeword and bits }
+// ai: code (base: the mask's bits, ob_fmt_mask, and mask its bytes; rows: each of the 40 data bits, the linear part
+// ai: unmasked; each word's bits as the C lays them, ob_fmt_bit, side * W + cell, a u32 a 32 bits) and the host's gate
+// ai: (E[m]), words: each req.words entry ([version, four counts, fps, delay]) as src/fmt.c packs it (its five data
+// ai: bytes, null where it is no word) with its painted codeword and bits in each ring and the word as a reader states it
+// ai: (read: [version, four counts, fps, delay]; a still's delay 1), reads: each req.reads entry (five data bytes) as
+// ai: src/fmt.c reads its clean painted codeword (ob_fmt_decode in the largest ring: version, counts, fps, delay; null
+// ai: where it reads none), codes: each req.codes entry ([five data bytes], W) as painted: its codeword (rs_encode, then
+// ai: the mask) and bits }
 json wordCodes(const json& req);
 // ai: The plan's values the lab reads (host.mjs planOf): the nets' files, the finder's and the registration's constants,
 // ai: the bank's KEEP and TILE, TAU, the classifier's KAPPA and PATCH, and each proposer file's eps, nominal and floor as
