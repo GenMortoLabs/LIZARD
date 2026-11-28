@@ -5,20 +5,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.awt.ComposeDialog
+import androidx.compose.ui.awt.ComposePanel
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogWindow
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
 import dev.lizard.ui.Bg
@@ -28,7 +31,7 @@ import dev.lizard.ui.SideOver
 import dev.lizard.ui.ToolHost
 import dev.lizard.ui.ToolRail
 import dev.lizard.ui.sideWidthOf
-import java.awt.Dialog
+import javax.swing.JWindow
 import java.awt.Frame
 import java.awt.MouseInfo
 import java.awt.Window
@@ -129,49 +132,67 @@ val EDGE_NEAR = 24.dp
 @OptIn(ExperimentalComposeUiApi::class)
 fun edgeModifier(full: FullScreen): Modifier = Modifier.composed {
     val near = with(LocalDensity.current) { EDGE_NEAR.toPx() }
-    Modifier.onPointerEvent(PointerEventType.Move) { e -> full.pointerAt(e.changes.firstOrNull()?.position?.x ?: near, near) }
+    // ai: a move, and an enter too (2026-11-27: a pointer flicked to the edge may arrive in one jump, entering the area there)
+    val at: (androidx.compose.ui.input.pointer.PointerEvent) -> Unit = { e -> full.pointerAt(e.changes.firstOrNull()?.position?.x ?: near, near) }
+    Modifier.onPointerEvent(PointerEventType.Move) { at(it) }.onPointerEvent(PointerEventType.Enter) { at(it) }
 }
 
 // ai: Full screen's edge strip (2026-10-23 Send's, 2026-11-13 both screens'): the screen's collapsed rail (lizard-ui
 // ai: ToolRail) over the window's left edge while the pointer is within EDGE_NEAR of it or over the strip, in a window of
 // ai: its own (nothing of Compose draws over Send's heavyweight code canvas), over the main area rather than beside it
-// ai: so the area and Send's format stay as they are. A popup (override-redirect on X11): the window manager neither
-// ai: places it (a dialog it centres on its owner at first) nor shades it, nor gives it the focus full screen holds.
-// ai: Mapped for as long as full screen lasts, parked off every screen while hidden, so a show is a move (a window mapped
-// ai: and drawn at each show took 0.5 to 1.1 s). Its collapser opens the column over the main area (lizard-ui SideOver,
-// ai: 2026-11-07): the window as wide as the column, open until the column's own collapser or full screen left. The
-// ai: strip alone is hidden once the pointer is off it (read a few times a second: the area below hears nothing while
-// ai: the pointer is over the strip, nor once it goes past the screen's edge).
+// ai: so the area and Send's format stay as they are. Mapped for as long as full screen lasts, parked off every screen
+// ai: while hidden, so a show is a move (a window mapped and drawn at each show took 0.5 to 1.1 s). Its collapser opens
+// ai: the column over the main area (lizard-ui SideOver, 2026-11-07): the window as wide as the column, open until the
+// ai: column's own collapser or full screen left. The strip alone is hidden once the pointer is off it (read a few times
+// ai: a second: the area below hears nothing while the pointer is over the strip, nor once it goes past the screen's
+// ai: edge). The window a popup (override-redirect on X11: the window manager neither places nor shades it) and an
+// ai: owned plain window (a JWindow with a ComposePanel, 2026-11-28; a non-focusable ComposeDialog before, whose text
+// ai: fields, the Band's percents, took no typing in full screen): a
+// ai: field clicked in it takes the keys while the full-screen window keeps the native focus (AWT gives an owned plain
+// ai: window the focus through its owner's, a dialog asks the window manager), so the full screen is undisturbed. Its
+// ai: composition is its own, the app's theme given again (App.kt AppTheme).
 @Composable
 fun EdgeRail(full: FullScreen, h: ToolHost, owner: ComposeWindow) {
+    val host = rememberUpdatedState(h)
+    val win = remember(owner) {
+        JWindow(owner).apply { type = Window.Type.POPUP; focusableWindowState = true; background = java.awt.Color.WHITE }
+    }
+    DisposableEffect(win) {
+        val panel = ComposePanel()
+        panel.setContent { AppTheme { EdgeRailContent(full, host.value, owner, win) } }
+        win.contentPane = panel
+        win.setBounds(-10000, -10000, 57, owner.graphicsConfiguration.bounds.height)
+        win.isVisible = true
+        onDispose { win.dispose() }
+    }
+}
+
+// ai: the strip or the column, and the window placed for it: full screen covers the window's monitor, the strip at its
+// ai: left edge, as tall as it (2026-11-13: placed by the window's content before, which AWT counts a title bar off while
+// ai: the window is maximized under its full screen, the column's top cut off); the width the rail's
+// ai: or the column's, and its divider, in the screen's pixels
+@Composable
+private fun EdgeRailContent(full: FullScreen, h: ToolHost, owner: ComposeWindow, win: JWindow) {
     val shown = full.edgeRail || full.sideOver
     val over = full.sideOver
     // ai: the column's width as the landscape layout takes it on this screen (sideWidthOf)
     val sideDp = sideWidthOf(h, (owner.graphicsConfiguration.bounds.width / owner.graphicsConfiguration.defaultTransform.scaleX).toFloat().dp).value
-    DialogWindow(visible = true,
-        create = { ComposeDialog(owner, Dialog.ModalityType.MODELESS).apply { type = Window.Type.POPUP; isUndecorated = true; isResizable = false; focusableWindowState = false } },
-        dispose = ComposeDialog::dispose,
-        update = { d ->
-            // ai: full screen covers the window's monitor: the strip at its left edge, as tall as it (2026-11-13: placed by
-            // ai: the window's content before, which AWT counts a title bar off while the window is maximized under its
-            // ai: full screen, the column's top cut off on the owner's screen); the width the rail's or the column's, and
-            // ai: its divider, in the screen's pixels
-            val m = owner.graphicsConfiguration.bounds
-            val scale = owner.graphicsConfiguration.defaultTransform.scaleX
-            val w = if (over) ((sideDp + 1) * scale).roundToInt() else 57
-            if (shown && owner.isShowing) d.setBounds(m.x, m.y, w, m.height) else d.setBounds(-10000, -10000, w, m.height)
-        }) {
-        LaunchedEffect(shown, over) {
-            while (shown && !over) {
-                delay(150)
-                val p = MouseInfo.getPointerInfo()?.location
-                if (p == null || !window.bounds.contains(p)) { full.edgeRail = false; break }
-            }
+    SideEffect {
+        val m = owner.graphicsConfiguration.bounds
+        val scale = owner.graphicsConfiguration.defaultTransform.scaleX
+        val w = if (over) ((sideDp + 1) * scale).roundToInt() else 57
+        if (shown && owner.isShowing) win.setBounds(m.x, m.y, w, m.height) else win.setBounds(-10000, -10000, w, m.height)
+    }
+    LaunchedEffect(shown, over) {
+        while (shown && !over) {
+            delay(150)
+            val p = MouseInfo.getPointerInfo()?.location
+            if (p == null || !win.bounds.contains(p)) { full.edgeRail = false; break }
         }
-        if (over) SideOver(h, sideDp.dp) { full.sideOver = false }
-        else Row(Modifier.fillMaxSize().background(Bg)) {
-            Rail(onClick = { full.sideOver = true }) { ToolRail(h) }
-            VerticalDivider(color = Line)
-        }
+    }
+    if (over) SideOver(h, sideDp.dp) { full.sideOver = false }
+    else Row(Modifier.fillMaxSize().background(Bg)) {
+        Rail(onClick = { full.sideOver = true }) { ToolRail(h) }
+        VerticalDivider(color = Line)
     }
 }

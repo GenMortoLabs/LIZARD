@@ -117,7 +117,7 @@ fun ApplicationScope.LizardWindow(app: App, sendTest: SenderTest?, recvTest: Rec
         remember { window.background = java.awt.Color.WHITE; window.contentPane.background = java.awt.Color.WHITE; whiten(window); app.frame = window; s.frame = window; app.full.attach(window, ws) }
         // ai: Keys wherever the focus is (the canvas takes none), as video players have them (2026-10-23; F11 and Escape
         // ai: before), Send's and Receive's (Receive's since 2026-11-13; Home takes none): F or F11 full screen and back,
-        // ai: Escape out of it; Space or K Send's play and pause (SendState.playPause), Receive's Start and Stop
+        // ai: Escape out of it; Space or K Start and Stop, Send's (SendState.toggle) and Receive's
         // ai: (ReceiveState.toggle); Ctrl+O (Command+O on macOS) Send's add files where files are sent. A key held down
         // ai: acts once; the keys taken are taken whole (press, typed, release), so Space on a focused button is the
         // ai: hotkey and not that button's press.
@@ -137,7 +137,7 @@ fun ApplicationScope.LizardWindow(app: App, sendTest: SenderTest?, recvTest: Rec
                             !send && app.screen != Screen.Receive -> null
                             e.keyCode == KeyEvent.VK_F11 || (m == 0 && e.keyCode == KeyEvent.VK_F) -> ({ app.full.toggle() })
                             e.keyCode == KeyEvent.VK_ESCAPE && app.full.on -> ({ app.full.toggle() })
-                            m == 0 && (e.keyCode == KeyEvent.VK_SPACE || e.keyCode == KeyEvent.VK_K) -> if (send) ({ s.playPause() }) else ({ app.recv.toggle() })
+                            m == 0 && (e.keyCode == KeyEvent.VK_SPACE || e.keyCode == KeyEvent.VK_K) -> if (send) ({ s.toggle() }) else ({ app.recv.toggle() })
                             send && m == (if (Native.mac) InputEvent.META_DOWN_MASK else InputEvent.CTRL_DOWN_MASK) && e.keyCode == KeyEvent.VK_O -> ({ if (!s.test) s.chooseFile() })
                             else -> null
                         }
@@ -154,7 +154,7 @@ fun ApplicationScope.LizardWindow(app: App, sendTest: SenderTest?, recvTest: Rec
         s.raise = { window.toFront() }
         app.hide = { window.isVisible = false }
         // ai: at each resize the window manager's word on full screen (FullScreen.seen); on Send the window's other resizes
-        // ai: are resizes by hand (SendState.resizing: a run pauses)
+        // ai: are resizes by hand (SendState.resizing: a run a still until they end)
         DisposableEffect(Unit) {
             val resized = object : java.awt.event.ComponentAdapter() {
                 override fun componentResized(e: java.awt.event.ComponentEvent) {
@@ -165,8 +165,7 @@ fun ApplicationScope.LizardWindow(app: App, sendTest: SenderTest?, recvTest: Rec
             window.addComponentListener(resized)
             onDispose { window.removeComponentListener(resized) }
         }
-        LizardTheme(TARGET, scrollbar = { s, m -> FadingScrollbar(s, m) }, resizeIcon = RESIZE, credits = CREDITS_HERE,
-            browse = { Received.browse(it) }) {
+        AppTheme {
             Screens(app.screen, app.home, app.sendUi, app.receive)
             // ai: full screen's edge strip, the screen's own rail and column (FullScreen.kt EdgeRail)
             if (app.full.on) when (app.screen) {
@@ -183,6 +182,13 @@ fun ApplicationScope.LizardWindow(app: App, sendTest: SenderTest?, recvTest: Rec
 // ai: About's credits for what this app's packages carry besides the core (the repository's NOTICE): the runtime and the
 // ai: UI's libraries; on Windows and macOS libusb and Aravis with what Aravis loads, beside the native library; on
 // ai: Windows libwdi in lizard_usb.exe with the driver frameworks' co-installers
+// ai: the app's theme (lizard-ui LizardTheme with this app's target, scrollbar, resize pointer, credits and file browser):
+// ai: the window's root, and full screen's edge strip and column, a window of its own whose composition inherits nothing
+// ai: (FullScreen.kt EdgeRail)
+@Composable
+fun AppTheme(content: @Composable () -> Unit) = LizardTheme(TARGET, scrollbar = { s, m -> FadingScrollbar(s, m) }, resizeIcon = RESIZE,
+    credits = CREDITS_HERE, browse = { Received.browse(it) }, content = content)
+
 private val CREDITS_HERE = listOf(
     Credit("Kotlin", "Apache 2.0"),
     Credit("Compose Multiplatform", "Apache 2.0"),

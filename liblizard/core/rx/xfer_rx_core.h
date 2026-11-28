@@ -16,8 +16,8 @@
 // ai: a transfer's header read again, by a later receiver on the same folder, resumes it (its verified source blocks with
 // ai: their chaining values, and the blocks of the rest, from the folder). Since 2026-11-19 several transfers at once, a TOI each (src/xfer.h),
 // ai: each from a session header's description (SPEC 7.11), each in a store the handed-in one makes (store.h make).
-// ai: A file's TOI is its content's (src/xfer.h xfer_toi_of): the same file from any sender, in any session, is one
-// ai: transfer and one folder (the root's 16 hex digits and the TOI's 12); no manifest (each source block's chaining
+// ai: A file's TOI is its description's (src/xfer.h xfer_toi_of, the whole map): the same description from any sender, in
+// ai: any session, is one transfer (the same bytes under another name another) and one folder (the root's 16 hex digits and the TOI's 12); no manifest (each source block's chaining
 // ai: value made as it decodes, the root checked at the last).
 #pragma once
 #include <array>

@@ -28,7 +28,6 @@ import dev.lizard.ui.Access
 import dev.lizard.ui.focusSetting
 import dev.lizard.ui.Act
 import dev.lizard.ui.ChipChoice
-import dev.lizard.ui.Choice
 import dev.lizard.ui.Code
 import dev.lizard.ui.ColumnWidth
 import dev.lizard.ui.FoldKey
@@ -64,7 +63,7 @@ import dev.lizard.ui.Screen
 // ai: under one key, whichever came last threw the other's read, Send's or the app's at its start)
 internal class AndroidFolds(private val a: MainActivity) : Folds {
     private fun key(k: FoldKey) = when (k) {
-        FoldKey.RecvCamera -> "recvCamera"; FoldKey.RecvPerformance -> "recvPerformance"; FoldKey.RecvFiles -> "recvFiles"
+        FoldKey.RecvCamera -> "recvCamera"; FoldKey.RecvPerformance -> "recvPerformance"
         FoldKey.RecvExperimental -> "recvExperimental"; FoldKey.RecvTools -> "recvAdvanced"
         FoldKey.SendCode -> "sendCode"; FoldKey.SendRefresh -> "sendRefreshFold"; FoldKey.SendControl -> "sendControl"
         FoldKey.SendPerformance -> "sendPerformance"; FoldKey.SendExperimental -> "sendExperimental"; FoldKey.SendTools -> "sendAdvanced"
@@ -104,6 +103,7 @@ internal class AndroidReceive(private val a: MainActivity) : ReceiveHost {
             a.files.firstOrNull { it.root == a.root && it.bundle }?.files ?: 0, filed = a.files.any { it.root == a.root } || a.note.isNotEmpty(),
             saving = a.placing?.takeIf { it.first == a.root }?.second)
     override val showStats get() = s.stats == "on"
+    override val testDetails get() = false   // ai: no test stream block on the phone (2026-11-27)
     override val heat get() = heatText(a.heat, a.clocks, r.cameraSlow)
     override val note get() = a.note
     override fun clearNote() { a.note = "" }
@@ -231,6 +231,9 @@ internal class AndroidReceive(private val a: MainActivity) : ReceiveHost {
         // ai: the phone's decoder, greyed while the PC decodes (lizard-ui greyed, 2026-11-18; hidden before)
         decoder += greyedUnless(!onPc, ChipChoice("GPU acceleration", if (s.decoder == "auto") a.autoRan.ifEmpty { "GPU" }.lowercase() else s.decoder,
             listOf("gpu" to "On", "cpu" to "Off")) { a.change(s.copy(decoder = it)) })
+        // ai: Smart decoding (Settings.smart, 2026-11-27): the LDPC's learned stop on either decoder, or off the classical
+        // ai: decode; greyed while the PC decodes
+        decoder += greyedUnless(!onPc, ChipChoice("Smart decoding", s.smart, listOf("on" to "On", "off" to "Off")) { a.change(s.copy(smart = it)) })
         // ai: the most frames a GPU launch takes (Settings.batch); greyed on the C, which decodes a frame at a time, and the PC
         decoder += greyedUnless(s.decoder != "cpu" && !onPc, Slide("Batch size", "${s.frames}", s.frames.toFloat(), 1f..32f, 30) { v ->
             val n = v.roundToInt().coerceIn(1, 32); if (n != s.frames) a.change(s.copy(batch = n.toString()))
@@ -242,7 +245,8 @@ internal class AndroidReceive(private val a: MainActivity) : ReceiveHost {
         // ai: the back cameras by lens (the closest-focusing where none is chosen: the session's first listed), then File
         // ai: (2026-11-07: images, videos and .lizard replays played as the camera; since 2026-11-09 picked in the camera's
         // ai: area, ReceiveState.picks, the field saying File and no file named here)
-        camera += Choice("Camera", if (r.fileMode) "file:" else s.camera.ifEmpty { r.camId }, r.lenses.map { it.id to it.label } + ("file:" to "File"), blank = "Camera") { id ->
+        // ai: chips since 2026-11-27 (a menu before)
+        camera += ChipChoice("Camera", if (r.fileMode) "file:" else s.camera.ifEmpty { r.camId }, r.lenses.map { it.id to it.label } + ("file:" to "File")) { id ->
             when {
                 id == "file:" -> r.enterFiles()
                 else -> {
@@ -261,9 +265,9 @@ internal class AndroidReceive(private val a: MainActivity) : ReceiveHost {
             cameraSettings(lens, res, fmt, sizes, crop)
             camera += lens.map { if (it === crop) it else greyed(it) }
         }
-        // ai: Largest file (2026-11-15, the Files fold)
-        val files = listOf(fileLimitSetting(s.fileGb) { a.change(s.copy(fileLimit = it.toString())) })
-        return mapOf(FoldKey.RecvCamera to camera, FoldKey.RecvPerformance to decoder, FoldKey.RecvFiles to files)
+        // ai: Largest file (2026-11-15), Performance's last since 2026-11-28 (a Files fold of its own before)
+        decoder += fileLimitSetting(s.fileGb) { a.change(s.copy(fileLimit = it.toString())) }
+        return mapOf(FoldKey.RecvCamera to camera, FoldKey.RecvPerformance to decoder)
     }
 
     // ai: the camera's mode (Resolution, Format, Frame rate, the session's), the crop and its zoom

@@ -12,7 +12,7 @@ import java.util.Locale
 import java.util.prefs.Preferences
 
 // ai: What the sender keeps between runs (the web's send:<id> keys): the encoder (auto, gpu, cpu), the payload (file,
-// ai: test), the format's size (a version 1 to 67), pictures a second, the code's size (25 to 100%), the spacing
+// ai: test), the format's size (a version 1 to 96), pictures a second, the code's size (25 to 100%), the spacing
 // ai: and the margin (modules, Room.kt's bounds), the ring (-1 the default, else an index into Ladder.RINGS, kept as its
 // ai: cells), the codes, VSync, the folds and the rail; the receiver's and Home's in a node of their own (Rx, 2026-10-25). forget(): a run that
 // ai: neither reads nor keeps either node's, every setting at its default (the test hooks', SenderTest.kt and
@@ -108,6 +108,8 @@ object Prefs {
         var batch: Int get() = int("batch", 32).coerceIn(1, 32); set(v) { put("batch", v.toString()) }
         // ai: Phase lock (2026-11-08; the session's phaseLock): on unless set off
         var lock: Boolean get() = bool("lock", true); set(v) { put("lock", v.toString()) }
+        // ai: Smart decoding (2026-11-27; the session's smartDecoding): on unless set off
+        var smart: Boolean get() = bool("smart", true); set(v) { put("smart", v.toString()) }
         var experimentalOpen: Boolean get() = bool("recvExperimental", false); set(v) { put("recvExperimental", v.toString()) }
         var toolsOpen: Boolean get() = bool("recvTools", false); set(v) { put("recvTools", v.toString()) }
         var stats: Boolean get() = bool("stats", false); set(v) { put("stats", v.toString()) }
@@ -138,6 +140,8 @@ object Prefs {
     var codes: Int get() = int("codes", 1); set(v) { p?.putInt("codes", v) }
     // ai: Refresh's four delays (2026-11-12): "a,b,c,d", lizard-ui refreshText; "1,1,1,1" unless set
     var refresh: String get() = str("refresh", "1,1,1,1"); set(v) { p?.put("refresh", v) }
+    // ai: the Band's shares (2026-11-27): six whole percents "a,b,c,d,e,f" (lizard-ui sharesText), "" the default layout
+    var shares: String get() = str("shares", ""); set(v) { p?.put("shares", v) }
     // ai: Developer Tools' Seed (2026-11-14, lizard-ui seedSetting): as typed, "" a random one each send
     var seed: String get() = str("seed", ""); set(v) { p?.put("seed", v) }
     // ai: Code's Colours (2026-11-16, lizard-ui Colours): the code's ink and paper, 0xRRGGBB, black and white unless set

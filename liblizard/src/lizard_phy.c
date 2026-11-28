@@ -14,7 +14,7 @@ __attribute__((constructor(101), target("arch=x86-64"))) static void ob_need_v2(
 #endif
 
 // Everything a call writes, allocated once: a frame costs no malloc. Behind a pointer so a const lizard_t can use it.
-enum { SW_TILES = 24 * 24 };   // ai: the swing's tiles, 64 samples a side, at most (the largest picture 1536)
+enum { SW_TILES = (LIZARD_N_MAX / 64) * (LIZARD_N_MAX / 64) };   // ai: the swing's tiles, 64 samples a side, at most (24 x 24 at 1536)
 struct lizard_ws {
   float *tre, *tim;                 // the spectrum's upper half-plane: vblocks blocks of n rows (u) by bw columns (v). pos indexes it.
                                     // ai: tim inside tre's allocation (ws_init), freed with it
@@ -28,7 +28,7 @@ struct lizard_ws {
   // ai: the format, made once (ws_init)
   int elo[OB_ANCH_K], ehi[OB_ANCH_K], ek;
   double hole_inv[6][6];
-  // ai: the swing's tiles (frame_spectrum, the gain): up to (1536 / 64)^2, each its basis at its centre, its swing, its
+  // ai: the swing's tiles (frame_spectrum, the gain): up to (LIZARD_N_MAX / 64)^2, each its basis at its centre, its swing, its
   // ai: residual and whether the robust fit dropped it
   double sw_b[SW_TILES][6], sw_a[SW_TILES], sw_r[SW_TILES], sw_s[SW_TILES];
   unsigned char sw_d[SW_TILES];
@@ -102,10 +102,14 @@ static int block_bits(const lizard_t *f, int b) { return f->tier[f->block_tier[b
 // ai: whitening XOR bit j & 1 of the painted count, j the sub-channel) and coefficient PB_REF a reference pilot (the
 // ai: whitening alone, the same in every picture); the other PB_DSUB coefficients carry the blocks, packed over them in
 // ai: order (pb_fcoef: a data coefficient's frame coefficient). A reading is count over reference, so its scale cancels
-// ai: and no block's power enters it, held or fresh. OB_DSUB2: a sub-channel's data slots (636).
+// ai: and no block's power enters it, held or fresh. OB_DSUB2: a sub-channel's data slots (640).
 #define PB_REF 160
 #define PB_DSUB (LIZARD_SUB - 2)
 #define OB_DSUB2 (2 * PB_DSUB)
+// ai: a sub-channel's whole fours and eights of coefficients (LIZARD_SUB 322: 320 of each), the vector kernels' runs;
+// ai: the two past them each kernel's tail (soft4)
+#define SUB4 (LIZARD_SUB & ~3)
+#define SUB8 (LIZARD_SUB & ~7)
 static inline int pb_fcoef(int dc) { const int j = dc / PB_DSUB, r = dc % PB_DSUB; return j * LIZARD_SUB + (r < PB_REF - 1 ? 1 + r : 2 + r); }
 // ai: the slots the longest block of the frame is sent on
 static int max_bits(const lizard_t *f) { int m = 0; for (int t = 0; t < f->tiers; t++) if (f->tier[t].slots > m) m = f->tier[t].slots; return m; }
@@ -208,6 +212,30 @@ static void map_in(const lizard_t *f, const struct lizard_ws *w, int t, int firs
   for (; i < nt; i++) cw[perm[i]] = wh[i] ? (int8_t)-slot[i] : slot[i];
 }
 
+// ai: 8-PSK (the fifth tier, 2026-11-26): unit magnitude, point k at angle 2 pi k / 8, its label GRAY8[k] = k ^ (k >> 1),
+// ai: the label's three bits a coefficient's three sent bits in slot order (the tier's bit map, as QPSK's), most
+// ai: significant first, the last coefficient's missing bits 0; the coefficient then whitened as a QPSK one is, each axis's
+// ai: sign by its whitening bit, which maps 8-PSK onto itself.
+static const uint8_t GRAY8[8] = { 0, 1, 3, 2, 6, 7, 5, 4 }, GRAY8_INV[8] = { 0, 1, 3, 2, 7, 6, 4, 5 };
+static const float PSK8_RE[8] = { 1.0f, 0.70710678f, 0.0f, -0.70710678f, -1.0f, -0.70710678f, 0.0f, 0.70710678f };
+static const float PSK8_IM[8] = { 0.0f, 0.70710678f, 1.0f, 0.70710678f, 0.0f, -0.70710678f, -1.0f, -0.70710678f };
+// ai: The paint: a block's codeword (cw, the code's order) onto its slots / 2 coefficients from data coefficient first.
+static void psk8_out(const lizard_t *f, struct lizard_ws *w, int t, int first, const uint8_t *cw) {
+  const ldpc_t *c = &f->code[t];
+  const int nt = c->nt, *perm = w->perm[t], L = f->tier[t].slots / 2;
+  for (int s = 0; s < L; s++) {
+    int lab = 0;
+    for (int j = 0; j < 3; j++) { const int i = 3 * s + j; lab = lab << 1 | (i < nt ? cw[perm[i]] : 0); }
+    const int k = GRAY8_INV[lab], dc = first + s, fc = pb_fcoef(dc), p = f->pos[fc];
+    float re = PSK8_RE[k], im = PSK8_IM[k];
+    if (w->dwhite[2 * dc]) re = -re;
+    if (w->dwhite[2 * dc + 1]) im = -im;
+    w->tre[p] = re; w->tim[p] = im;
+    // ai: the measure hook: each axis's sign (0 on the axis): an 8-PSK point has no QPSK pair
+    if (w->dbg_sym) { w->dbg_sym[2 * (size_t)fc] = (int8_t)(re > 0.1f ? 1 : re < -0.1f ? -1 : 0); w->dbg_sym[2 * (size_t)fc + 1] = (int8_t)(im > 0.1f ? 1 : im < -0.1f ? -1 : 0); }
+  }
+}
+
 // ai: The grid's shift from the pilots (2026-10-01; the format paints them whatever the phone, so a decoder may steer
 // ai: by them). A grid that sits (dx, dy) samples off turns coefficient (u, v) by
 // ai: 2 pi (u dx + v dy) / n, which costs the outer sub-channels their soft values (0.2 of a sample is 0.3 rad at
@@ -237,6 +265,40 @@ static inline void turned(const lizard_t *f, const struct lizard_ws *w, int p, f
   int uu, vv;
   coef_uv(f, p, &uu, &vv);
   turned_uv(f, w, p, uu, vv, dx, dy, yr, yi);
+}
+// ai: The soft values: a coefficient's QPSK soft value pair L (each axis k y, k its sub-channel's scale, in the int8 units
+// ai: x 8, before the clamp) whitening off; each bit's max-log value (max over the points whose label has the bit 0 of
+// ai: Re(L conj(p)), less the max over those with it 1) over sqrt 2: a QPSK point set gives back L's own axes, so the
+// ai: scale is the QPSK path's. From the float spectrum (re, im, the pilots' turn where it is still owed), or from the
+// ai: int8 pairs where the soft values were made elsewhere (re NULL: clamped at +-80, so a strong angle is bent).
+static void psk8_in(const lizard_t *f, const struct lizard_ws *w, int t, int first, const float *re, const float *im, const float *turn, int8_t *cw) {
+  const ldpc_t *c = &f->code[t];
+  const int nt = c->nt, *perm = w->perm[t], L = f->tier[t].slots / 2;
+  for (int i = c->k - c->np; i < c->k; i++) cw[i] = 0;
+  for (int s = 0; s < L; s++) {
+    const int dc = first + s, fc = pb_fcoef(dc);
+    float lr, li;
+    if (re) {
+      const int p = f->pos[fc];
+      float yr = re[p], yi = im[p];
+      if (turn) turned(f, w, p, turn[0], turn[1], &yr, &yi);
+      const float k8 = 8.0f * (float)w->sub_w[fc / LIZARD_SUB];
+      lr = k8 * yr; li = k8 * yi;
+    } else { lr = w->dllr[2 * dc]; li = w->dllr[2 * dc + 1]; }
+    if (w->dwhite[2 * dc]) lr = -lr;
+    if (w->dwhite[2 * dc + 1]) li = -li;
+    float cm[8];
+    for (int k = 0; k < 8; k++) cm[k] = lr * PSK8_RE[k] + li * PSK8_IM[k];
+    for (int j = 0; j < 3; j++) {
+      const int i = 3 * s + j;
+      if (i >= nt) break;
+      float m0 = -1e30f, m1 = -1e30f;
+      for (int k = 0; k < 8; k++) { if ((GRAY8[k] >> (2 - j)) & 1) { if (cm[k] > m1) m1 = cm[k]; } else if (cm[k] > m0) m0 = cm[k]; }
+      float l = (m0 - m1) * 0.70710678f;
+      l = l > 80 ? 80 : l < -80 ? -80 : l;
+      cw[perm[i]] = (int8_t)nearbyintf(l);
+    }
+  }
 }
 #ifdef OB_NEON
 // ai: arm64: turned() on four coefficients p at once, the turned values returned and the spectrum left as it is: (u, v)
@@ -561,8 +623,9 @@ static int init(lizard_t *f, int n, int subch, const int blocks[OB_TIERS], int s
   memset(f, 0, sizeof *f);
   f->fmt.fps = LIZARD_CLOCK_FPS; f->fmt.delay = 1;   // ai: the clock until lizard_clock states the sender's
   // ai: n is a picture size of the ladder (LIZARD_PICTURES): 2^k, 3 x 2^k, 9 x 2^7 (1152) or 5 x 2^8 (1280), the
-  // ai: transform's sizes (fft.h), each with n / 2 whole 64-column strips (turn_pack writes rows v and n - v for v below
-  // ai: vblocks * bw).
+  // ai: transform's sizes (fft.h), each a whole number of 64-column strips (the
+  // ai: encoder's and the sampler's strips, x0 += LIZARD_STRIP) with vblocks * bw at most n / 2 (turn_pack writes rows
+  // ai: v and n - v for v below it).
   int picture = 0;
   for (int i = 0; i < LIZARD_NPICTURES; i++) picture |= n == LIZARD_PICTURES[i];
   if (!picture || subch < 1) return -1;
@@ -631,7 +694,7 @@ static int init(lizard_t *f, int n, int subch, const int blocks[OB_TIERS], int s
   f->tiers = OB_TIERS;
   for (int t = 0; t < OB_TIERS; t++) {
     f->tier[t] = (lizard_tier_t){ OB_TIER_RATE[t], 0, lizard_block_slots(OB_TIER_RATE[t]) };
-    if (ldpc_init(&f->code[t], OB_TIER_RATE[t]) || f->code[t].k < 8 * (LIZARD_BLOCK + LIZARD_CRC)) { lizard_free(f); return -1; }
+    if (ldpc_init(&f->code[t], ob_rate_code(OB_TIER_RATE[t])) || f->code[t].k < 8 * (LIZARD_BLOCK + LIZARD_CRC)) { lizard_free(f); return -1; }
   }
   f->block_bytes = LIZARD_BLOCK;
   // ai: the most blocks a layout of this frame holds: a word's or the experiment's own
@@ -655,44 +718,116 @@ static int init(lizard_t *f, int n, int subch, const int blocks[OB_TIERS], int s
 
 const int LIZARD_RING[LIZARD_RINGS] = { 64, 128, 256 };
 
-// ai: lizard_phy.h: a block's slots, its code's sent bits (the pilots apart from the blocks)
+// ai: lizard_phy.h: a block's slots at a tier's rate (fmt.h ob_block_slots; the pilots apart from the blocks)
 int lizard_block_slots(int rate) { return ob_block_slots(rate); }
 
-// ai: The default senders' layout: each of the 3/4, 2/3 and 1/2 counts its target thousandths of the frame's slots
-// ai: (LIZARD_TIER_34, LIZARD_TIER_23, LIZARD_TIER_OUT) in whole blocks, rounded half up; the 1/2, then the 2/3, then the
-// ai: 3/4 trimmed a block at a time until one 6/7 block fits; the 6/7 filling the rest, its remainder padded. A sender's
-// ai: choice alone (a frame's word states its counts). The shares the 3/4 filling's (2026-11-19 to 11-23: 6/7 390, 2/3
-// ai: 150 and 1/2 200 stated, the 3/4 the rest), the rounding now the 6/7's: 47 of the 67 versions move a block between
-// ai: the two, 48 sub-channels (version 3) a 6/7 pair for a 1/2 block (research/build/fill67-2026-11-23/model.py). Until 2026-11-19 a
-// ai: least-squares search over every count.
-int lizard_tiers_for(int subch, lizard_tier_t tier[LIZARD_TIERS]) {
-  if (subch < LIZARD_STEP * OB_FMT_VERSION_MIN || subch % LIZARD_STEP || subch > LIZARD_STEP * OB_FMT_VERSION_MAX) return 0;
-  // ai: the tiers in order 6/7 (filling), 3/4, 2/3, 1/2
-  static const int RATE[LIZARD_TIERS] = { LIZARD_RATE, 4, 3, 2 }, TGT[LIZARD_TIERS] = { 0, LIZARD_TIER_34, LIZARD_TIER_23, LIZARD_TIER_OUT };
-  static const int TRIM[3] = { 3, 2, 1 };
+// ai: The default senders' layout: each of the 8-PSK 4/5, 8-PSK 2/3, 3/4, 2/3 and 1/2 counts its target thousandths of
+// ai: the frame's slots (share45, share23, LIZARD_TIER_34, LIZARD_TIER_23, LIZARD_TIER_OUT) in whole blocks, rounded half
+// ai: up (where they overrun the frame, the 1/2, then the 2/3, 3/4, 8-PSK 2/3 and 8-PSK 4/5 trimmed a block at a time
+// ai: until they fit); then the frame filled exactly, no padding (every block whole units of OB_FMT_UNIT slots, a
+// ai: version 20 of them; fmt.h ob_fmt_layout): of the moves of those five counts by -6 to +6 each (none below 0; a
+// ai: tier's none where its share is 0, unless no move fills the frame so: lizard_tiers_target) that leave the 6/7 a
+// ai: whole number of blocks in the rest, the one moving the fewest slots (the first in the moves' order on a tie: the five counts inner first, each from -6 up), the 6/7 the
+// ai: rest. A 3/4 block is 8 units and a 6/7 one 7, so the 3/4's moves alone close any rest. A sender's choice alone (a
+// ai: frame's word states its counts). Until 2026-11-27 the 6/7 filling the rest and its remainder padded (the 1/2, 2/3
+// ai: and 3/4 trimmed until a 6/7 block fit); until 2026-11-19 a least-squares search over every count.
+int lizard_tiers_for(int subch, int psk8, lizard_tier_t tier[LIZARD_TIERS]) { return psk8 ? lizard_tiers_share(subch, LIZARD_TIER_845, LIZARD_TIER_823, tier) : lizard_tiers_share(subch, 0, 0, tier); }
+int lizard_tiers_share(int subch, int share45, int share23, lizard_tier_t tier[LIZARD_TIERS]) {
+  if (share45 < 0 || share23 < 0 || share45 + share23 > 999) return 0;
+  const int TGT[OB_TIERS] = { share45, share23, 0, LIZARD_TIER_34, LIZARD_TIER_23, LIZARD_TIER_OUT };
+  return lizard_tiers_target(subch, TGT, OB_TIER_67, LIZARD_SHARE_ONE, tier);
+}
+int lizard_tiers_target(int subch, const int share[OB_TIERS], int absorb, int whole, lizard_tier_t tier[LIZARD_TIERS]) {
+  if (subch < LIZARD_STEP * OB_FMT_VERSION_MIN || subch % LIZARD_STEP || subch > LIZARD_STEP * OB_FMT_VERSION_MAX || absorb < 0 || absorb >= OB_TIERS) return 0;
+  if (whole < 1 || whole > LIZARD_SHARE_ONE) return 0;
+  for (int q = 0; q < OB_TIERS; q++) if (share[q] < 0 || share[q] > LIZARD_SHARE_ONE) return 0;
+  enum { M = 6, NM = OB_TIERS - 1 };
+  int MOV[NM];
+  for (int q = 0, k = 0; q < OB_TIERS; q++) if (q != absorb) MOV[k++] = q;
   const long long all = (long long)subch * OB_DSUB2;
-  int slots[LIZARD_TIERS], cnt[LIZARD_TIERS] = { 0 };
-  for (int q = 0; q < LIZARD_TIERS; q++) {
-    slots[q] = lizard_block_slots(RATE[q]);
-    if (q) cnt[q] = (int)((2 * TGT[q] * all + 1000LL * slots[q]) / (2000LL * slots[q]));
+  int slots[OB_TIERS], cnt[OB_TIERS] = { 0 };
+  for (int q = 0; q < OB_TIERS; q++) {
+    slots[q] = lizard_block_slots(OB_TIER_RATE[q]);
+    if (q != absorb) cnt[q] = (int)((2LL * share[q] * all + (long long)whole * slots[q]) / (2LL * whole * slots[q]));
   }
-  long long used = (long long)cnt[1] * slots[1] + (long long)cnt[2] * slots[2] + (long long)cnt[3] * slots[3];
-  for (int i = 0; all - used < slots[0];) {
-    while (i < 3 && !cnt[TRIM[i]]) i++;
-    if (i == 3) return 0;
-    cnt[TRIM[i]]--;
-    used -= slots[TRIM[i]];
+  // ai: targets that overrun the frame trimmed a block at a time, the 1/2 first, then the 2/3, the 3/4, the 6/7, the two
+  // ai: 8-PSK (the absorbing tier skipped)
+  static const int TRIM[OB_TIERS] = { OB_TIER_12, OB_TIER_23, OB_TIER_34, OB_TIER_67, OB_TIER_823, OB_TIER_845 };
+  long long over = 0;
+  for (int q = 0; q < OB_TIERS; q++) over += (long long)cnt[q] * slots[q];
+  for (int k = 0; k < OB_TIERS; k++) if (TRIM[k] != absorb) while (cnt[TRIM[k]] && over > all) { cnt[TRIM[k]]--; over -= slots[TRIM[k]]; }
+  // ai: every move of the five counts, as an odometer (the last count's move turning fastest); a tier at share 0 (an
+  // ai: 8-PSK tier the default senders give none) held at 0, then, only where no move fills the frame so (the tiers
+  // ai: left share no unit with it: 8-PSK 2/3 and 2/3 blocks alone, 6 and 9 units, fill no version that is not a
+  // ai: multiple of 3), free to take blocks too (0 to +6)
+  int bd[NM] = { 0 };
+  long long best = -1;
+  for (int pass = 0; pass < 2 && best < 0; pass++) {
+    int lo[NM], hi[NM], d[NM];
+    for (int k = 0; k < NM; k++) {
+      const int fixed = !share[MOV[k]];
+      lo[k] = fixed ? 0 : -M; hi[k] = fixed && !pass ? 0 : M;
+      if (cnt[MOV[k]] + lo[k] < 0) lo[k] = -cnt[MOV[k]];
+      d[k] = lo[k];
+    }
+    for (;;) {
+      long long used = 0, cost = 0;
+      for (int k = 0; k < NM; k++) { used += (long long)(cnt[MOV[k]] + d[k]) * slots[MOV[k]]; cost += (long long)(d[k] < 0 ? -d[k] : d[k]) * slots[MOV[k]]; }
+      const long long rest = all - used;
+      if (rest >= 0 && rest % slots[absorb] == 0 && (best < 0 || cost < best)) { best = cost; for (int k = 0; k < NM; k++) bd[k] = d[k]; }
+      int k = NM - 1;
+      while (k >= 0 && d[k] == hi[k]) { d[k] = lo[k]; k--; }
+      if (k < 0) break;
+      d[k]++;
+    }
   }
-  cnt[0] = (int)((all - used) / slots[0]);
+  if (best < 0) return 0;
+  long long used = 0;
+  for (int k = 0; k < NM; k++) { cnt[MOV[k]] += bd[k]; used += (long long)cnt[MOV[k]] * slots[MOV[k]]; }
+  cnt[absorb] = (int)((all - used) / slots[absorb]);
   int t = 0;
-  for (int q = 0; q < LIZARD_TIERS; q++) if (cnt[q]) tier[t++] = (lizard_tier_t){ RATE[q], cnt[q], slots[q] };
+  for (int q = 0; q < OB_TIERS; q++) if (cnt[q]) tier[t++] = (lizard_tier_t){ OB_TIER_RATE[q], cnt[q], slots[q] };
   return t;
 }
-// ai: the 6/7 blocks alone: the smallest block and the filling one, so no stated count adds a block it does not cost a 6/7
-int lizard_blocks_max_for(int subch) { return (int)((long long)subch * OB_DSUB2 / lizard_block_slots(OB_TIER_RATE[OB_TIER_67])); }
-int lizard_blocks_for(int subch) {
+// ai: the tier a sender's own shares fill the rest with: the 6/7 where it has any share, else the largest share (the
+// ai: first of equals)
+static int share_absorb(const int share[OB_TIERS]) {
+  if (share[OB_TIER_67] > 0) return OB_TIER_67;
+  int a = 0;
+  for (int q = 1; q < OB_TIERS; q++) if (share[q] > share[a]) a = q;
+  return a;
+}
+// ai: shares summing under the whole read as their proportions (2026-11-27), so a partial plan scales up without its
+// ai: percents edited: each a share of their sum; at the whole or past it, of the whole (past it the trim)
+int lizard_tiers_shares(int subch, const int share[OB_TIERS], lizard_tier_t tier[LIZARD_TIERS]) {
+  long long sum = 0;
+  for (int q = 0; q < OB_TIERS; q++) sum += share[q];
+  return lizard_tiers_target(subch, share, share_absorb(share), sum > 0 && sum < LIZARD_SHARE_ONE ? (int)sum : LIZARD_SHARE_ONE, tier);
+}
+// ai: the smallest block's alone (the 8-PSK 4/5's), so no stated layout holds more blocks
+int lizard_blocks_max_for(int subch) {
+  int least = 0;
+  for (int q = 0; q < OB_TIERS; q++) { const int sl = lizard_block_slots(OB_TIER_RATE[q]); if (sl > 0 && (!least || sl < least)) least = sl; }
+  return least ? (int)((long long)subch * OB_DSUB2 / least) : 0;
+}
+int lizard_counts_for(int subch, int psk8, int count[OB_TIERS]) { return psk8 ? lizard_counts_share(subch, LIZARD_TIER_845, LIZARD_TIER_823, count) : lizard_counts_share(subch, 0, 0, count); }
+static int counts_of(const lizard_tier_t *tier, int n, int count[OB_TIERS]) {
+  int b = 0;
+  for (int q = 0; q < OB_TIERS; q++) count[q] = 0;
+  for (int t = 0; t < n; t++) for (int q = 0; q < OB_TIERS; q++) if (OB_TIER_RATE[q] == tier[t].rate) { count[q] = tier[t].blocks; b += tier[t].blocks; }
+  return b;
+}
+int lizard_counts_share(int subch, int share45, int share23, int count[OB_TIERS]) {
   lizard_tier_t tier[LIZARD_TIERS];
-  const int n = lizard_tiers_for(subch, tier);
+  return counts_of(tier, lizard_tiers_share(subch, share45, share23, tier), count);
+}
+int lizard_counts_shares(int subch, const int share[OB_TIERS], int count[OB_TIERS]) {
+  lizard_tier_t tier[LIZARD_TIERS];
+  return counts_of(tier, lizard_tiers_shares(subch, share, tier), count);
+}
+int lizard_blocks_for(int subch, int psk8) {
+  lizard_tier_t tier[LIZARD_TIERS];
+  const int n = lizard_tiers_for(subch, psk8, tier);
   int b = 0;
   for (int t = 0; t < n; t++) b += tier[t].blocks;
   return b;
@@ -700,12 +835,28 @@ int lizard_blocks_for(int subch) {
 
 int lizard_init(lizard_t *f, int n, int subch, int span) {
   lizard_tier_t tier[LIZARD_TIERS];
-  const int tiers = lizard_tiers_for(subch, tier);
+  const int tiers = lizard_tiers_for(subch, 1, tier);
   if (!tiers) { memset(f, 0, sizeof *f); return -1; }
   // ai: the default senders' layout (lizard_tiers_for), which a frame's word may replace (lizard_layout)
   int b[OB_TIERS] = { 0 };
   for (int i = 0; i < tiers; i++) for (int t = 0; t < OB_TIERS; t++) if (OB_TIER_RATE[t] == tier[i].rate) b[t] = tier[i].blocks;
   return init(f, n, subch, b, span);
+}
+
+int lizard_init_qpsk(lizard_t *f, int n, int subch, int span, int qpsk) { return qpsk ? lizard_init_share(f, n, subch, span, 0, 0) : lizard_init(f, n, subch, span); }
+int lizard_init_share(lizard_t *f, int n, int subch, int span, int share45, int share23) {
+  if (lizard_init(f, n, subch, span)) return -1;
+  if (share45 == LIZARD_TIER_845 && share23 == LIZARD_TIER_823) return 0;
+  int count[OB_TIERS];
+  if (!lizard_counts_share(subch, share45, share23, count) || lizard_layout(f, count)) { lizard_free(f); memset(f, 0, sizeof *f); return -1; }
+  return 0;
+}
+
+int lizard_init_shares(lizard_t *f, int n, int subch, int span, const int share[OB_TIERS]) {
+  if (lizard_init(f, n, subch, span)) return -1;
+  int count[OB_TIERS];
+  if (!lizard_counts_shares(subch, share, count) || lizard_layout(f, count)) { lizard_free(f); memset(f, 0, sizeof *f); return -1; }
+  return 0;
 }
 
 int lizard_init_tiers(lizard_t *f, int n, const lizard_tier_t *tier, int tiers, int span) {
@@ -715,7 +866,7 @@ int lizard_init_tiers(lizard_t *f, int n, const lizard_tier_t *tier, int tiers, 
   for (int i = 0; i < tiers; i++) {
     int t = 0;
     while (t < OB_TIERS && OB_TIER_RATE[t] != tier[i].rate) t++;
-    // ai: the four codes, each once, in their order (inner first)
+    // ai: the six tiers, each once, in their order (inner first)
     if (t == OB_TIERS || t <= last || tier[i].blocks < 1) { memset(f, 0, sizeof *f); return -1; }
     last = t;
     b[t] = tier[i].blocks;
@@ -1290,7 +1441,8 @@ void lizard_encode(const lizard_t *f, const uint8_t *blocks, float *drive) {
 #endif
     for (int i = 8 * i0; i < B * 8; i++) data[i] = (src[i >> 3] >> (7 - (i & 7))) & 1;
     for (int i = 0; i < 64; i++) data[B * 8 + i] = (uint8_t)((crc >> (63 - i)) & 1);
-    ldpc_encode(code, data, bits);            // code.nt == nb, a block's slots its sent bits
+    ldpc_encode(code, data, bits);            // a QPSK block's slots its sent bits (code.nt == nb)
+    if (ob_rate_bits(f->tier[f->block_tier[b]].rate) == 3) { psk8_out(f, w, f->block_tier[b], first, bits); continue; }
     map_out(f, w, f->block_tier[b], first, bits, w->slot); memcpy(bits, w->slot, (size_t)nb);
     // Gray QPSK, unit magnitude: bit pair (i, q) picks the sign of each axis. Only the upper half-plane is filled.
     // The lower is its conjugate reflection, so the picture is twice the real part of this half's transform,
@@ -1550,7 +1702,7 @@ static void soft4(const lizard_t *f, struct lizard_ws *w, int j, const float *d)
     // ai: the pilots' shift turned back as the coefficients are gathered, the spectrum itself left unturned (the pilots'
     // ai: read turns its own, lizard_finish_ext)
     const turn4_t t = turn4_at(f, d);
-    for (int s = 0; s < LIZARD_SUB; s += 4) {
+    for (int s = 0; s < SUB4; s += 4) {
       const int32x4_t a0 = vld1q_s32(p0 + s), a1 = vld1q_s32(p1 + s), a2 = vld1q_s32(p2 + s), a3 = vld1q_s32(p3 + s);
       const int64x2_t t0 = vreinterpretq_s64_s32(vtrn1q_s32(a0, a1)), t1 = vreinterpretq_s64_s32(vtrn2q_s32(a0, a1));
       const int64x2_t t2 = vreinterpretq_s64_s32(vtrn1q_s32(a2, a3)), t3 = vreinterpretq_s64_s32(vtrn2q_s32(a2, a3));
@@ -1562,6 +1714,14 @@ static void soft4(const lizard_t *f, struct lizard_ws *w, int j, const float *d)
         vst1q_f32(gr + 4 * (s + u), yr); vst1q_f32(gi + 4 * (s + u), yi);
       }
     }
+    // ai: the tail past the whole fours (LIZARD_SUB 322: coefficients 320 and 321), a coefficient of the four
+    // ai: sub-channels at a time, turned as the fours are
+    for (int s = SUB4; s < LIZARD_SUB; s++) {
+      const int32_t qs[4] = { p0[s], p1[s], p2[s], p3[s] };
+      float32x4_t yr, yi;
+      turn4(&t, w->tre, w->tim, w->rot, vld1q_s32(qs), &yr, &yi);
+      vst1q_f32(gr + 4 * s, yr); vst1q_f32(gi + 4 * s, yi);
+    }
   } else for (int s = 0; s < LIZARD_SUB; s++) {
     float32x4_t r = vld1q_dup_f32(re + p0[s]), m = vld1q_dup_f32(imag + p0[s]);
     r = vld1q_lane_f32(re + p1[s], r, 1); r = vld1q_lane_f32(re + p2[s], r, 2); r = vld1q_lane_f32(re + p3[s], r, 3);
@@ -1570,8 +1730,10 @@ static void soft4(const lizard_t *f, struct lizard_ws *w, int j, const float *d)
   }
   float32x4_t m2v[4], m4v[4];
   for (int q = 0; q < 4; q++) m2v[q] = m4v[q] = vdupq_n_f32(0);
-  for (int s = 0; s < LIZARD_SUB; s += 4) for (int q = 0; q < 4; q++) {
-    const float32x4_t r = vld1q_f32(gr + 4 * (s + q)), i = vld1q_f32(gi + 4 * (s + q)), e = vfmaq_f32(vmulq_f32(r, r), i, i);
+  for (int s = 0; s < LIZARD_SUB; s++) {
+    // ai: chain s mod 4 (the tail's coefficients onto chains 0 and 1, as a longer loop would put them)
+    const int q = s & 3;
+    const float32x4_t r = vld1q_f32(gr + 4 * s), i = vld1q_f32(gi + 4 * s), e = vfmaq_f32(vmulq_f32(r, r), i, i);
     m2v[q] = vaddq_f32(m2v[q], e); m4v[q] = vfmaq_f32(m4v[q], e, e);
   }
   float m2[4], m4[4];
@@ -1579,13 +1741,19 @@ static void soft4(const lizard_t *f, struct lizard_ws *w, int j, const float *d)
   float32x4_t k8[4];
   for (int l = 0; l < 4; l++) k8[l] = vdupq_n_f32(8 * sub_scale(w, j + l, m2[l], m4[l]));
   int8_t *out = w->llrf + 2 * (size_t)j * LIZARD_SUB;
-  for (int s = 0; s < LIZARD_SUB; s += 8) {
+  for (int s = 0; s < SUB8; s += 8) {
     // ai: val[l]: sub-channel j + l at s to s + 3 (a) and s + 4 to s + 7 (b)
     const float32x4x4_t ra = vld4q_f32(gr + 4 * s), rb = vld4q_f32(gr + 4 * s + 16), ia = vld4q_f32(gi + 4 * s), ib = vld4q_f32(gi + 4 * s + 16);
     for (int l = 0; l < 4; l++) {
       const int8x8x2_t ri = { { soft_q(k8[l], ra.val[l], rb.val[l]), soft_q(k8[l], ia.val[l], ib.val[l]) } };
       vst2_s8(out + 2 * (size_t)l * LIZARD_SUB + 2 * s, ri);
     }
+  }
+  // ai: the tail past the whole eights: each lane's coefficient through soft_q's arithmetic (its first lane)
+  for (int s = SUB8; s < LIZARD_SUB; s++) for (int l = 0; l < 4; l++) {
+    const float32x4_t r = vdupq_n_f32(gr[4 * s + l]), i = vdupq_n_f32(gi[4 * s + l]);
+    out[2 * (size_t)l * LIZARD_SUB + 2 * s] = vget_lane_s8(soft_q(k8[l], r, r), 0);
+    out[2 * (size_t)l * LIZARD_SUB + 2 * s + 1] = vget_lane_s8(soft_q(k8[l], i, i), 0);
   }
 }
 #elif defined(OB_X86)
@@ -1612,7 +1780,7 @@ static void soft4(const lizard_t *f, struct lizard_ws *w, int j, const float *d)
   float gr[4 * LIZARD_SUB], gi[4 * LIZARD_SUB];
   if (d) {
     const turn4_t t = turn4_at(f, d);
-    for (int s = 0; s < LIZARD_SUB; s += 4) {
+    for (int s = 0; s < SUB4; s += 4) {
       __m128i q[4];
       T4I(_mm_loadu_si128((const __m128i *)(const void *)(p0 + s)), _mm_loadu_si128((const __m128i *)(const void *)(p1 + s)),
           _mm_loadu_si128((const __m128i *)(const void *)(p2 + s)), _mm_loadu_si128((const __m128i *)(const void *)(p3 + s)), q)
@@ -1622,14 +1790,21 @@ static void soft4(const lizard_t *f, struct lizard_ws *w, int j, const float *d)
         _mm_storeu_ps(gr + 4 * (s + u), yr); _mm_storeu_ps(gi + 4 * (s + u), yi);
       }
     }
+    // ai: the tail past the whole fours, as arm64's
+    for (int s = SUB4; s < LIZARD_SUB; s++) {
+      __m128 yr, yi;
+      turn4(&t, w->tre, w->tim, w->rot, _mm_setr_epi32(p0[s], p1[s], p2[s], p3[s]), &yr, &yi);
+      _mm_storeu_ps(gr + 4 * s, yr); _mm_storeu_ps(gi + 4 * s, yi);
+    }
   } else for (int s = 0; s < LIZARD_SUB; s++) {
     _mm_storeu_ps(gr + 4 * s, _mm_setr_ps(re[p0[s]], re[p1[s]], re[p2[s]], re[p3[s]]));
     _mm_storeu_ps(gi + 4 * s, _mm_setr_ps(imag[p0[s]], imag[p1[s]], imag[p2[s]], imag[p3[s]]));
   }
   __m128 m2v[4], m4v[4];
   for (int q = 0; q < 4; q++) m2v[q] = m4v[q] = _mm_setzero_ps();
-  for (int s = 0; s < LIZARD_SUB; s += 4) for (int q = 0; q < 4; q++) {
-    const __m128 r = _mm_loadu_ps(gr + 4 * (s + q)), i = _mm_loadu_ps(gi + 4 * (s + q)), e = _mm_add_ps(_mm_mul_ps(r, r), _mm_mul_ps(i, i));
+  for (int s = 0; s < LIZARD_SUB; s++) {
+    const int q = s & 3;
+    const __m128 r = _mm_loadu_ps(gr + 4 * s), i = _mm_loadu_ps(gi + 4 * s), e = _mm_add_ps(_mm_mul_ps(r, r), _mm_mul_ps(i, i));
     m2v[q] = _mm_add_ps(m2v[q], e); m4v[q] = _mm_add_ps(m4v[q], _mm_mul_ps(e, e));
   }
   float m2[4], m4[4];
@@ -1637,7 +1812,7 @@ static void soft4(const lizard_t *f, struct lizard_ws *w, int j, const float *d)
   __m128 k8[4];
   for (int l = 0; l < 4; l++) k8[l] = _mm_set1_ps(8 * sub_scale(w, j + l, m2[l], m4[l]));
   int8_t *out = w->llrf + 2 * (size_t)j * LIZARD_SUB;
-  for (int s = 0; s < LIZARD_SUB; s += 8) {
+  for (int s = 0; s < SUB8; s += 8) {
     // ai: ra[l]: sub-channel j + l at s to s + 3, rb[l] at s + 4 to s + 7 (gr's four rows of a step turned over)
     __m128 ra[4], rb[4], ia[4], ib[4];
     for (int l = 0; l < 4; l++) { ra[l] = _mm_loadu_ps(gr + 4 * s + 4 * l); rb[l] = _mm_loadu_ps(gr + 4 * s + 16 + 4 * l); ia[l] = _mm_loadu_ps(gi + 4 * s + 4 * l); ib[l] = _mm_loadu_ps(gi + 4 * s + 16 + 4 * l); }
@@ -1645,6 +1820,12 @@ static void soft4(const lizard_t *f, struct lizard_ws *w, int j, const float *d)
     _MM_TRANSPOSE4_PS(ia[0], ia[1], ia[2], ia[3]); _MM_TRANSPOSE4_PS(ib[0], ib[1], ib[2], ib[3]);
     for (int l = 0; l < 4; l++)
       _mm_storeu_si128((__m128i *)(void *)(out + 2 * (size_t)l * LIZARD_SUB + 2 * s), _mm_unpacklo_epi8(soft_q(k8[l], ra[l], rb[l]), soft_q(k8[l], ia[l], ib[l])));
+  }
+  // ai: the tail past the whole eights, as arm64's: each lane's coefficient through soft_q (its first byte)
+  for (int s = SUB8; s < LIZARD_SUB; s++) for (int l = 0; l < 4; l++) {
+    const __m128 r = _mm_set1_ps(gr[4 * s + l]), i = _mm_set1_ps(gi[4 * s + l]);
+    out[2 * (size_t)l * LIZARD_SUB + 2 * s] = (int8_t)_mm_extract_epi8(soft_q(k8[l], r, r), 0);
+    out[2 * (size_t)l * LIZARD_SUB + 2 * s + 1] = (int8_t)_mm_extract_epi8(soft_q(k8[l], i, i), 0);
   }
 }
 #undef T4I
@@ -1684,7 +1865,9 @@ int lizard_acquire_quad(const lizard_t *f, const uint8_t *img, int iw, int ih, f
 // ai: 144 sub-channels at 1024 (2.99). 1152 and 1280 (since 2026-10-29) split the step from 1024 to 1536: 576 to 720
 // ai: sub-channels (versions 36 to 45) and 736 to 880 (46 to 55) paint and read 0.56 and 0.69 of 1536's samples, the CPU painter and the C's sampler and transform
 // ai: the cheaper by that. 384 is the smallest: 256 held only versions 1 and 2, and left the list (2026-11-06); they and
-// ai: version 3 paint at 384. A receiver reads n off the word's version through this.
+// ai: version 3 paint at 384. 1536 holds to version 80 (1,280 sub-channels), past the last version, 72 (1600 and 1728,
+// ai: 25 and 27 x 2^6, took versions 81 to 96 from 2026-11-26 to 11-27). A receiver reads n off the word's version
+// ai: through this.
 const int LIZARD_PICTURES[LIZARD_NPICTURES] = { 384, 512, 768, 1024, 1152, 1280, 1536 };
 int lizard_n_for(int subch) {
   const double r = sqrt(2.0 * LIZARD_SUB * subch / 3.14159265358979323846);
@@ -2057,6 +2240,11 @@ static int frame_blocks(const lizard_t *f, struct lizard_ws *w, const int8_t *ex
   const int four = f->subch % 4 == 0;
   const float *turn = 0;
 #endif
+#if defined(OB_NEON) || defined(OB_X86)
+#define TURN turn
+#else
+#define TURN ((const float *)0)
+#endif
   if (!ext_llr && w->rot && pilot_align(f, w, w->align) && (w->align[0] != 0 || w->align[1] != 0)) {
     const int all = f->subch * LIZARD_SUB;
 #if defined(OB_NEON) || defined(OB_X86)
@@ -2133,9 +2321,12 @@ static int frame_blocks(const lizard_t *f, struct lizard_ws *w, const int8_t *ex
       // Slot order to codeword order through the bit map, whitening off, and only for a block that is tried. From
       // here on the soft values are the code's (the bits never sent at 0).
       int8_t *cl = w->llr2;
-      map_in(f, w, f->block_tier[b], first, llr, cl);
+      if (ob_rate_bits(f->tier[f->block_tier[b]].rate) == 3) psk8_in(f, w, f->block_tier[b], first, ext_llr ? 0 : re, imag, TURN, cl);
+      else map_in(f, w, f->block_tier[b], first, llr, cl);
       for (int i = (f->block_bytes + LIZARD_CRC) * 8; i < code->k; i++) cl[i] = 127;   // the zeros past the block in its code's k: known, and said so
-      const int its = ldpc_decode_stop(code, cl, bits, LDPC_STOP_CAP);
+      // ai: the learned stop (Smart decoding) or, f->classic, the classical stall rule at 30 (0.3.0's)
+      const int its = f->classic ? ldpc_decode_stall(code, cl, bits, LIZARD_CLASSIC_CAP, LIZARD_STALL_IT, LIZARD_STALL_RATIO)
+                                 : ldpc_decode_stop(code, cl, bits, LDPC_STOP_CAP);
       w->blk_its[b] = (int8_t)its;
       ob_prof_ms[PROF_F_LDPC] += ob_now_ms() - tb;
       if (its < 0) continue;

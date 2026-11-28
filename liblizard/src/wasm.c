@@ -45,10 +45,10 @@ int lizard_setup(int n, int subch, int span) {
 // ai: the codec lizard_setup or lizard_setup_tiers made last, NULL before one (bindings/wasm/tables.cpp, the GPU sender's
 // ai: tables of it)
 const lizard_t *lizard_current(void) { return fready ? &F : NULL; }
-// Up to four runs (LIZARD_TIERS) of blocks at different code rates (lizard_phy.h): rate index and blocks (a block's slots are
+// Up to six runs (LIZARD_TIERS) of blocks at different code rates (lizard_phy.h): rate index and blocks (a block's slots are
 // its rate's, lizard_block_slots); a run of 0 blocks ends the list.
-int lizard_setup_tiers(int n, int span, int r0, int b0, int r1, int b1, int r2, int b2, int r3, int b3) {
-  const lizard_tier_t all[LIZARD_TIERS] = { { r0, b0, 0 }, { r1, b1, 0 }, { r2, b2, 0 }, { r3, b3, 0 } };
+int lizard_setup_tiers(int n, int span, int r0, int b0, int r1, int b1, int r2, int b2, int r3, int b3, int r4, int b4, int r5, int b5) {
+  const lizard_tier_t all[LIZARD_TIERS] = { { r0, b0, 0 }, { r1, b1, 0 }, { r2, b2, 0 }, { r3, b3, 0 }, { r4, b4, 0 }, { r5, b5, 0 } };
   int tiers = 0;
   while (tiers < LIZARD_TIERS && all[tiers].blocks > 0) tiers++;
   if (fready) { lizard_free(&F); fready = 0; }
@@ -82,13 +82,14 @@ int lizard_any_pilot_get(float *out) { return lizard_any_pilot(&ANY, out, out + 
 // Lizard refuses any other).
 int lizard_bitmap_get(void) { return fready ? F.bitmap : -1; }
 
-// What the last decode read out of the band, an ob_fmt_t (fmt.h: the version, count[4], fps and delay, as ints), or 0
+// What the last decode read out of the band, an ob_fmt_t (fmt.h: the version, count[5], fps and delay, as ints), or 0
 // for nothing read.
 const ob_fmt_t *lizard_fmt_rx_ptr(void) { return fready ? lizard_fmt_rx(&F) : 0; }
-// ai: The frame's layout the next encode paints (lizard_phy.h lizard_layout): 6/7, 3/4, 2/3 and 1/2 blocks, the rest padded;
-// ai: 0, or -1 where it is no frame. lizard_blocks() then says the frame's blocks; lizard_blocks_max() the most any layout
-// ai: of this codec holds (what a told receiver's buffers hold, a frame's word choosing its own).
-int lizard_layout_set(int a, int b, int t, int c) { const int k[OB_TIERS] = { a, b, t, c }; return fready ? lizard_layout(&F, k) : -1; }
+// ai: The frame's layout the next encode paints (lizard_phy.h lizard_layout): 8-PSK 4/5, 8-PSK 2/3, 6/7, 3/4, 2/3 and 1/2
+// ai: blocks, filling the frame exactly; 0, or -1 where it is no frame. lizard_blocks() then says the frame's blocks;
+// ai: lizard_blocks_max() the most any layout of this codec holds (what a told receiver's buffers hold, a frame's word
+// ai: choosing its own).
+int lizard_layout_set(int e, int g, int a, int b, int t, int c) { const int k[OB_TIERS] = { e, g, a, b, t, c }; return fready ? lizard_layout(&F, k) : -1; }
 // ai: the sender's clock the word states (lizard_phy.h lizard_clock): fps 0 to 240 (0 a still), delay 1 to 30
 int lizard_clock_set(int fps, int delay) { return fready ? lizard_clock(&F, fps, delay) : -1; }
 int lizard_blocks_max(void) { return F.blocks_max; }
@@ -315,11 +316,8 @@ int xfer_session_read(const uint8_t *payload, int32_t *scalars) {
   scalars[0] = (int32_t)r.at; scalars[1] = (int32_t)r.len;
   return 0;
 }
-// A file's TOI (xfer_toi_of), its length a double (exact to 2^53): the TOI as a double (exact), 0 for a length out of range.
-double xfer_toi_of_wasm(const uint8_t *root, double length, int sb_log2) {
-  if (!(length >= 0 && length < 1099511627776.0)) return 0;
-  return (double)xfer_toi_of(root, (uint64_t)length, sb_log2);
-}
+// A file's TOI (xfer_toi_of) from its description's bytes: the TOI as a double (exact).
+double xfer_toi_of_wasm(const uint8_t *desc, int len) { return len < 0 ? 0 : (double)xfer_toi_of(desc, (size_t)len); }
 // A file's description (xfer_desc_write) from its fields, its name (0 for none) and its compression (XFER_COMP_*): its
 // byte count, or -1 for fields the layout refuses.
 int xfer_desc_write_of(uint8_t *out, double length, int sb_log2, const uint8_t *root, const uint8_t *name, int name_len, int compression) {
@@ -371,7 +369,7 @@ void xfer_b3_sub(const uint8_t *in, uint32_t len, double counter, int root, uint
 
 // ai: The format's arithmetic as one JSON object, for the web's and the lab's JS (build.sh writes it into build/format.mjs
 // ai: after the module, gen/format.mjs; sim/ob.mjs reads it, so a module needs no codec instance for it): the constants,
-// ai: each ring's cells, span and modules (lizard.h liz_ring_modules), each version 1 to 67's picture, tiers (lizard_tiers_for), blocks, most blocks, radius and room and camera pixels in
+// ai: each ring's cells, span and modules (lizard.h liz_ring_modules), each version 1 to 72's picture, tiers (lizard_tiers_for), blocks, most blocks, radius and room and camera pixels in
 // ai: each ring (lizard.h), and pixels a module for each picture size in each ring. Returns its length, or what it would
 // ai: need where cap is too small.
 static int jput(char *out, int cap, int at, const char *s) {
@@ -398,12 +396,15 @@ int lizard_format_json(char *out, int cap) {
   at = jput(out, cap, at, "],\"MODULES\":[");
   for (r = 0; r < LIZARD_RINGS; r++) { snprintf(b, sizeof b, "%s%d", r ? "," : "", liz_ring_modules(r)); at = jput(out, cap, at, b); }
   at = jput(out, cap, at, "],\"BLOCK_SLOTS\":{");
-  for (i = 0; i < 4; i++) {
-    static const int RATES[4] = {6, 4, 3, 2};
-    snprintf(b, sizeof b, "%s\"%d\":%d", i ? "," : "", RATES[i], lizard_block_slots(RATES[i]));
+  for (i = 0; i < OB_TIERS; i++) {
+    snprintf(b, sizeof b, "%s\"%d\":%d", i ? "," : "", OB_TIER_RATE[i], lizard_block_slots(OB_TIER_RATE[i]));
     at = jput(out, cap, at, b);
   }
-  at = jput(out, cap, at, "},\"PICTURE_SIZES\":[");
+  at = jput(out, cap, at, "},\"TIER_RATES\":[");
+  for (i = 0; i < OB_TIERS; i++) { snprintf(b, sizeof b, "%s%d", i ? "," : "", OB_TIER_RATE[i]); at = jput(out, cap, at, b); }
+  at = jput(out, cap, at, "],\"TIER_NAMES\":[");
+  for (i = 0; i < OB_TIERS; i++) { snprintf(b, sizeof b, "%s\"%s\"", i ? "," : "", OB_TIER_NAME[i]); at = jput(out, cap, at, b); }
+  at = jput(out, cap, at, "],\"PICTURE_SIZES\":[");
   for (i = 0; i < LIZARD_NPICTURES; i++) { snprintf(b, sizeof b, "%s%d", i ? "," : "", LIZARD_PICTURES[i]); at = jput(out, cap, at, b); }
   at = jput(out, cap, at, "],\"pxm\":[");
   for (i = 0; i < LIZARD_NPICTURES; i++) {
@@ -417,13 +418,17 @@ int lizard_format_json(char *out, int cap) {
   for (v = OB_FMT_VERSION_MIN; v <= OB_FMT_VERSION_MAX; v++) {
     const int subch = LIZARD_STEP * v;
     lizard_tier_t tier[LIZARD_TIERS];
-    const int tiers = lizard_tiers_for(subch, tier);
-    snprintf(b, sizeof b, "%s{\"n\":%d,\"blocks\":%d,\"max\":%d,\"radius\":%.17g,\"tiers\":[", v > OB_FMT_VERSION_MIN ? "," : "",
-             lizard_n_for(subch), lizard_blocks_for(subch), lizard_blocks_max_for(subch), liz_radius_for(v));
+    /* ai: the default senders' layout (lizard_tiers_for with the 8-PSK tier) and a QPSK sender's (the downgrade: qtiers) */
+    snprintf(b, sizeof b, "%s{\"n\":%d,\"blocks\":%d,\"qblocks\":%d,\"max\":%d,\"radius\":%.17g,\"tiers\":[", v > OB_FMT_VERSION_MIN ? "," : "",
+             lizard_n_for(subch), lizard_blocks_for(subch, 1), lizard_blocks_for(subch, 0), lizard_blocks_max_for(subch), liz_radius_for(v));
     at = jput(out, cap, at, b);
-    for (i = 0; i < tiers; i++) {
-      snprintf(b, sizeof b, "%s[%d,%d,%d]", i ? "," : "", tier[i].rate, tier[i].blocks, tier[i].slots);
-      at = jput(out, cap, at, b);
+    for (int q = 1; q >= 0; q--) {
+      const int tiers = lizard_tiers_for(subch, q, tier);
+      if (!q) at = jput(out, cap, at, "],\"qtiers\":[");
+      for (i = 0; i < tiers; i++) {
+        snprintf(b, sizeof b, "%s[%d,%d,%d]", i ? "," : "", tier[i].rate, tier[i].blocks, tier[i].slots);
+        at = jput(out, cap, at, b);
+      }
     }
     at = jput(out, cap, at, "],\"room\":[");
     for (r = 0; r < LIZARD_RINGS; r++) { snprintf(b, sizeof b, "%s%.17g", r ? "," : "", liz_room_for(v, r)); at = jput(out, cap, at, b); }

@@ -7,7 +7,7 @@
 // ai: Performance, Developer Tools; Layout merged into Code 2026-11-13), their ids the URL presets.
 import { init as initOb, bundle } from "../liblizard/sim/ob.mjs";
 import { VERSIONS, NAME, SAMPLES, SPAN, N_FOR, RINGS, RING_DEFAULT, LIZARD_BITMAP, MODULES, OB_QUIET, blocksFor, STEP, BLOCKS_DEFAULT, PAYLOAD, GAP_MODULES } from "../liblizard/sim/ob.mjs";
-import { everyOf, refreshPlaces } from "../liblizard/sim/ob.mjs";
+import { everyOf, refreshPlaces, REFRESH_MAX } from "../liblizard/sim/ob.mjs";
 import { remember, persist, say, bytes, rate, registerApp, collapser, sideResizer, scrollbarRoom, icon, nameParts, slider, details, chips, greyOut } from "./ui.mjs";
 // ai: the sliders filled to their values as the apps draw them (ui.mjs slider), before the codec's load
 for (const el of document.querySelectorAll('input[type="range"]')) slider(el);
@@ -22,20 +22,33 @@ let fileBytes = 0, sentBytes = 0;   // ai: the file's bytes and the bytes the tr
 let runTest = false, runFiles = 1, passTime = 0;
 // ai: What goes, as elements from Start until Stop (ui.mjs details, 2026-11-07; the apps' lizard-ui SendRows.details;
 // ai: "Sending <name>, <compressed> (<raw> raw)" over the rate before): the name, a spinner until the first picture
-// ai: paints, Size, Files (a bundle's), Speed (the new data the pictures painted carry, none while paused), and with Show
+// ai: paints, Size, Files (a bundle's), Speed (the new data the pictures painted carry, none while the tab holds), and with Show
 // ai: statistics on Compressed (the bytes that go), Pass and Pass time; the test stream its name and Speed. Every row
 // ai: from Start, a value "" until known, so nothing under the block moves. Module scope: start() names its file's bytes
 // ai: `bytes`, which there shadows ui.mjs's formatter.
 function showDetails() {
-  if (!running) { details($("dt"), null); return; }
-  const speed = live && !paused && offeredKBs > 0 ? rate(offeredKBs) : "";
+  // ai: before Start too (2026-11-28, the apps' too): what Start would send, the pick's (the bundle's name, its size and
+  // ai: files, made at the pick) or the test stream's with Show statistics on (the apps' rule), every figure blank
+  if (!running) {
+    const f = chosen, stats = statsOn(), rows = [];
+    if (isTest()) { details($("dt"), stats ? { name: "Test stream", test: true, rows: [["Speed", ""]] } : null); return; }
+    if (!f) { details($("dt"), null); return; }
+    if (stats) rows.push(["Compressed", ""]);
+    if (f.bundled && f.files > 1) rows.push(["Files", String(f.files)]);
+    rows.push(["Speed", ""]);
+    if (stats) rows.push(["Pass", ""], ["Pass time", ""]);
+    details($("dt"), { name: f.name, end: bytes(f.size), rows });
+    return;
+  }
+  const speed = live && !tabHeld && offeredKBs > 0 ? rate(offeredKBs) : "";
   if (runTest) { details($("dt"), { name: "Test stream", test: true, spin: !live, rows: [["Speed", speed]] }); return; }
-  const stats = statsOn(), pass = cycle ? Math.floor(dataSent / cycle) + 1 : 0, rows = [["Size", bytes(fileBytes)]];
+  // ai: the size at the right end of the name's line (2026-11-28, the apps' too, lizard-ui SendRows.details; a Size row before)
+  const stats = statsOn(), pass = cycle ? Math.floor(dataSent / cycle) + 1 : 0, rows = [];
   if (stats) rows.push(["Compressed", sentBytes ? bytes(sentBytes) : ""]);
   if (runFiles > 1) rows.push(["Files", String(runFiles)]);
   rows.push(["Speed", speed]);
   if (stats) rows.push(["Pass", pass && live ? String(pass) : ""], ["Pass time", passTime ? `${passTime.toFixed(1)}\u00a0s` : ""]);
-  details($("dt"), { name: runName, spin: !live, rows });
+  details($("dt"), { name: runName, end: bytes(fileBytes), spin: !live, rows });
 }
 const $ = (id) => document.getElementById(id), canvas = $("c"), ctx = canvas.getContext("2d"), tmp = document.createElement("canvas"), tctx = tmp.getContext("2d"), gcanvas = $("cg");
 // nextId is the block id space and seq only counts painted frames. They are separate because
@@ -45,9 +58,10 @@ const $ = (id) => document.getElementById(id), canvas = $("c"), ctx = canvas.get
 // ai: cycle: a file's data blocks a cycle (lizard.h liz_tx_info), 0 for the test stream; dataSent: data blocks painted this run.
 let timer = 0, seq = 0, nextId = 0, image = null, painted = 0, paintMs = 0, encMs = 0, lastReport = 0, cfg = null, shown = null;
 let running = false, live = false, cycle = 0, dataSent = 0, dataWin = 0;
-// ai: Paused (2026-10-02): the run kept, nothing asked or
-// ai: painted, the last picture left on screen; a receiver holds what it has, and a resume paints on at once.
-let paused = false;
+// ai: Held while the tab is hidden (tabHeld, hold below): the run kept, nothing asked or painted, the last picture left on
+// ai: screen; shown again, it paints on at once. No Pause (2026-11-27: the broadcast is orderless, its schedule drawn
+// ai: at each Start, so a pause holds nothing a Stop and a Start do not give back).
+let tabHeld = false;
 
 // A plain grey LIZARD symbol, the default and the one that gets expensive, is encoded and turned into pixels in a
 // worker (lizard-web/send-worker.mjs), in wasm, a few frames ahead: at 1024 sub-channels that was 45 ms a frame on this thread
@@ -218,13 +232,14 @@ function gpuGiveUp(e) {
   if (running) go();
 }
 
-// ai: The format's size, a slider (2026-10-01): every version from 1 to 67, 16 sub-channels a step (src/lizard_phy.h
+// ai: The format's size, a slider (2026-10-01): every version from 1 to 96, 16 sub-channels a step (src/lizard_phy.h
 // ai: LIZARD_STEP, sim/ob.mjs STEP), which is what the format word names, so every step is a symbol every
 // ai: receiver reads (steps of 8 sub-channels from 2026-10-01 to 2026-10-29). #subch holds what the page reads, the
 // ai: sub-channels; the slider (#blocks) is a view over it, kept out of the saved settings. No auto since 2026-11-07 (its
 // ai: first step from 2026-10-05: the largest the room held, sim/ob.mjs pickVersion). The slider commits on
 // ai: release (a re-pick for every step dragged would rebuild the encoder each time).
 function showBlocks() {
+  $("blocks").max = String(VERSIONS[VERSIONS.length - 1] / STEP);   // ai: the C's last version (send.html's max the same)
   const b = +$("subch").value / STEP;
   $("blocks").value = String(b);
   $("blocksOut").textContent = blocksText(b);
@@ -389,7 +404,7 @@ const isTest = () => $("payload").value === "test";
 // ai: start or pick).
 function showReady() {
   const f = chosen;
-  $("go").hidden = false; $("go").disabled = !isTest() && !f; $("stop").hidden = $("pause").hidden = true;
+  $("go").hidden = false; $("go").disabled = !isTest() && !f; $("stop").hidden = true;
   document.body.classList.remove("busy");
   showChoice(false); showDetails(); showErr("");
   // ai: the choice's size is the upload card's head's ("2 items · 4.4 GB", 2026-11-07; a line under the card named it
@@ -397,17 +412,13 @@ function showReady() {
   say($("state"), "");
   showRail();
 }
-// ai: Pause and resume (the rail's button, and Pause or Resume beside Stop, the PC's: Resume the solid one). The
-// ai: state line keeps what it says: the button is what tells a pause (no "Paused" line, 2026-11-06); the figures
-// ai: fall silent in their kept room.
-function setPaused(p) {
+// ai: The run held or let go (the tab hidden or shown again); the figures fall silent in their kept room meanwhile.
+function hold(p) {
   if (!running) return;
-  paused = p;
-  $("pause").textContent = p ? "Resume" : "Pause"; $("pause").classList.toggle("primary", p);
+  tabHeld = p;
   showDetails();
-  showRail();
 }
-// ai: The collapsed rail (send.html #rail): pause while sending, play to resume or to start, and the code's capacity,
+// ai: The collapsed rail (send.html #rail): Stop while sending, Start otherwise, and the code's capacity,
 // ai: what it offers at most (codes x new blocks a frame (freshBlocks) x 460 B x pictures a second), while a run is configured. Written
 // ai: only when it changes (tick calls it every frame). The pictures a second are the asked rate, or the browser's own
 // ai: animation frames where fewer (drawFps, measured each second while sending; since 2026-10-04, so an external
@@ -427,20 +438,19 @@ function freshBlocks() {
 function showRail() {
   const asked = Math.max(1, +$("fps").value), shows = drawFps ? Math.min(asked, Math.round(drawFps)) : asked;
   const kbs = cfg ? cfg.codes * freshBlocks() * cfg.usefulBytes * shows / 1000 : null;
-  const key = `${running}|${paused}|${kbs}|${$("go").disabled}`;
+  const key = `${running}|${kbs}|${$("go").disabled}`;
   if (key === railKey) return;
   railKey = key;
   const b = $("railSend");
-  b.classList.toggle("off", !running || paused); b.title = !running ? "Start" : paused ? "Resume" : "Pause";
+  b.classList.toggle("off", !running); b.title = running ? "Pause" : "Start";
   b.disabled = !running && $("go").disabled;
   const [v, u] = kbs != null ? rate(kbs).split(/\s/) : ["", ""];   // ai: \s takes rate()'s no-break space
   $("railRate").innerHTML = v ? `${v}<small>${u}</small>` : "";
 }
-// ai: from Start until Stop: Stop, then Pause (live once the first picture paints) or Resume, then Fullscreen, in
-// ai: places that do not move; what goes as elements under them (showDetails)
+// ai: from Start until Stop: Stop, then Fullscreen, in places that do not move; what goes as elements under them
+// ai: (showDetails)
 function showRunning() {
   $("go").hidden = true; $("go").disabled = true; $("stop").hidden = false;
-  $("pause").hidden = false; $("pause").disabled = !live; $("pause").textContent = "Pause"; $("pause").classList.remove("primary");
   document.body.classList.add("busy");
   say($("state"), ""); showErr(""); showDetails();
 }
@@ -482,13 +492,11 @@ function dropWake() {
   try { wake?.release().catch(() => {}); } catch {}
   wake = null;
 }
-// ai: A sender in a background tab pauses (2026-10-03): hidden,
-// ai: it gets no animation frames and shows nothing anyway, and paused it asks nothing more of its worker or GPU. Shown
-// ai: again, it resumes, unless it was paused by hand before (hiddenPause: the pause was the background's).
-let hiddenPause = false;
+// ai: A sender in a background tab holds (2026-10-03): hidden, it gets no animation frames and shows nothing anyway, and
+// ai: held it asks nothing more of its worker or GPU. Shown again, it paints on.
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") { if (running && !paused) { hiddenPause = true; setPaused(true); } return; }
-  if (hiddenPause) { hiddenPause = false; if (running) setPaused(false); }
+  if (document.visibilityState === "hidden") { if (running) hold(true); return; }
+  if (tabHeld) hold(false);
   if (running) holdWake();
 });
 
@@ -557,10 +565,10 @@ async function start() {
       genc = gctx = null;
     }
     // ai: This animation frame's encode time: half the refresh (measured, a running mean).
-    if (lastTick && now > lastTick) { const dt = Math.min(now - lastTick, 100); tickMs = 0.9 * tickMs + 0.1 * dt / Math.max(1, Math.round(dt / tickMs)); if (!paused && now - lastTick < 250) rafGaps.push(now - lastTick); }
+    if (lastTick && now > lastTick) { const dt = Math.min(now - lastTick, 100); tickMs = 0.9 * tickMs + 0.1 * dt / Math.max(1, Math.round(dt / tickMs)); if (!tabHeld && now - lastTick < 250) rafGaps.push(now - lastTick); }
     lastTick = now; tickBudget = tickMs / 2;
     showRail();
-    if (paused) { next = now; return; }
+    if (tabHeld) { next = now; return; }
     // Keep AHEAD frames asked for. Not while a re-pick is in flight: a frame's ids are counted in the code it will
     // be encoded with, and the worker only has the new one after it answers.
     // ai: Under the GPU encoder a whole batch at a time, two outstanding, each remembering the configuration and the
@@ -592,7 +600,7 @@ async function start() {
     if (!pump()) return;
     samples = fr.w;
     // ai: the file's size and, where compression shrank it, the bytes that actually go (2026-10-05)
-    if (!live) { live = true; $("pause").disabled = false; showChoice(true); showDetails(); }
+    if (!live) { live = true; showChoice(true); showDetails(); }
     if (now - lastReport > 1000 && painted) {
       const g = gcfg ? genc.takeGpuMs() : null;
       gpuMs = gcfg ? g ?? gpuMs : null;
@@ -625,7 +633,7 @@ async function start() {
 }
 // ai: Halts the stream and clears the canvas; the caller shows the state that follows.
 function stop() {
-  offeredKBs = 0; drawFps = 0; cancelAnimationFrame(timer); cfg = shown = null; running = live = paused = hiddenPause = false;
+  offeredKBs = 0; drawFps = 0; cancelAnimationFrame(timer); cfg = shown = null; running = live = tabHeld = false;
   showEnc();
   cancelPrep();
   // The worker's frames from this run are dropped by generation; a reply still awaited is refused, not left hanging.
@@ -696,15 +704,13 @@ const roomChanged = () => { clearTimeout(repickSoon); repickSoon = setTimeout(()
 addEventListener("resize", roomChanged);
 new ResizeObserver(roomChanged).observe(canvas.parentElement);
 
-// ai: Start as the person presses it (Start, the rail's play): Resume where paused, else a send
-const begin = () => start().catch((e) => { if (e !== STOPPED) fail("Start failed", e); });
-const go = () => (paused ? setPaused(false) : begin());
+// ai: Start as the person presses it (Start, the rail's play)
+const go = () => start().catch((e) => { if (e !== STOPPED) fail("Start failed", e); });
 $("go").onclick = go;
 $("stop").onclick = () => { stop(); showReady(); };
-$("pause").onclick = () => setPaused(!paused);
-// ai: play and pause as a video player's (the rail's button, Space and K): Start where nothing runs, else Pause or Resume
-const playPause = () => (running ? setPaused(!paused) : $("go").disabled ? undefined : go());
-$("railSend").onclick = playPause;
+// ai: the rail's button, Space and K (a video player's play and pause until 2026-11-27): Start where nothing runs, else Stop
+const startStop = () => { if (running) { stop(); showReady(); } else if (!$("go").disabled) go(); };
+$("railSend").onclick = startStop;
 // ai: The selection (2026-10-23; until then a pick replaced the last): items added by each pick, drop or share, in
 // ai: order, each a file or a folder with its entries under its own name (sim/ob.mjs bundle's), so files and folders mix.
 // ai: The payload is their bundle (one file alone is itself, else one tar). An item already listed is not added again
@@ -963,8 +969,9 @@ for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEve
 $("fs").onclick = enterFull;
 // ai: the sidebar collapser (ui.mjs): <main> grows, and the ResizeObserver re-picks as for Fullscreen
 collapser($("collapse"), "send:collapsed");
-// ai: The column's floor (the PC's RowFloor): the sending row, Stop, Resume and Fullscreen, each its label's width, with
-// ai: no word broken, beside the pane's scrollbar (shown once the folds overflow it) and inside the column's border.
+// ai: The column's floor (the PC's RowFloor): the sending row, Start or Pause (the longer) and Fullscreen, each its
+// ai: label's width, with no word broken, beside the pane's scrollbar (shown once the folds overflow it) and inside the
+// ai: column's border (Stop, Resume and Fullscreen until 2026-11-28: Resume a button gone with Pause on 2026-11-27).
 // ai: Without the scrollbar's room the row had 1 px to spare in the default column on Linux, and Fullscreen wrapped
 // ai: to a second row under Windows' 17 px scrollbar.
 function rowFloor() {
@@ -972,7 +979,7 @@ function rowFloor() {
   const c = (rowFloor.ctx ??= document.createElement("canvas").getContext("2d"));
   c.font = `${b.fontStyle} ${b.fontWeight} ${b.fontSize} ${b.fontFamily}`;
   const w = (label) => c.measureText(label).width + parseFloat(b.paddingLeft) + parseFloat(b.paddingRight);
-  return Math.ceil(w("Stop") + w("Resume") + w("Fullscreen") + 2 * (parseFloat(row.columnGap) || 0) + parseFloat(side.paddingLeft) + parseFloat(side.paddingRight)
+  return Math.ceil(Math.max(w("Start"), w("Pause")) + w("Fullscreen") + (parseFloat(row.columnGap) || 0) + parseFloat(side.paddingLeft) + parseFloat(side.paddingRight)
     + scrollbarRoom($("pane")) + (parseFloat(getComputedStyle($("col")).borderRightWidth) || 0));
 }
 sideResizer("send:side", rowFloor, "send:collapsed");   // ai: the column's edge dragged to resize it (2026-10-05); <main> re-picks as for a resized window
@@ -983,7 +990,7 @@ main.addEventListener("click", () => {
   if (document.body.classList.contains("full") && !fsElement()) leaveFull();
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("full")) leaveFull(); });
-// ai: Keys as video players have them (2026-10-23): Space, K or the media key play and pause (playPause), F full screen
+// ai: Keys as video players have them (2026-10-23): Space, K or the media play key Start and Stop (startStop), F full screen
 // ai: and back (Escape leaves, above), the media key Stop stops, Ctrl+O (Cmd+O) adds files where files are sent. None
 // ai: while a dialog is open or a menu or text field has the keys, nor with a modifier but Ctrl+O's, nor as a held key
 // ai: repeats; Space on a focused button is the hotkey, not a press of that button.
@@ -999,7 +1006,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (key === " " || key === "k" || key === "MediaPlayPause") { e.preventDefault(); playPause(); }
+  if (key === " " || key === "k" || key === "MediaPlayPause") { e.preventDefault(); startStop(); }
   else if (key === "f") { e.preventDefault(); if (document.body.classList.contains("full")) leaveFull(); else enterFull(); }
   else if (key === "MediaStop" && running) { e.preventDefault(); stop(); showReady(); }
 });
@@ -1019,13 +1026,14 @@ $("fps").addEventListener("change", () => sendClock());
 // ai: and 1/2 (6/7 and 3/4 on one from 2026-11-17 to 11-22, while their tails carried the pilots), each label the bare
 // ai: count as FPS's; kept as the other settings (send:<id>). A release tells the worker the four, which applies them
 // ai: from the next frame it makes; every start sends them too.
-const REFRESH = ["refresh67", "refresh34", "refresh23", "refresh12"];
+const REFRESH = ["refresh845", "refresh823", "refresh67", "refresh34", "refresh23", "refresh12"];   // ai: a slider a tier, inner first (sim/ob.mjs TIER_RATES)
 const refreshOf = () => everyOf(REFRESH.map((id) => $(id).value));
 // ai: the sender's clock every frame's word states (src/fmt.h, 2026-11-22): the FPS asked and the largest Refresh delay
 const clockOf = () => [Math.max(1, Math.min(240, Math.round(+$("fps").value) || 60)), Math.max(...refreshOf())];
 const sendClock = () => { const k = clockOf(); sw?.postMessage({ type: "clock", clock: k }); if (genc && gcfg) genc.setClock(...k).catch(gpuGiveUp); };
 const showRefresh = () => { const e = refreshOf(); REFRESH.forEach((id, g) => { $(`${id}Out`).textContent = `${e[g]}`; }); };
 for (const id of REFRESH) {
+  $(id).max = String(REFRESH_MAX);   // ai: the word's largest delay (src/fmt.h OB_FMT_DELAY_MAX; send.html's max the same)
   $(id).addEventListener("input", showRefresh);
   $(id).addEventListener("change", () => { showRefresh(); sw?.postMessage({ type: "refresh", every: refreshOf() }); sendClock(); });
 }
@@ -1209,7 +1217,7 @@ showMargin();
 for (const d of document.querySelectorAll("#settings>details")) remember(d, `send:${d.id}`);
 paintSurround();
 showReady();
-if (URLP.has("auto")) begin();
+if (URLP.has("auto")) go();
 // ai: what was shared or opened with the app, once the page is set up (takeShared above)
 takeShared().catch((e) => console.error("sender: the shared files could not be read:", e));
 if ("launchQueue" in window) window.launchQueue.setConsumer(async (params) => {

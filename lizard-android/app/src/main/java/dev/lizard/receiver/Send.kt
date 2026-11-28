@@ -155,7 +155,7 @@ class SendState(private val a: MainActivity) {
         runDisplay = !on
         if (on) { a.main.removeCallbacks(exportPoll); a.main.post(exportPoll); return }
         a.main.removeCallbacks(exportPoll)
-        shown = false; placed = false
+        shown = false
         vsynced = Build.VERSION.SDK_INT >= 33
         screenFor(true)
         reconfigure()
@@ -203,7 +203,7 @@ class SendState(private val a: MainActivity) {
         val est = SendRows.exportEstimate(cycles, bytes, codes * runCatching { Native.blocksFor(subch) }.getOrDefault(0), codes.toLong() * side * side)
         return if (est > 0) Readout.bytes(est) else ""
     }
-    // ai: The format's size (2026-10-02), the web sender's slider (send.html #blocks): a version 1 to 67 (16
+    // ai: The format's size (2026-10-02), the web sender's slider (send.html #blocks): a version 1 to 96 (16
     // ai: sub-channels a step, Ladder.STEP), painted as set whatever the square (the web's too), Ladder.VERSION_DEFAULT
     // ai: (30, 480 sub-channels) unless chosen; no auto since 2026-11-07 (0 was the largest the square held: a kept 0 reads as the
     // ai: default); kept, as the web's #subch is ("sendVersion" since the versions went to 16 sub-channels, 2026-10-29:
@@ -240,11 +240,19 @@ class SendState(private val a: MainActivity) {
     // ai: MARGIN_MAX at most, MARGIN_DEFAULT unless set; kept (sendMargin). Not painted: the box keeps it round the code's
     // ai: surface (CodeBox), as the desktop's presenter keeps it round the frame.
     var margin by mutableStateOf(prefs.getInt("sendMargin", MARGIN_DEFAULT).coerceIn(Ladder.QUIET, MARGIN_MAX))
-    // ai: Refresh (2026-11-17, the desktop's; lizard-ui rateRefreshSettings; Rate refresh of 2026-11-12 before): each code
+    // ai: Refresh (2026-11-17, the desktop's; lizard-ui Band since 2026-11-27, rateRefreshSettings before; Rate refresh of 2026-11-12 before): each code
     // ai: rate's delay, its blocks new every n-th picture, 6/7, 3/4, 2/3, 1/2, 1 to REFRESH_MAX; handed
     // ai: to the sender as it is made and at each change, kept
     // ai: (sendRates, "a,b,c,d"; sendRefresh until 2026-11-16, the Refresh fold's key too, unread since)
     var refresh by mutableStateOf(refreshOf(prefs.getString("sendRates", null)))
+    // ai: the Band's shares (2026-11-27, lizard-ui Band's hints; the desktop's): six thousandths, null the default
+    // ai: senders' layout, kept ("sendShares"); taken at the next configure, at once while sending
+    var shares by mutableStateOf(sharesOf(prefs.getString("sendShares", null)))
+    fun chooseShares(p: IntArray?) {
+        if (p?.contentEquals(shares) == true || (p == null && shares == null)) return
+        shares = p?.copyOf(); prefs.edit().putString("sendShares", sharesText(p)).apply()
+        unsettled = true; settle()
+    }
     // ai: Developer Tools' Seed (2026-11-14, lizard-ui seedSetting): a file's schedule drawn from it at each Start (txSeed,
     // ai: before the first frame), so a send can be repeated; "" a random one each send; kept (sendSeed)
     var seed by mutableStateOf(prefs.getString("sendSeed", null) ?: "")
@@ -269,15 +277,11 @@ class SendState(private val a: MainActivity) {
     // ai: that margin a share of the box's height (CodeBox's padding round the surface)
     val edgeShare get() = past / (sideModules + 2 * past)
     var phase by mutableStateOf<Phase>(Phase.Idle)
-    // ai: Paused (2026-10-02): nothing presented, the run
-    // ai: kept, the last picture left on screen (a receiver holds what it has); a resume presents at once (tick)
-    var paused by mutableStateOf(false)
     var stats by mutableStateOf(Stats())
 
     private var h = 0L
     private var surface: Surface? = null
     var shown by mutableStateOf(false)   // ai: a picture has been presented on this surface (Send.kt CodeBox's overlay)
-    private var placed = false           // ai: and placed for the surface's current size (a post sets the ring's geometry)
     private var room = 0
     private var configured = 0          // ai: the room the sender was last configured for
     private var due = 0L
@@ -441,7 +445,6 @@ class SendState(private val a: MainActivity) {
         brightness = if (b <= 0) 0 else b.coerceAtMost(100)
         if (phase == Phase.On) a.window.let { w -> w.attributes = w.attributes.apply { screenBrightness = brightnessOverride } }
     }
-    fun pause(p: Boolean) { if (phase == Phase.On) paused = p }
     // ai: what the code offers at most, KB/s: blocks a frame x 460 B x pictures a second x the share of blocks new in a
     // ai: frame (Refresh's repeats carry none: the stats' fresh, 1 before them); null before the first configure
     val capacityKBs get() = if (picked > 0) codes * (if (stats.blocks > 0) stats.blocks else Native.blocksFor(picked)) * Ladder.PAYLOAD.toDouble() * rate * stats.fresh / 1000 else null
@@ -458,7 +461,7 @@ class SendState(private val a: MainActivity) {
         prefs.edit().putString("sendRates", refreshText(refresh)).apply()
         refreshNow()
     }
-    private fun refreshNow() { if (h != 0L) { Native.txRefresh(h, refresh[0], refresh[1], refresh[2], refresh[3]); Native.txColours(h, ink, paper) } }
+    private fun refreshNow() { if (h != 0L) { Native.txRefresh(h, refresh[0], refresh[1], refresh[2], refresh[3], refresh[4], refresh[5]); Native.txColours(h, ink, paper) } }
     // ai: one code's room in the view, px: the box's height, or its width's share where that is less
     private fun roomOf() = min((vw / frameAspect).toInt(), vh)   // ai: the surface holds the frame alone
     // ai: the column's edge let go (2026-10-05): configured again for the box it left
@@ -517,7 +520,7 @@ class SendState(private val a: MainActivity) {
         if (runPlay) {
             val st = stream ?: return
             phase = Phase.Preparing
-            shown = false; placed = false
+            shown = false
             goPlay(st)
             return
         }
@@ -526,7 +529,7 @@ class SendState(private val a: MainActivity) {
         // ai: Largest file: an export of a file past it refused, by the file's own size (before compression)
         if (runExport && b != null) exportTooLarge(b.size, exportLimit)?.let { phase = Phase.Error(it); return }
         phase = Phase.Preparing
-        shown = false; placed = false
+        shown = false
         // ai: the file's transfer still being made (or its make let go): Start waits for it
         if (!test && made == 0L) { if (!makingNow) make(); startWhenMade = true; return }
         go()
@@ -616,8 +619,8 @@ class SendState(private val a: MainActivity) {
         if (makingNow) dropMade()   // ai: Stop while the file is made stops the make (2026-11-16; it ran on before)
         startWhenMade = false
         if (phase == Phase.On || phase == Phase.Preparing) phase = Phase.Idle
-        shown = false; placed = false
-        stats = Stats(); paused = false
+        shown = false
+        stats = Stats()
         screenFor(false)
     }
 
@@ -630,7 +633,7 @@ class SendState(private val a: MainActivity) {
         val subch = Ladder.STEP * (pm?.blocks ?: blocks)
         val threads = min(4, maxOf(1, Runtime.getRuntime().availableProcessors() - 2))
         val err = Native.txConfigure(h, subch, Ladder.span(pm?.ring ?: ringIndex), fps, threads, if (pm != null) 0 else when (painter) { "cpu" -> 0; "gpu" -> 1; else -> 2 },
-            assets, pm?.codes ?: codes, gap, vsynced, vsyncOn)
+            assets, pm?.codes ?: codes, gap, vsynced, vsyncOn, if (pm != null) null else shares?.copyOf())
         if (err.isNotEmpty()) { phase = Phase.Error(err); stop(); return }
         configured = maxOf(1, room)
         picked = subch
@@ -661,15 +664,13 @@ class SendState(private val a: MainActivity) {
     internal val holder = object : SurfaceHolder.Callback {
         override fun surfaceCreated(hd: SurfaceHolder) { surface = hd.surface }
         override fun surfaceChanged(hd: SurfaceHolder, format: Int, w: Int, hh: Int) {
-            if (w != vw || hh != vh) placed = false   // ai: a picture placed for this size wanted, paused or not
             surface = hd.surface; vw = w; vh = hh
             // ai: not while the column's edge is being dragged: the code's box changes every frame of it (resized after)
             if (phase == Phase.On && roomOf() != configured && !a.sideDragging) reconfigure()
         }
         // ai: the view detached (the code's box moved between full screen and the page, 2026-10-27) destroys its surface,
         // ai: and the ring's child surface went with it while posts went on into it, the code black on the page
-        // ai: the next surface shows a picture even while paused (tick, tickVsync), the file's look over it until then
-        override fun surfaceDestroyed(hd: SurfaceHolder) { surface = null; shown = false; placed = false; if (h != 0L) Native.txSurfaceGone(h) }
+        override fun surfaceDestroyed(hd: SurfaceHolder) { surface = null; shown = false; if (h != 0L) Native.txSurfaceGone(h) }
     }
 
     // ai: each frame callback (the window's queue): the next painted frame when one is due at the asked rate (half a vsync
@@ -677,11 +678,8 @@ class SendState(private val a: MainActivity) {
     private fun tick(t: Long) {
         val period = 1_000_000_000L / fps
         val s = surface
-        // ai: paused: presented at once on a resume; a surface with no picture placed for its size (the paused page's, or
-        // ai: one resized under it: the column folded) takes one
-        if (paused && placed) due = 0L
-        else if (s != null && configured > 0 && t >= due - 4_000_000L) {
-            if (Native.txPresent(h, s)) { due = if (due == 0L || t - due > period) t + period else due + period; shown = true; placed = true }
+        if (s != null && configured > 0 && t >= due - 4_000_000L) {
+            if (Native.txPresent(h, s)) { due = if (due == 0L || t - due > period) t + period else due + period; shown = true }
         }
         pollStats(t)
     }
@@ -703,16 +701,13 @@ class SendState(private val a: MainActivity) {
         val perV = if (vsyncNs > 0) askedNs.toDouble() / vsyncNs else 0.0
         val per = Math.round(perV)
         val periodNs = if (per >= 1 && vsyncNs > 0 && abs(perV - per) <= 0.01 * per) per * vsyncNs else askedNs
-        // ai: paused, as the window's queue (tick): nothing posted once this surface shows a picture placed for its size
-        if (paused && placed) { due = 0L; lastTimeline = tls.lastOrNull()?.expectedPresentationTimeNanos ?: lastTimeline }
-        else for (tl in tls) {
-            if (paused && placed) break
+        for (tl in tls) {
             val t = tl.expectedPresentationTimeNanos
             if (t <= lastTimeline) continue
             lastTimeline = t
             if (s == null || configured <= 0 || t + vsyncNs / 2 < due) continue
             when (Native.txPost(h, s, tl.vsyncId, t, vsyncNs, vw, vh)) {
-                1 -> { due = if (due == 0L || t - due > periodNs) t + periodNs else due + periodNs; shown = true; placed = true }
+                1 -> { due = if (due == 0L || t - due > periodNs) t + periodNs else due + periodNs; shown = true }
                 0 -> due = t + periodNs
                 else -> { toWindowQueue(runCatching { JSONObject(Native.txPostStats(h)).optString("error") }.getOrDefault("")); return }
             }
@@ -783,7 +778,8 @@ class SendState(private val a: MainActivity) {
 }
 
 // ai: Send on the phone (the screen is ../lizard-ui's SendScreen): the sender's state (SendState), the phone's settings
-// ai: (Brightness, no Fullscreen: a send running is the whole screen, a tap at the left edge its rail, Back stops it),
+// ai: (Brightness, no Fullscreen: a send running is the whole screen, a tap at the left edge its rail, Back or the
+// ai: rail's Stop stops it),
 // ai: the code's box (CodeBox: the code painted into a SurfaceView, or the upload in Compose), the power-saving question
 internal class AndroidSend(private val a: MainActivity) : SendHost {
     private val s get() = a.send
@@ -795,26 +791,30 @@ internal class AndroidSend(private val a: MainActivity) : SendHost {
     override fun goOther() = a.go(Screen.Receive)
     override val on get() = s.phase == SendState.Phase.On
     override val busy get() = on || s.phase == SendState.Phase.Preparing
-    override val paused get() = s.paused
     override val canStart get() = s.phase != SendState.Phase.Preparing && (if (s.playing) s.stream != null else (s.test || s.ready))
-    override fun start() = s.start()
+    override fun start() { columnShown = false; s.start() }
     override fun stop() = s.stop()
-    override fun pause(on: Boolean) = s.pause(on)
-    override val pauseShown get() = s.paused
     // ai: what goes as elements from Start until Stop (lizard-ui SendRows.details, 2026-11-07; the state line "Sending
     // ai: <name>, <compressed> (<raw> raw)" over the rate before): the name, a spinner while it is made, Size, Files,
-    // ai: Speed (the rate the code carries, none while paused), and with Show statistics on (Receive's setting)
+    // ai: Speed (the rate the code carries), and with Show statistics on (Receive's setting)
     // ai: Compressed, Pass and Pass time; what went wrong in red; a spinner while a pick is walked
     override val details: Details? get() {
         s.exportDetails?.let { return it }
         val preparing = s.phase == SendState.Phase.Preparing
-        if (!preparing && !on) return null
+        // ai: before Start too (2026-11-28): what Start would send, the stream file's or the pick's (the bundle's
+        // ai: name, its size and files, made at the pick), every figure blank until a run
+        val run = preparing || on
         // ai: a stream's file is the one it carries (its meta.json's), its rate the sender's
         val st = s.stream?.meta?.takeIf { s.playing }
-        if (st != null) return SendRows.details(st.name, st.test, preparing, st.length, 0, 1, if (on && !s.paused) s.stats.offeredKBs else 0.0, s.stats.pass, s.stats.cycle,
-            a.settings.stats == "on")
-        return SendRows.details(s.name, s.test, preparing, s.size, s.compressed, s.choice?.takeIf { it.single == null }?.files ?: 1,
-            if (on && !s.paused) s.stats.offeredKBs else 0.0, s.stats.pass, s.stats.cycle, a.settings.stats == "on")
+        // ai: no block for the test stream on the phone, Show statistics or not (2026-11-27)
+        if (st?.test ?: s.test) return null
+        val stats = a.settings.stats == "on"
+        val pass = if (run) s.stats.pass else 0.0
+        val cycle = if (run) s.stats.cycle else 0.0
+        if (st != null) return SendRows.details(st.name, st.test, preparing, st.length, 0, 1, if (on) s.stats.offeredKBs else 0.0, pass, cycle, stats)
+        if (!run && s.choice == null) return null
+        return SendRows.details(s.name, s.test, preparing, s.size, if (run) s.compressed else 0, s.choice?.takeIf { it.single == null }?.files ?: 1,
+            if (on) s.stats.offeredKBs else 0.0, pass, cycle, stats)
     }
     override val error get() = (s.phase as? SendState.Phase.Error)?.why ?: ""
     override fun clearError() { if (s.phase is SendState.Phase.Error) s.phase = SendState.Phase.Idle }
@@ -832,12 +832,13 @@ internal class AndroidSend(private val a: MainActivity) : SendHost {
         val vBlocks = sm?.blocks ?: s.blocks
         val vCodes = sm?.codes ?: s.codes
         val vFps = sm?.fps ?: s.rate
+        // ai: the slider sets the format's size (its version, sub-channels / 16); its title the blocks that size carries,
+        // ai: Blocks or Density and the ring's names by Show statistics (lizard-ui SendRows, 2026-11-07); in the Band
+        // ai: since 2026-11-28 (Code's first row before), over the band its blocks split
+        val density = greyedUnless(!held, Slide(SendRows.blocksTitle(stats), SendRows.blocksText(Native.blocksFor(Ladder.STEP * vBlocks), stats), vBlocks.toFloat(),
+            Ladder.VERSION_MIN.toFloat()..Ladder.VERSION_MAX.toFloat(), Ladder.VERSION_MAX - Ladder.VERSION_MIN - 1, { s.settle() }) { v -> s.chooseBlocks(v.roundToInt()) })
         return mapOf(
         FoldKey.SendCode to listOfNotNull(
-            // ai: the slider sets the format's size (its version, sub-channels / 16); its title the blocks that size
-            // ai: carries, Blocks or Density and the ring's names by Show statistics (lizard-ui SendRows, 2026-11-07)
-            greyedUnless(!held, Slide(SendRows.blocksTitle(stats), SendRows.blocksText(Native.blocksFor(Ladder.STEP * vBlocks), stats), vBlocks.toFloat(),
-                Ladder.VERSION_MIN.toFloat()..Ladder.VERSION_MAX.toFloat(), Ladder.VERSION_MAX - Ladder.VERSION_MIN - 1, { s.settle() }) { v -> s.chooseBlocks(v.roundToInt()) }),
             greyedUnless(!held, ChipChoice("Ring", sm?.ring ?: s.ringIndex, SendRows.rings(stats)) { s.chooseRing(it) }),
             // ai: one code, or two side by side for a receiver's 2:1 crop (the web's #codes)
             greyedUnless(!held, ChipChoice("Codes", vCodes, SendRows.CODES) { s.chooseCodes(it) }),
@@ -851,15 +852,19 @@ internal class AndroidSend(private val a: MainActivity) : SendHost {
                 { marginDrag?.let { s.chooseMargin(it) }; marginDrag = null }) { v -> marginDrag = v.roundToInt() },
             // ai: the code's ink and paper (lizard-ui Colours, 2026-11-16), applied at once (a stream's too)
             Colours(s.ink, s.paper) { i, p -> s.chooseColours(i, p) }),
-        // ai: FPS (chips with VSync on, a slider off), then Refresh's delays, a slider a code rate (lizard-ui
-        // ai: rateRefreshSettings); a stream's greyed
-        FoldKey.SendRefresh to (listOf(
+        // ai: the Band (lizard-ui Band, 2026-11-27, the desktop's; Refresh's FPS and six sliders before): FPS (chips with
+        // ai: VSync on, a slider off) over the frame's band, each code rate's region its share of the layout painted (the
+        // ai: default senders' or the shares typed, SendState.shares), its hints typed in tenths of a percent, its Refresh
+        // ai: delay a region of the Refresh band under it; a stream's greyed at its own
+        FoldKey.SendRefresh to listOf(Band(
             if (s.vsyncOn) ChipChoice("FPS", vFps, (SendRows.FPS + vFps).distinct().map { it to "$it" }) { s.chooseRate(it) }
-            else Slide("FPS", "$vFps", vFps.toFloat(), 1f..60f, 58, { s.settle() }) { v -> val r = v.roundToInt(); if (r != s.rate) s.chooseRate(r, now = false) }) +
-            rateRefreshSettings(s.refresh) { r, v -> s.chooseRefresh(r, v) }).map { if (held) greyed(it) else it },
-        // ai: Control (2026-11-18; Stream that day until renamed; lizard-ui controlSettings)
+            else Slide("FPS", "$vFps", vFps.toFloat(), 1f..60f, 58, { s.settle() }) { v -> val r = v.roundToInt(); if (r != s.rate) s.chooseRate(r, now = false) },
+            s.refresh, vBlocks, if (sm != null) null else s.shares, chooseShares = { s.chooseShares(it) }, density = density) { r, v -> s.chooseRefresh(r, v) }
+            .let { if (held) greyed(it) else it }),
+        // ai: Control (2026-11-18; Stream that day until renamed; lizard-ui controlSettings; its Test stream Developer
+        // ai: Tools' since 2026-11-27)
         FoldKey.SendControl to controlSettings(s.test, s.source, s.export, s.cycles, if (s.export && s.canExport) s.exportSize else "", s.exportLimit, s.hideCodes, s.canExport, busy,
-            { s.chooseTest(it) }, { s.chooseSource(it) }, { s.chooseExport(it) }, { s.chooseCycles(it) }, { s.chooseExportLimit(it) }, { s.chooseHideCodes(it) }),
+            { s.chooseSource(it) }, { s.chooseExport(it) }, { s.chooseCycles(it) }, { s.chooseExportLimit(it) }, { s.chooseHideCodes(it) }),
         FoldKey.SendPerformance to listOf(
             // ai: GPU acceleration (2026-11-16; Encoder, GPU and CPU, before: the CPU prepares a file's source blocks either way, the
             // ai: GPU paints and makes each frame's blocks where it is on): with nothing chosen the setting stays auto and the
@@ -877,13 +882,18 @@ internal class AndroidSend(private val a: MainActivity) : SendHost {
     private val stats get() = a.settings.stats == "on"
     override val tools: List<Setting> get() = listOf(
         ChipChoice("Show statistics", a.settings.stats, listOf("on" to "On", "off" to "Off")) { a.change(a.settings.copy(stats = it)) },
+        testStreamSetting(s.test, busy) { s.chooseTest(it) },
         seedSetting(s.seed) { s.chooseSeed(it) })
     override val readout get() = sendLab(s).takeIf { it.isNotEmpty() }?.let { Code(it) }
-    // ai: While a send runs the code is the whole screen (2026-10-26): the code alone, the bars hidden (SendState.screenFor);
-    // ai: the page only while paused; the collapser over it pauses and opens the page with the column
-    override val alone get() = on && !s.paused && !s.blind
+    // ai: While a send runs the code is the whole screen (2026-10-26): the code alone, the bars hidden (SendState.screenFor),
+    // ai: a tap near its left edge showing the rail over it (lizard-ui Send.kt CodeAlone: the opener, Pause, the rate, Home); the page
+    // ai: while none runs
+    // ai: the column opened over a send (the rail's opener, leaveCodeAlone, 2026-11-28): the code beside it, the send
+    // ai: going on, until the column is collapsed again (the code alone once more) or the next Start
+    private var columnShown by mutableStateOf(false)
+    override val alone get() = on && !s.blind && !(columnShown && !a.isOpen("collapsed"))
+    override val leaveCodeAlone: (() -> Unit) = { columnShown = true; if (a.isOpen("collapsed")) a.toggle("collapsed") }
     override val edgeTap = true
-    override fun leaveCodeAlone() { s.pause(true); if (a.isOpen("collapsed")) a.toggle("collapsed") }
     override val codePadding = 16.dp
     // ai: the code alone's page the code's paper while the code shows (its box is the paper in every layout; the
     // ai: landscape column's margin stays the page's white, as the 16 dp round the box)

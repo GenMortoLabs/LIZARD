@@ -268,9 +268,12 @@ FN(jstring, txPrepare)(JNIEnv* e, jclass, jlong h, jstring assets) {
 // ai: in modules, painters) and where (painter: 0 the CPU, 1 the GPU, 2 auto; assets: the GPU's kernels and tables): ""
 // ai: or the refusal. A presenter running on this sender shows the last picture until the new format's first is painted.
 FN(jstring, txConfigure)(JNIEnv* e, jclass, jlong h, jint subch, jint span, jint fps, jint codes, jint gap, jint threads, jint painter,
-                         jstring assets) {
+                         jstring assets, jint psk45, jint psk23, jintArray shares) {
   lizard::TxFormat f;
-  f.subch = subch; f.span = span; f.fps = fps; f.codes = codes; f.gap = gap; f.threads = threads; f.painter = painter;
+  // ai: psk45, psk23: the 8-PSK 4/5 and 2/3 tiers' shares in thousandths (0 none), -1 the default senders'; shares: a
+  // ai: sender's own six (the Band's, thousandths), null none
+  f.subch = subch; f.span = span; f.fps = fps; f.codes = codes; f.gap = gap; f.threads = threads; f.painter = painter; f.psk45 = psk45; f.psk23 = psk23;
+  if (shares && e->GetArrayLength(shares) == 6) { jint s[6]; e->GetIntArrayRegion(shares, 0, 6, s); for (int i = 0; i < 6; i++) f.shares[i] = s[i]; }
   f.assets = str(e, assets);
   // ai: the frames stay on the device for the presenter (no host copies), a second of them ahead within 256 MB, the
   // ai: swapchain's images + 1 of margin (2026-10-07)
@@ -292,11 +295,12 @@ FN(jstring, txConfigure)(JNIEnv* e, jclass, jlong h, jint subch, jint span, jint
   return jstr(e, r);
 }
 
-// ai: Refresh (Sender::setRefresh, 2026-11-17; Rate refresh 2026-11-12): the delays of the code rates 6/7, 3/4, 2/3 and
-// ai: 1/2, their blocks new in every a-th, b-th, c-th and d-th picture (1 to refresh::MAX, core/tx/refresh.h, each its own slider),
-// ai: the picture before's repeated between; from the next frame made, kept across configures
-FN(void, txRefresh)(JNIEnv*, jclass, jlong h, jint a, jint b, jint c, jint d) {
-  const int every[4] = {a, b, c, d};
+// ai: Refresh (Sender::setRefresh, 2026-11-17; Rate refresh 2026-11-12): the delays of the code rates 8-PSK 4/5, 8-PSK
+// ai: 2/3, 6/7, 3/4, 2/3 and 1/2, their blocks new in every e-th, g-th, a-th, b-th, c-th and d-th picture (1 to
+// ai: refresh::MAX, core/tx/refresh.h, each its own slider), the picture before's repeated between; from the next frame
+// ai: made, kept across configures
+FN(void, txRefresh)(JNIEnv*, jclass, jlong h, jint e, jint g, jint a, jint b, jint c, jint d) {
+  const int every[OB_TIERS] = {e, g, a, b, c, d};
   std::lock_guard<std::mutex> l(tx(h)->mu);
   tx(h)->s->setRefresh(every);
 }
@@ -310,7 +314,7 @@ FN(jboolean, txSeed)(JNIEnv*, jclass, jlong h, jint seed) {
 
 // ai: The blocks a frame of subch sub-channels carries under the default senders' layout (src/lizard_phy.h lizard_blocks_for),
 // ai: for the Blocks slider's figures before a configure
-FN(jint, blocksFor)(JNIEnv*, jclass, jint subch) { return lizard_blocks_for(subch); }
+FN(jint, blocksFor)(JNIEnv*, jclass, jint subch) { return lizard_blocks_for(subch, 1); }
 
 // ai: A painted frame's side in pixels, a symbol and its quiet zone (sender.h side()), for an export's size before it
 // ai: is made; 0 where subch and span are no format
@@ -444,7 +448,6 @@ FN(void, presentScaling)(JNIEnv*, jclass, jlong p, jint how) {
   if (p && how >= 0 && how <= 2) pr(p)->setScaling(static_cast<lizard::Scaling>(how));
 }
 FN(void, presentSize)(JNIEnv*, jclass, jlong p, jfloat size, jfloat edge) { if (p) pr(p)->setSize(size, edge); }
-FN(void, presentPause)(JNIEnv*, jclass, jlong p, jboolean on) { if (p) pr(p)->setPaused(on == JNI_TRUE); }
 // ai: presenter.h stats(): the last second's window as JSON
 FN(jstring, presentStats)(JNIEnv* e, jclass, jlong p) { return jstr(e, p ? pr(p)->stats() : std::string()); }
 FN(void, presentStop)(JNIEnv*, jclass, jlong p) { delete reinterpret_cast<Pres*>(p); }

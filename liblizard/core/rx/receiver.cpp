@@ -18,6 +18,7 @@
 #include "codec.h"
 extern "C" {
 #include "fmt.h"
+#include "lizard_phy.h"
 }
 #include "pool.h"
 #include "xfer_rx.h"
@@ -37,12 +38,13 @@ extern "C" {
 namespace {
 // ai: a frame's word for the stats: its version and counts (and the ring it was read in), the sender's clock (fps, 0 a
 // ai: still; delay, its places' largest)
-nlohmann::json wordJson(int version, const int count[4], int ring, int fps, int delay) {
-  return {{"version", version}, {"ring", ring}, {"count", nlohmann::json::array({count[0], count[1], count[2], count[3]})}, {"fps", fps}, {"delay", delay}};
+nlohmann::json wordJson(int version, const int count[OB_TIERS], int ring, int fps, int delay) {
+  return {{"version", version}, {"ring", ring}, {"count", nlohmann::json(std::vector<int>(count, count + OB_TIERS))}, {"fps", fps}, {"delay", delay}};
 }
 // ai: the last word read's configuration for the series' head: its index (src/fmt.h ob_fmt_index) plus 1, 0 where it is
 // ai: none; a statistic: no frame is decoded by it
-int cfgOf(int version, const int count[4]) { return (int)(ob_fmt_index(version, count) + 1); }
+// ai: past 2^32 since the 8-PSK tier (OB_FMT_CONFIGS): a double holds it exactly
+double cfgOf(int version, const int count[OB_TIERS]) { return (double)(ob_fmt_index(version, count) + 1); }
 }  // namespace
 
 namespace lizard {
@@ -111,7 +113,7 @@ struct Stamps {
   }
   // ai: Receiver::series: the version, then the rows captured after sinceMs, oldest first (the series is in the order
   // ai: the results came, which on the CPU's pool is not always the captures')
-  std::vector<double> since(int version, double sinceMs) const {
+  std::vector<double> since(double version, double sinceMs) const {
     std::vector<const std::array<double, 8>*> rows;
     for (auto& r : series) if (r[0] > sinceMs) rows.push_back(&r);
     std::stable_sort(rows.begin(), rows.end(), [](const std::array<double, 8>* a, const std::array<double, 8>* b) { return (*a)[0] < (*b)[0]; });
@@ -224,7 +226,7 @@ class GpuReceiver : public Receiver {
   // ai: push holds it shared around an enqueue and its staging; the decoder thread holds it exclusive while a plan
   // ai: clears the lanes and rebuilds the ring, so no enqueue is under way on a ring that goes
   std::shared_mutex planMu;
-  int lastCfg = 0;                        // ai: the last word read's configuration (cfgOf), 0 none: the series' head
+  double lastCfg = 0;                     // ai: the last word read's configuration (cfgOf), 0 none: the series' head
   int batchSize = 1;                      // ai: the batcher's size as the decoder thread last read it (push is another thread)
   std::atomic<int> cap{0};                // ai: Receiver::batchCap, set by the caller's thread and read by the decoder's; 0 for none
   // ai: camera buffers waiting for their ingest to finish before release: (timeline value, tag)
@@ -338,7 +340,7 @@ bool GpuReceiver::build(std::string& why) {
     if (!cfg.cacheDir.empty()) dv->loadCache(cfg.cacheDir + "/pipeline.cache");
     return dv;
   };
-  const bool ok = buildTrialled(d, make, readDir(cfg.assets), variants, budget, *forms, log, why);
+  const bool ok = buildTrialled(d, make, readDir(cfg.assets), variants, budget, *forms, log, why, cfg.smart);
   dev = std::move(d.dev);
   if (!ok) return false;
   auto c = CameraIngest::create(*dev, readDir(cfg.assets));
@@ -750,7 +752,7 @@ void GpuReceiver::forget(const std::string& root) { xfer->forget(root); }
 // ai: frame is lost, never queued; each worker decodes blind on its own decoder, each frame on its own; a frame's
 // ai: verified blocks go into the transfer one frame at a time. The camera's buffer is handed
 // ai: back inside push, once the crop is copied.
-constexpr int CPU_NMAX = 1536;   // ai: every picture of the ladder (LIZARD_PICTURES' largest)
+constexpr int CPU_NMAX = LIZARD_N_MAX;   // ai: every picture of the ladder (LIZARD_PICTURES' largest)
 
 class CpuReceiver : public Receiver {
  public:
@@ -815,7 +817,7 @@ class CpuReceiver : public Receiver {
     }
     if (flight.empty()) { for (auto& r : ready) stamps.add(r.second); ready.clear(); }
   }
-  int lastCfg = 0;                        // ai: the last word read's configuration (cfgOf), under mu: the series' head
+  double lastCfg = 0;                     // ai: the last word read's configuration (cfgOf), under mu: the series' head
   // ai: the stats window (a second), and totals; repeat: frames that decoded blocks, none of them new; skips: frames
   // ai: lost to busy workers
   Stamps stamps;
@@ -841,7 +843,7 @@ CpuReceiver::CpuReceiver(const ReceiverConfig& c, std::function<void(uint64_t)> 
     : cfg(c), releaseFn(std::move(release)), gpuWhy(std::move(why)), xfer(std::move(transfer)) {
   auto log = cfg.log ? cfg.log : [](const std::string&) {};
   if (!xfer) xfer = std::make_shared<XferRx>(cfg.storeDir, log);
-  pool = std::make_unique<CpuPool>(CPU_NMAX, 0, cfg.cpuThreads, [this](CpuFrameOut&& o) { done(std::move(o)); }, log);
+  pool = std::make_unique<CpuPool>(CPU_NMAX, 0, cfg.cpuThreads, [this](CpuFrameOut&& o) { done(std::move(o)); }, log, cfg.smart);
   log(std::string("receiver: the C on the CPU, ") + (cpu_simd() ? "vector" : "scalar") + " paths, up to " + std::to_string(pool->ceiling()) + " threads" +
       (gpuWhy.empty() ? "" : " (no GPU decoder: " + gpuWhy + ")"));
 }

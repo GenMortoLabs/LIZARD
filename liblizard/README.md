@@ -28,8 +28,11 @@ bundle and its reader (`Bundle`, `tarEach`, `untar`: `api/tar.cpp`), how several
 
 ## Layers
 
-1. **Format arithmetic.** A format is its size (1 to 67, the version its word states: 16 to 1,072 sub-channels, 16 x
-   the size; a symbol of it carries `liz_blocks_for` blocks, the rate profile's count), a ring (the border: 64, 128 or 256 cells, the 128 by default), the
+1. **Format arithmetic.** A format is its size (1 to 72, the version its word states: 16 to 1,152 sub-channels, 16 x
+   the size; a symbol of it carries `liz_blocks_for` blocks, the default senders' layout's count, and `liz_tiers_for`
+   gives that layout by code rate: each rate's blocks and the slots a block of it takes; `liz_tiers_share` the same at
+   a sender's own shares, thousandths a rate, each rounded to whole blocks, the 6/7 or the largest filling the rest,
+   a rate at 0 given blocks only where no fill exists without them; `liz_tiers_default` the default senders' shares), a ring (the border: 64, 128 or 256 cells, the 128 by default), the
    pictures a second the sender paints (1 to 240, which every frame's word states with its slowest block place's
    Refresh delay, 1 to 30), and one code or two side by side.
    `liz_geometry_of` gives what it paints; `liz_room_for` and `liz_pick` the room a symbol needs on a display and the
@@ -65,7 +68,9 @@ bundle and its reader (`Bundle`, `tarEach`, `untar`: `api/tar.cpp`), how several
    camera stopped once a file is in, one session a data folder, Save replays, the stats and the preview; on a camera
    that can delay a capture (Android's, a GenICam camera on its software trigger) the phase lock (`core/rx/phase_lock`,
    fed from the camera's capture results), on unless `liz_session_phase_lock` turns it off: on, such a camera runs at
-   most 60 captures a second; off, at any rate it lists. Where no lock steers the camera the GPU decoder fills its
+   most 60 captures a second; off, at any rate it lists. The LDPC's learned stop on unless
+   `liz_session_smart_decoding` turns it off (the classical decode: the GPU's every block to its cap, the C's stall
+   rule), a receiver in hand made again at the new setting. Where no lock steers the camera the GPU decoder fills its
    batches (a launch waits for a full batch, half a second at most) rather than launching each frame as it comes.
    Android's hooks: the app's preview surface as the camera's second stream (`liz_session_preview_window`), the PC
    link's decoder "pc" and, process-wide with no session, its link (`liz_link`, `liz_link_pack`, `liz_link_state`) and

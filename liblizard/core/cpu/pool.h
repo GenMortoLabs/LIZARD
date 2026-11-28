@@ -39,8 +39,8 @@ struct CpuFrameOut {
   bool found = false;             // ai: the finder registered a symbol
   int ring = -1, n = 0;           // ai: the ring, and the picture the frame was finished at (0: not finished)
   bool hasWord = false;
-  int version = 0;                // ai: the frame's own word (codec.h cpu_frame_t): its version and its 6/7, 3/4, 2/3 and 1/2 blocks
-  int count[4] = {0, 0, 0, 0};
+  int version = 0;                // ai: the frame's own word (codec.h cpu_frame_t): its version and its six tiers' blocks (src/fmt.h's order)
+  int count[6] = {0, 0, 0, 0, 0, 0};
   int fps = 0, delay = 0;          // ai: the sender's clock its word states (src/fmt.h), 0 where none
   float quad[8] = {};             // ai: the symbol's corners in the crop, TL TR BR BL
   int pilotSubch = 0;             // ai: the pilots (codec.h pilot_*): the sub-channels read (0 none), r and its standard
@@ -53,7 +53,8 @@ class CpuPool {
  public:
   // ai: nmax: the largest picture decoded. ceiling: workers at most (0: the machine's cores). fixed: that many
   // ai: workers always (0: the policy decides). done: called on a worker's thread with each frame it decoded.
-  CpuPool(int nmax, int ceiling, int fixed, std::function<void(CpuFrameOut&&)> done, std::function<void(const std::string&)> log);
+  // ai: smart: the learned LDPC stop (Smart decoding), else the classical stall rule (codec.h cpu_dec_classic)
+  CpuPool(int nmax, int ceiling, int fixed, std::function<void(CpuFrameOut&&)> done, std::function<void(const std::string&)> log, bool smart = true);
   ~CpuPool();
   // ai: The workers stopped and joined (each frame in hand finished, its done() returned); idempotent, the destructor's
   // ai: first step. An owner whose done() reaches back to the pool calls it before it lets go of its pointer.
@@ -77,6 +78,7 @@ class CpuPool {
   void run(Worker* w);
   void grow();
   int nmax_, ceiling_, fixed_;
+  bool smart_ = true;
   std::function<void(CpuFrameOut&&)> done_;
   std::function<void(const std::string&)> log_;
   mutable std::mutex mu_;                       // ai: guards the workers' states and the policy

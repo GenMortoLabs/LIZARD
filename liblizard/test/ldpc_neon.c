@@ -85,7 +85,7 @@ static int16_t pick16(int lim) {
 
 
 static void make_word(ldpc_t *c, double db, uint8_t *data, uint8_t *cw, int8_t *llr) {
-  for (int v = 0; v < c->k; v++) data[v] = v < 3840 ? (uint8_t)(next() & 1) : 0;
+  for (int v = 0; v < c->k; v++) data[v] = v < 3072 ? (uint8_t)(next() & 1) : 0;
   ldpc_encode(c, data, cw);
   const double n0 = pow(10, -db / 10), sc = 0.7 * 2 * sqrt(2) / n0;
   for (int v = 0; v < c->n; v++) {
@@ -94,7 +94,7 @@ static void make_word(ldpc_t *c, double db, uint8_t *data, uint8_t *cw, int8_t *
     if (l < -10) l = -10;
     llr[v] = (int8_t)lrint(8 * l);
   }
-  for (int v = 3840; v < c->k; v++) llr[v] = 127;
+  for (int v = 3072; v < c->k; v++) llr[v] = 127;
 }
 
 int main(int argc, char **argv) {

@@ -40,9 +40,9 @@ object Native {
     @JvmStatic external fun txBytes(h: Long): Long
     @JvmStatic external fun txPrepare(h: Long, assets: String): String
     // ai: painter: 0 the CPU, 1 the GPU, 2 auto; gap: modules between two codes; "" or the refusal
-    @JvmStatic external fun txConfigure(h: Long, subch: Int, span: Int, fps: Int, codes: Int, gap: Int, threads: Int, painter: Int, assets: String): String
+    @JvmStatic external fun txConfigure(h: Long, subch: Int, span: Int, fps: Int, codes: Int, gap: Int, threads: Int, painter: Int, assets: String, psk45: Int, psk23: Int, shares: IntArray?): String
     // ai: Refresh: a new block of the rates 6/7, 3/4, 2/3, 1/2 every a, b, c, d frames (1 to REFRESH_MAX, 30), from the next frame
-    @JvmStatic external fun txRefresh(h: Long, a: Int, b: Int, c: Int, d: Int)
+    @JvmStatic external fun txRefresh(h: Long, e: Int, g: Int, a: Int, b: Int, c: Int, d: Int)
     @JvmStatic external fun txSeed(h: Long, seed: Int): Boolean
     // ai: the code's colours (sender.h setColours): its ink and its paper, 0xRRGGBB; the next frame shown takes them
     @JvmStatic external fun txColours(h: Long, ink: Int, paper: Int)
@@ -79,7 +79,6 @@ object Native {
     // ai: Scaling (2026-11-17, Send's Performance): 0 Bilinear, 1 Lanczos, 2 None (presenter.h Scaling)
     @JvmStatic external fun presentScaling(p: Long, how: Int)
     @JvmStatic external fun presentSize(p: Long, size: Float, edge: Float)
-    @JvmStatic external fun presentPause(p: Long, on: Boolean)
     @JvmStatic external fun presentStats(p: Long): String
     // ai: the picture on screen as grey bytes (presenter.h snapshot), its width and height into wh; null where none
     @JvmStatic external fun presentSnapshot(p: Long, wh: IntArray): ByteArray?

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,7 +47,7 @@ import dev.lizard.readout.Readout
 // ai: Performance; then each screen's Experimental and Developer Tools. Collapsed: the tool screens' column at its rail,
 // ai: one for Receive and Send (2026-11-07; each its own before)
 enum class FoldKey {
-    RecvCamera, RecvPerformance, RecvFiles, RecvExperimental, RecvTools,
+    RecvCamera, RecvPerformance, RecvExperimental, RecvTools,
     SendCode, SendRefresh, SendControl, SendPerformance, SendExperimental, SendTools,
     Collapsed, HomeUnfinished, HomeFiles
 }
@@ -72,6 +74,9 @@ interface ReceiveHost : ToolHost {
     override val kind: ToolKind get() = RECEIVE
     val line: Readout.Line
     val showStats: Boolean
+    // ai: the test stream's block (its name and Speed) drawn with Show statistics on; the phone's never (2026-11-27:
+    // ai: "on mobile; delete the test stream + speed part, that is unnecessary")
+    val testDetails: Boolean get() = true
     val note: String                   // ai: a filing's or a Save's failure; "" none
     fun clearNote() {}                 // ai: its popup's OK
     val running: Boolean
@@ -122,14 +127,17 @@ fun ReceiveScreen(h: ReceiveHost) = BoxWithConstraints {
             if (got) ReceivedPanel(h, Modifier.fillMaxWidth(), column = null)
             // ai: the file camera's choice as Send's phone draws it: a row's room, the items one row scrolling sideways
             else if (up != null) Box(Modifier.fillMaxWidth().height(UPLOAD_ONE_ROW)) { Upload(up.tiles, up.items, up.enabled, row = true, onRemove = up.onRemove, onClear = up.onClear, total = up.total) }
-            else preview(Modifier.fillMaxWidth().heightIn(max = tall), true)
+            else Box(Modifier.fillMaxWidth()) {
+                preview(Modifier.fillMaxWidth().heightIn(max = tall), true)
+                WarnPopup(h, Modifier.align(Alignment.TopCenter))
+            }
             ReceiveSide(h)
         }
     } else {
         // ai: the column's floor, Send's too (columnFloor), so the column is the same on both screens
         // ai: full screen (`alone`, the desktop's): the main area alone, as Send's code (2026-11-13)
         ToolLandscape(h.kind.title, h.folds.open(FoldKey.Collapsed), { h.folds.toggle(FoldKey.Collapsed) }, { h.goHome() },
-            if (h.swapInColumn) swap else null, h.width, columnFloor(h.width), bare = h.alone, mainModifier = h.areaModifier,
+            if (h.swapInColumn) swap else null, h.width, columnFloor(), bare = h.alone, mainModifier = h.areaModifier,
             rail = { ReceiveRail(h) }, side = { ReceiveSide(h, home = true) }) {
             val up = h.upload
             if (got) ReceivedPanel(h, Modifier.fillMaxSize(), column = 576.dp)
@@ -138,6 +146,7 @@ fun ReceiveScreen(h: ReceiveHost) = BoxWithConstraints {
             else {
                 val w = minOf(maxHeight * ratio, maxWidth)
                 preview(Modifier.width(w).height(w / ratio), false)
+                WarnPopup(h, Modifier.align(Alignment.TopCenter))
             }
         }
     }
@@ -183,7 +192,7 @@ fun ReceiveRail(h: ReceiveHost) {
     val hot = h.heat
     if (hot != null && kept == null) AlertSquare(hot.text)
     Square {
-        IconBtn(if (h.running) Icons.pause else Icons.play, if (h.running) "Stop" else "Start",
+        IconBtn(if (h.running) Icons.pause else Icons.play, if (h.running) "Pause" else "Start",
             enabled = h.access == null && !h.starting && (h.running || h.startable)) { h.toggleCamera() }
     }
     val spin = h.line.spin
@@ -207,24 +216,24 @@ internal fun ReceiveSide(h: ReceiveHost, home: Boolean = false) {
     ToolFolds(h, home)
 }
 
-// ai: The transfer, the desktop's order and gaps: 12 dp under the bar Start or Stop (Fullscreen beside it where the
-// ai: platform has it; the column's width on the phone, every button its label's width on the desktop,
-// ai: LocalButtonsFill; without the camera's permission the one button that gets it, why said over the preview), 12 dp
-// ai: under it the transfer's block (Details), then 4 dp apart the heat warning, 16 dp before the folds. A file in: its
+// ai: The transfer, the desktop's order and gaps: 12 dp under the bar the top row (ToolTopRow, 2026-11-28: the warning at
+// ai: the left, the buttons at the right end): Start or Stop (icons since 2026-11-28, as Send's; without the camera's
+// ai: permission the one button that gets it, its words, its label's width; why said over the preview), Fullscreen
+// ai: beside it where the platform has it; 12 dp under it the transfer's block (Details), its line over it, 16 dp before
+// ai: the folds (the block over the row for an hour on 2026-11-28, as Send's). A file in: its
 // ai: actions the camera area's (ReceivedPanel), its block here only with Show statistics on and the camera off.
 @Composable
 private fun TransferPanel(h: ReceiveHost) {
+    Spacer(Modifier.height(12.dp))
     // ai: the camera's button, Fullscreen beside it where the platform has it (FullscreenBtn, Send's row's, 2026-11-13)
-    val fill = LocalButtonsFill.current
-    Row(Modifier.padding(top = 12.dp).then(if (fill) Modifier.fillMaxWidth() else Modifier), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    ToolTopRow(h.heat) {
         val access = h.access
         val kept = h.kept
-        val wide = if (fill) Modifier.weight(1f) else Modifier
-        if (access != null) Btn(access.act.label, Kind.Primary, modifier = wide) { access.act.run() }
+        if (access != null) Btn(access.act.label, Kind.Primary) { access.act.run() }
         else {
             // ai: one solid button at a time: Start while nothing waits, else Open (the camera's area's, ReceivedPanel)
-            Btn(if (h.running) "Stop" else "Start", if (!h.running && kept == null) Kind.Primary else Kind.Tonal,
-                enabled = !h.starting && (h.running || h.startable), modifier = wide) { h.toggleCamera() }
+            IconAction(if (h.running) Icons.pause else Icons.play, if (h.running) "Pause" else "Start", if (!h.running && kept == null) Kind.Primary else Kind.Tonal,
+                enabled = !h.starting && (h.running || h.startable)) { h.toggleCamera() }
         }
         FullscreenBtn(h)
     }
@@ -233,7 +242,9 @@ private fun TransferPanel(h: ReceiveHost) {
     // ai: the name, the meter and its percentage, a row a fact; "Receiving x" over "49%, 147 of 300 KB, 2 s left"
     // ai: before); a file in is the card's to say, its block here only with Show statistics on and the camera off
     val good = ln.tone == Readout.Tone.Good
-    val shown = ln.text.isNotEmpty() && ln.tone != Readout.Tone.Bad && (!good || (h.showStats && !h.running))
+    // ai: the test stream's block (its name and Speed) with Show statistics on alone (2026-11-27, as Send's), never where
+    // ai: the host says not (the phone's, `testDetails`)
+    val shown = ln.text.isNotEmpty() && ln.tone != Readout.Tone.Bad && (!good || (h.showStats && !h.running)) && (!ln.test || (h.showStats && h.testDetails))
     val now = if (shown) Details(ln.name ?: ln.text, test = ln.test, end = ln.pct, spinning = ln.spin != null, frac = ln.frac, rows = ln.rows) else null
     // ai: Within a run (Start until it stops) the block once shown keeps its room until the run ends, drawn clear
     // ai: when it falls silent (2026-11-02: Receiving, its meter and figures each moved the folds under them
@@ -245,8 +256,6 @@ private fun TransferPanel(h: ReceiveHost) {
     val last = remember(h.running) { arrayOfNulls<Details>(1) }
     if (run && now != null) last[0] = now
     (now ?: last[0].takeIf { run })?.let { DetailsBlock(it, Modifier.padding(top = 12.dp), clear = now == null) }
-    // ai: the warnings as rows under the block (2026-11-07; red lines and a sentence before): the heat
-    h.heat?.let { WarnRow(it, Modifier.padding(top = 4.dp)) }
     Spacer(Modifier.height(16.dp))
 }
 
@@ -287,6 +296,26 @@ private fun PreviewBox(h: ReceiveHost, modifier: Modifier, portrait: Boolean) {
 // ai: preview says it, its button in the column. The warning (Throttling) stays a row.
 private fun errorOf(h: ReceiveHost): String? = h.line.takeIf { h.access == null && it.tone == Readout.Tone.Bad }?.text?.takeIf { it.isNotEmpty() }
     ?: h.note.takeIf { it.isNotEmpty() }
+
+// ai: A warning popped over the camera's top once (2026-11-27 evening: shown both as the rail's triangle
+// ai: and once over the camera until closed): the
+// ai: warning's row (WarnRow, its label and its `more`) on a card with its x; closed, the column's row and the rail's
+// ai: triangle (the label alone) until the
+// ai: warning clears and comes again. Today's one warning the phone's heat. Not over Send's code, which a camera must
+// ai: read whole.
+@Composable
+private fun WarnPopup(h: ReceiveHost, modifier: Modifier) {
+    val w = h.heat
+    var closed by remember(h) { mutableStateOf<String?>(null) }
+    LaunchedEffect(w == null) { if (w == null) closed = null }
+    if (w == null || w.label == closed) return
+    val shape = RoundedCornerShape(12.dp)
+    Row(modifier.padding(12.dp).widthIn(max = 420.dp).clip(shape).background(Bg).border(1.dp, Line, shape).padding(start = 14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        WarnRow(Warn(w.popup, w.value), Modifier.weight(1f, fill = false))
+        IconBtn(Icons.x, "Close") { closed = w.label }
+    }
+}
 
 // ai: the red triangle in a rail's square, its words the description: the phone's heat (an error is its popup)
 @Composable

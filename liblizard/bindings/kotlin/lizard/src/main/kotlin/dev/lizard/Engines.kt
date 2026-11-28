@@ -59,7 +59,7 @@ class Sender(bytes: ByteArray? = null, name: String = "") : Handle(Native.sender
   // ai: the format to paint (a re-pick keeps the transfer), on painter (auto: the GPU where its first frames are the
   // ai: C's), threads CPU painters (0: three), the GPU's assets and device
   fun configure(format: Format, painter: Painter = Painter.AUTO, threads: Int = 0, assets: String? = null, device: String? = null) {
-    Native.senderConfigure(live(), format.blocks, format.ring, format.fps, format.codes, painter.code, threads, assets, device)
+    Native.senderConfigure(live(), format.blocks, format.ring, format.fps, format.codes, if (format.qpsk) 1 else 0, painter.code, threads, assets, device)
     geometry = Lizard.geometry(format)
   }
   val ready: Boolean get() = Native.senderReady(live())
@@ -73,11 +73,11 @@ class Sender(bytes: ByteArray? = null, name: String = "") : Handle(Native.sender
     return Native.senderTakeBuffer(live(), out, stride, fmt.code)
   }
   val stats: String get() = Native.senderStats(live())
-  // ai: Refresh (lizard.h liz_sender_refresh): each code rate's delay, the pictures between its new blocks, 6/7, 3/4, 2/3,
-  // ai: 1/2 in that order, 1 to Lizard.REFRESH_MAX each; kept across configures
+  // ai: Refresh (lizard.h liz_sender_refresh): each code rate's delay, the pictures between its new blocks, 8-PSK 4/5,
+  // ai: 8-PSK 2/3, 6/7, 3/4, 2/3, 1/2 in that order, 1 to Lizard.REFRESH_MAX each; kept across configures
   fun refresh(every: IntArray) {
-    require(every.size == 4 && every.all { it in 1..Lizard.REFRESH_MAX }) { "four refreshes of 1 to ${Lizard.REFRESH_MAX}" }
-    Native.senderRefresh(live(), every[0], every[1], every[2], every[3])
+    require(every.size == Lizard.TIERS && every.all { it in 1..Lizard.REFRESH_MAX }) { "six refreshes of 1 to ${Lizard.REFRESH_MAX}" }
+    Native.senderRefresh(live(), every[0], every[1], every[2], every[3], every[4], every[5])
   }
   // ai: each block place's delay, of the configured format's symbol (liz_sender_refresh_blocks), until a configure to
   // ai: another block count

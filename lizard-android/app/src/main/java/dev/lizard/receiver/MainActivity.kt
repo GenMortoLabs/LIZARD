@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
         const val UNPLUG_MS = 2000L   // ai: a cable out this long is out (usb)
         const val PC_GONE_MS = 2000L  // ai: a PC decoder with no PC heard this long, past the link's QUIET_MS, lets go
         // ai: the folds' keys, and the column's collapser (Receive's and Send's, one since 2026-11-07; landscape)
-        val FOLDS = listOf("recvCamera", "recvPerformance", "recvFiles", "recvAdvanced", "recvExperimental", "sendCode", "sendRefreshFold",
+        val FOLDS = listOf("recvCamera", "recvPerformance", "recvAdvanced", "recvExperimental", "sendCode", "sendRefreshFold",
             "sendPerformance", "sendAdvanced", "sendExperimental", "collapsed", "homeUnfinished", "homeFiles")
         // ai: the received files' own work, one at a time in the order asked (placing into Downloads, deletes)
         private val filer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "lizard-files") }
@@ -411,6 +411,7 @@ class MainActivity : ComponentActivity() {
         if (s.pcPack != old.pcPack) receive.linkPack(s.pcPack != "off")         // ai: from the next frame queued on
         if (s.frames != old.frames) receive.batch(s.frames)
         if (s.lock != old.lock) receive.phaseLock(s.lock != "off")
+        if (s.smart != old.smart) receive.smartDecoding(s.smart != "off")
         if (s.replayMb != old.replayMb) receive.replayBytes(s.replayMb)
         if (s.fileGb != old.fileGb) receive.fileLimit(s.fileGb)
         if (s.decoder != old.decoder && s.decoder != "auto") autoRan = ""

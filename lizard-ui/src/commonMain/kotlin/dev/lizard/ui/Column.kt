@@ -51,20 +51,19 @@ import kotlinx.coroutines.delay
 
 // ai: The tool screens' column (Receive and Send, the web's landscape pages): its width as dragged, kept by the app.
 // ai: `default` the app's own when none is dragged (the desktop's the web's 20rem, 320 dp; the phone's 240 dp or a
-// ai: third of the screen where that is less), `dp` what its edge was dragged to (0 none), `save` keeps it. `stretch`:
-// ai: the column's rows of buttons fill its width (the phone's), or each button takes its label's width (the desktop's,
-// ai: 2026-11-01: LocalButtonsFill). The bar, the folds and the rest stretch either way.
+// ai: third of the screen where that is less), `dp` what its edge was dragged to (0 none), `save` keeps it. The buttons
+// ai: are icons at the top row's right end since 2026-11-28 (ToolTopRow): no row of buttons fills the column (the phone's
+// ai: did, `stretch` and LocalButtonsFill, from 2026-11-01 until then).
 interface ColumnWidth {
     var dp: Float
     var dragging: Boolean
-    val stretch: Boolean get() = true
     // ai: The column's edge as an editor's sash, the desktop's (2026-11-01): dragged it resizes the column, pulled under half
     // ai: its floor it closes to the rail, and pulled out from the rail it opens again; no collapse button. False (the
     // ai: phone's): the collapse button alone and no edge, a drag at the screen's side being the system's swipe.
     val sash: Boolean get() = false
     // ai: The platform's Send and Receive rows carry a Fullscreen button (the desktop's, Receive's since 2026-11-13; the
-    // ai: phone's send is the whole screen): the button itself (ToolHost.fullscreen) and both screens' floor (columnFloor)
-    // ai: count it
+    // ai: phone's send is the whole screen): the button itself (ToolHost.fullscreen; both screens' floor counted it until
+    // ai: 2026-11-28, when the buttons became icons)
     val fullscreen: Boolean get() = false
     fun default(screen: Dp): Dp
     fun save()
@@ -78,34 +77,14 @@ fun SideWidth(screen: Dp, chosen: Float, default: Dp, lo: Dp = 180.dp): Dp {
     return (if (chosen > 0f) chosen.dp else default).coerceIn(low, hi)
 }
 
-// ai: The dragged column's floor: what a screen's widest row of buttons needs with no label cut, each button (the
-// ai: labels it may show, the room either side of them) its widest label in the buttons' type with that room, no
-// ai: narrower than a button's least, 8 dp between them and the column's padding; every label counts whether or not
-// ai: it shows, so the floor does not move when one appears. The edge stops there, so a button that fills the rest of
-// ai: its row (Stop, Open) is never crushed by its neighbours.
-@Composable
-fun RowFloor(buttons: List<Pair<List<String>, Dp>>): Dp {
-    val tm = rememberTextMeasurer()
-    val style = MaterialTheme.typography.labelLarge
-    val density = LocalDensity.current
-    fun label(s: String) = with(density) { tm.measure(AnnotatedString(s), style).size.width.toDp() }
-    return buttons.fold(0.dp) { a, (labels, pad) -> a + maxOf(ButtonDefaults.MinWidth, labels.maxOf(::label) + pad * 2) } +
-        8.dp * (buttons.size - 1) + SidePad * 2
-}
-
-// ai: The tool screens' one floor (2026-11-07): the widest row of buttons either screen puts in the column, Send's (Stop,
-// ai: Pause or Resume and, where the platform has it, Fullscreen; Receive's Start or Stop is narrower), so at one dragged
-// ai: width the column is as wide on Receive as on Send and closes to the rail at the same pull
-@Composable
-fun columnFloor(width: ColumnWidth): Dp = maxOf(
-    RowFloor(listOfNotNull(listOf("Stop") to 16.dp, listOf("Pause", "Resume") to 16.dp, if (width.fullscreen) listOf("Fullscreen") to 16.dp else null)),
-    RowFloor(listOf(listOf("Start", "Stop") to 20.dp)))
+// ai: The tool screens' one floor (2026-11-07), so at one dragged width the column is as wide on Receive as on Send and
+// ai: closes to the rail at the same pull: since 2026-11-28 the Band's six boxes at their least (BandBoxMin, a typed
+// ai: percent with its "%" whole) and the column's padding, the widest thing the column holds once Start, Stop and
+// ai: Fullscreen became icons (the widest row of their labels before, RowFloor, gone with them)
+fun columnFloor(): Dp = BandBoxMin * REFRESH_GROUPS.size + SidePad * 2
 
 // ai: The column's light at its start and before its hairline (its bar and its scrolling part alike)
 val SidePad = 12.dp
-
-// ai: Whether a row of buttons in the column fills its width (ColumnWidth.stretch) or each button is its label's width
-val LocalButtonsFill = staticCompositionLocalOf { true }
 
 // ai: The sash's margin past its hairline, the column's room in the main area's colour (ToolLandscape's `roomFill`, so it
 // ai: reads as the main area's): the room its wide line (4 dp, the hairline and 3 more) grows into, so a view in the main
@@ -212,7 +191,7 @@ fun ToolLandscape(title: String, collapsed: Boolean, onCollapse: () -> Unit, onH
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         val scroll = rememberScrollState()
                         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = SidePad)) {
-                            CompositionLocalProvider(LocalButtonsFill provides width.stretch) { side() }
+                            side()
                         }
                         LocalScrollbar.current(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())
                     }

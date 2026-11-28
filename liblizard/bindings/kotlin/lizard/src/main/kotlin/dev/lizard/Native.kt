@@ -36,13 +36,13 @@ internal object Native {
   @JvmStatic external fun version(): String
   @JvmStatic external fun simd(): Boolean
   @JvmStatic external fun ringCells(ring: Int): Int
-  @JvmStatic external fun geometry(blocks: Int, ring: Int, fps: Int, codes: Int, out: IntArray)
+  @JvmStatic external fun geometry(blocks: Int, ring: Int, fps: Int, codes: Int, qpsk: Int, out: IntArray)
   @JvmStatic external fun roomFor(blocks: Int, ring: Int): Double
   @JvmStatic external fun pick(w: Double, h: Double, codes: Int, ring: Int, top: Int): Int
   @JvmStatic external fun streamFill(id: Long, out: ByteArray)
   @JvmStatic external fun layoutRects(w: Int, h: Int, layout: Int, out: IntArray): Int
-  @JvmStatic external fun blockPlace(blocks: Int, b: Int, out: IntArray)
-  @JvmStatic external fun encoderNew(blocks: Int, ring: Int, fps: Int, codes: Int): Long
+  @JvmStatic external fun blockPlace(blocks: Int, qpsk: Int, b: Int, out: IntArray)
+  @JvmStatic external fun encoderNew(blocks: Int, ring: Int, fps: Int, codes: Int, qpsk: Int): Long
   @JvmStatic external fun encoderFree(h: Long)
   @JvmStatic external fun encoderPaint(h: Long, blocks: ByteArray, picture: Int, out: ByteArray, stride: Int, fmt: Int)
   @JvmStatic external fun encoderPaintBuffer(h: Long, blocks: ByteArray, picture: Int, out: ByteBuffer, stride: Int, fmt: Int)
@@ -79,12 +79,12 @@ internal object Native {
   @JvmStatic external fun receiverCameraClosed(h: Long)
   @JvmStatic external fun senderNew(bytes: ByteArray?, name: String?): Long
   @JvmStatic external fun senderFree(h: Long)
-  @JvmStatic external fun senderConfigure(h: Long, blocks: Int, ring: Int, fps: Int, codes: Int, painter: Int, threads: Int, assets: String?, device: String?)
+  @JvmStatic external fun senderConfigure(h: Long, blocks: Int, ring: Int, fps: Int, codes: Int, qpsk: Int, painter: Int, threads: Int, assets: String?, device: String?)
   @JvmStatic external fun senderReady(h: Long): Boolean
   @JvmStatic external fun senderTake(h: Long, out: ByteArray, stride: Int, fmt: Int): Boolean
   @JvmStatic external fun senderTakeBuffer(h: Long, out: ByteBuffer, stride: Int, fmt: Int): Boolean
   @JvmStatic external fun senderStats(h: Long): String
-  @JvmStatic external fun senderRefresh(h: Long, a: Int, b: Int, c: Int, d: Int)
+  @JvmStatic external fun senderRefresh(h: Long, f: Int, g: Int, a: Int, b: Int, c: Int, d: Int)
   @JvmStatic external fun senderRefreshBlocks(h: Long, every: IntArray)
   @JvmStatic external fun senderSeed(h: Long, seed: Int)
 }

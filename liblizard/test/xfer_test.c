@@ -103,6 +103,12 @@ static void boundaries(void) {
   printf("source block boundaries: %d files at 4 source block sizes, each root through its source blocks against the official hasher\n", n);
 }
 
+// ai: a header's TOI as a sender makes it: its description written, the TOI over its bytes (xfer_toi_of)
+static xfer_toi_t toi_of_header(const xfer_header_t *h) {
+  uint8_t d[XFER_DESC_LONGEST];
+  const int n = xfer_desc_write(h, d);
+  return n < 0 ? 0 : xfer_toi_of(d, (size_t)n);
+}
 static void ids(void) {
   CHECK(xfer_id(0, 5) == 5, "source block 0's ids are its symbols' ESIs");
   CHECK(xfer_id(1, 0) == 1u << 24, "source block 1 starts at 2^24");
@@ -134,22 +140,33 @@ static void ids(void) {
         xfer_sb_log2_for((65535ull << 22) + 1) == 24 && xfer_sb_log2_for(65535ull << 24) == 24 && xfer_sb_log2_for((65535ull << 24) + 1) == -1,
         "the source block size by length");
   CHECK(XFER_K_COMPRESSION == -1 && XFER_K_LOG2 == 3 && XFER_K_LENGTH == 4 &&
-        XFER_K_ROOT == 5 && XFER_K_NAME == 6 && XFER_DESC_MAX == 460 && XFER_COMP_ZSTD == 1 &&
-        XFER_DESC_LONGEST == 309 && XFER_NAME_MAX == 255 && XFER_EXT_MAX == 32,
-        "the description's CBOR keys, its 460 bytes, its longest 309");
+        XFER_K_ROOT == 5 && XFER_K_NAME == 6 && XFER_DESC_MAX == 364 && XFER_COMP_ZSTD == 1 &&
+        XFER_K_SENDER == -2 && XFER_SENDER_MAX == 52 && XFER_DESC_LONGEST == 364 && XFER_NAME_MAX == 255 && XFER_EXT_MAX == 32,
+        "the description's CBOR keys, its 364 bytes, its longest 364 (a 255-byte name and a 52-byte sender)");
   CHECK(XFER_ID_BYTES == 12 && XFER_ID_BARE_BYTES == 5 && XFER_ID_TOI == 5 && XFER_TOI_BYTES == 6 && XFER_ID_SPARE == 11 && XFER_TOI_BITS == 48,
         "the id: 40 bits bare, then the 48-bit TOI and a reserved byte");
   {
-    // ai: a file's TOI its content's (xfer_toi_of): a function of the root, length and source block size, each moving it
-    uint8_t r[XFER_CV];
-    for (int i = 0; i < XFER_CV; i++) r[i] = (uint8_t)i;
-    const xfer_toi_t t0 = xfer_toi_of(r, 1000, 24);
-    r[31] ^= 1;
-    const xfer_toi_t t1 = xfer_toi_of(r, 1000, 24);
-    r[31] ^= 1;
-    CHECK(t0 && t0 <= XFER_TOI_MASK && t0 == xfer_toi_of(r, 1000, 24) && t1 != t0 && xfer_toi_of(r, 1001, 24) != t0 &&
-          xfer_toi_of(r, 1000, 23) != t0 && xfer_toi_of(r, 1000ull | 1ull << 39, 24) != t0, "a TOI its content's, each field moving it");
-    CHECK(t0 == 0x735b8ee29147ull, "the TOI's vector: root 00..1f, 1000 bytes, k 24 is 735b8ee29147 (%012llx)", (unsigned long long)t0);
+    // ai: a file's TOI its description's (xfer_toi_of over the map's bytes): every field moving it, the name and the
+    // ai: compression as the root, length and source block size do
+    xfer_header_t h;
+    CHECK(!xfer_header_init(&h, 1000, 24), "the TOI's header");
+    for (int i = 0; i < XFER_CV; i++) h.root[i] = (uint8_t)i;
+    const xfer_toi_t t0 = toi_of_header(&h);
+    xfer_header_t v = h; v.root[31] ^= 1;
+    const xfer_toi_t t1 = toi_of_header(&v);
+    v = h; CHECK(!xfer_header_init(&v, 1001, 24), "the TOI's header"); memcpy(v.root, h.root, XFER_CV);
+    const xfer_toi_t t2 = toi_of_header(&v);
+    v = h; CHECK(!xfer_header_init(&v, 1000, 23), "the TOI's header"); memcpy(v.root, h.root, XFER_CV);
+    const xfer_toi_t t3 = toi_of_header(&v);
+    v = h; v.name_len = 5; memcpy(v.name, "a.txt", 5);
+    const xfer_toi_t t4 = toi_of_header(&v);
+    v.name[0] = 'b';
+    const xfer_toi_t t5 = toi_of_header(&v);
+    v = h; v.compression = XFER_COMP_ZSTD;
+    const xfer_toi_t t6 = toi_of_header(&v);
+    CHECK(t0 && t0 <= XFER_TOI_MASK && t0 == toi_of_header(&h) && t1 != t0 && t2 != t0 && t3 != t0 && t4 != t0 && t5 != t0 &&
+          t5 != t4 && t6 != t0, "a TOI its description's: the root, length, k, name and compression each moving it");
+    CHECK(t0 == 0x6aca9e98f8ecull, "the TOI's vector: root 00..1f, 1000 bytes, k 24, no name (a3 03 18 18 04 19 03 e8 05 58 20 00..1f) is 6aca9e98f8ec (%012llx)", (unsigned long long)t0);
   }
 
 }
@@ -181,12 +198,13 @@ static size_t tb_map(uint8_t *o, const kv_t *kv, int n) {
 // ai: a description's pairs from h under toi (the order the senders write)
 static int tb_pairs(kv_t *kv, const xfer_header_t *h, xfer_toi_t toi) {
   int n = 0;
-  (void)toi;   // ai: a file map states no TOI since 2026-11-22 (derived, xfer_toi_of)
+  (void)toi;   // ai: a file map states no TOI since 2026-11-22 (derived from the map, xfer_toi_of)
   kv[n++] = (kv_t){ 3, 0, h->sb_log2, NULL, 0, 0 };
   kv[n++] = (kv_t){ 4, 0, h->length, NULL, 0, 0 };
   kv[n++] = (kv_t){ 5, 2, 0, h->root, XFER_CV, 0 };
   if (h->name_len) kv[n++] = (kv_t){ 6, 3, 0, h->name, h->name_len, 0 };
   if (h->compression) kv[n++] = (kv_t){ -1, 0, h->compression, NULL, 0, 0 };   // ai: -1 (0x20) after the unsigned keys
+  if (h->sender_len) kv[n++] = (kv_t){ -2, 3, 0, h->sender, h->sender_len, 0 };   // ai: -2 (0x21) after -1
   return n;
 }
 static int transfer(const char *label, uint64_t len, int log2, const char *name) {
@@ -204,9 +222,9 @@ static int transfer(const char *label, uint64_t len, int log2, const char *name)
   else memcpy(tx.root, b3sum, XFER_CV);
   CHECK(!memcmp(tx.root, b3sum, XFER_CV), "%s: the root through the source blocks is the file's b3sum", label);
   tx.name_len = (uint8_t)strlen(name); memcpy(tx.name, name, tx.name_len);
-  const xfer_toi_t toi = xfer_toi_of(tx.root, tx.length, tx.sb_log2);
   uint8_t e[XFER_DESC_LONGEST];
   const int n = xfer_desc_write(&tx, e);
+  const xfer_toi_t toi = n > 0 ? xfer_toi_of(e, (size_t)n) : 0;
   {
     // ai: the senders' form: the test's builder writes the same bytes
     kv_t kv[8];
@@ -362,7 +380,7 @@ static void description(void) {
                                                                        { (40ull << 20) + 7, "", 0 } };
   for (int i = 0; i < 3; i++) {
     const int n = desc_of(d, fs[i].len, fs[i].name, fs[i].comp, &h[i]);
-    CHECK(!xfer_desc_read(d, (size_t)n, 0x123456, &got, &t) && xfer_same_file(&got, &h[i]) && t == xfer_toi_of(h[i].root, h[i].length, h[i].sb_log2) &&
+    CHECK(!xfer_desc_read(d, (size_t)n, 0x123456, &got, &t) && xfer_same_file(&got, &h[i]) && t == xfer_toi_of(d, (size_t)n) &&
           got.name_len == h[i].name_len && !memcmp(got.name, h[i].name, got.name_len) && got.compression == h[i].compression && !got.critical,
           "description %d read back, its name, compression and derived TOI", i);
     CHECK(xfer_desc_read(d, (size_t)n, t, &got, NULL) < 0, "description %d under its own file's TOI as the session's refused", i);
@@ -398,9 +416,45 @@ static void description(void) {
     char nm[256];
     uint8_t p[XFER_PAYLOAD];
     memset(nm, 'n', 255); nm[255] = 0;
-    const int dl = desc_of(bad, (1ull << 39) + 1, nm, XFER_COMP_ZSTD, &h[3]);
-    CHECK(dl == XFER_DESC_LONGEST && !xfer_session_write(p, bad, (size_t)dl), "description: the longest, %d bytes, fits the session header", dl);
+    desc_of(bad, (1ull << 39) + 1, nm, XFER_COMP_ZSTD, &h[3]);
+    h[3].sender_len = XFER_SENDER_MAX; memset(h[3].sender, 's', XFER_SENDER_MAX);
+    const int dl = xfer_desc_write(&h[3], bad);
+    CHECK(dl == XFER_DESC_LONGEST && dl == XFER_PAYLOAD && !xfer_session_write(p, bad, (size_t)dl), "description: the longest, %d bytes (a 52-byte sender), fits the session header", dl);
+    h[3].sender_len = 0;
     h[3].compression = 2; CHECK(xfer_desc_write(&h[3], bad) < 0, "description: a compression this build does not know not written");
+  }
+  // ai: the sender's name (-2, elective): written after -1 and read back, no part of the TOI wherever it lies in the
+  // ai: map; past 52 bytes or not a text string refused; cut at a character's start (xfer_sender_cut)
+  {
+    xfer_header_t s = h[1], r;
+    xfer_toi_t ts = 0, t0 = 0;
+    static const char who[] = "Kiosk 3 \xe2\x82\xac";
+    s.sender_len = (uint8_t)(sizeof who - 1); memcpy(s.sender, who, s.sender_len);
+    uint8_t w[XFER_DESC_LONGEST], w0[XFER_DESC_LONGEST];
+    const int sn = xfer_desc_write(&s, w), n0 = xfer_desc_write(&h[1], w0);
+    CHECK(sn == n0 + 1 + 1 + (int)s.sender_len && w[0] == w0[0] + 1 && w[n0] == 0x21, "sender: the pair written last, after -1 (%d bytes)", sn);
+    CHECK(!xfer_desc_read(w, (size_t)sn, 0, &r, &ts) && r.sender_len == s.sender_len && !memcmp(r.sender, who, r.sender_len) && !r.critical &&
+          !xfer_desc_read(w0, (size_t)n0, 0, &r, &t0) && !r.sender_len && ts == t0 && ts == toi_of_header(&h[1]),
+          "sender: read back, the TOI the same with and without it");
+    kv_t kv[8];
+    int np = tb_pairs(kv, &s, 0);
+    const kv_t sp = kv[np - 1];
+    memmove(kv + 1, kv, sizeof kv[0] * (size_t)(np - 1)); kv[0] = sp;   // ai: the sender's pair first, as a sender out of order would write it
+    size_t en = tb_map(bad, kv, np);
+    CHECK(!xfer_desc_read(bad, en, 0, &r, &ts) && ts == t0 && xfer_toi_of(bad, en) == t0, "sender: first in the map, the TOI the same");
+    char lon[60];
+    memset(lon, 'x', sizeof lon);
+    np = tb_pairs(kv, &s, 0);
+    kv[np - 1].s = (const uint8_t *)lon; kv[np - 1].sl = 53;
+    en = tb_map(bad, kv, np);
+    CHECK(xfer_desc_read(bad, en, 0, &r, NULL) < 0, "sender: 53 bytes refused");
+    memcpy(bad, w0, (size_t)n0); bad[0]++; bad[n0] = 0x21; bad[n0 + 1] = 0xf5;
+    CHECK(xfer_desc_read(bad, (size_t)n0 + 2, 0, &r, NULL) < 0, "sender: not a text string refused");
+    uint8_t in[80], out[XFER_SENDER_MAX];
+    memset(in, 'a', sizeof in);
+    CHECK(xfer_sender_cut(in, 40, out) == 40 && xfer_sender_cut(in, 80, out) == 52 && !memcmp(out, in, 52), "sender: 40 bytes kept, 80 cut to 52");
+    for (int k = 0; k < 20; k++) memcpy(in + 3 * k, "\xe2\x82\xac", 3);   // ai: 20 euro signs, 60 bytes
+    CHECK(xfer_sender_cut(in, 60, out) == 51 && !memcmp(out, in, 51), "sender: cut at a character's start, 51 bytes");
   }
   // ai: a name past 255 bytes cut in its stem, its extension kept (xfer_name_cut)
   {

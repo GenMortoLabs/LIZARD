@@ -55,7 +55,7 @@ const made = (ptr) => {
   return ptr;
 };
 
-export const BLOCK = 472, ID_BYTES = 12, PAYLOAD = 460, MIN_BLOCKS = 1, MAX_BLOCKS = 67, RINGS = 3, RING_DEFAULT = -1, GAP_MODULES = 12;
+export const BLOCK = 376, ID_BYTES = 12, PAYLOAD = 364, MIN_BLOCKS = 1, MAX_BLOCKS = 72, RINGS = 3, RING_DEFAULT = -1, GAP_MODULES = 12;
 const PIXFMT = { grey: 1, rgbx: 2, rgba: 3, bgra: 4 };
 const bpp = (f) => (f === "grey" ? 1 : 4);
 const pixfmt = (f) => {
@@ -85,9 +85,10 @@ export const simd = () => mod()._liz_simd() === 1;
 
 // ---- 1. format arithmetic --------------------------------------------------------------------------------------------
 
-// ai: format: { blocks (1 to 67, the word's version: 16 to 1,072 sub-channels, 16 x blocks), ring (0 to 2: the 64, 128 or 256 ring; -1 the default, the 128), fps (1 to 240, the word states it), codes (1 or 2) }
-function formatAt(p, { blocks, ring = RING_DEFAULT, fps = 60, codes = 1 }) {
-  M.HEAP32.set([blocks, ring, fps, codes], p >> 2);
+// ai: format: { blocks (1 to 72, the word's version: 16 to 1,152 sub-channels, 16 x blocks), ring (0 to 2: the 64, 128 or 256 ring; -1 the default, the 128), fps (1 to 240, the word states it), codes (1 or 2) }
+// ai: lizard.h liz_format: blocks, ring, fps, codes, qpsk (the default senders' layout without its 8-PSK tier), 20 bytes
+function formatAt(p, { blocks, ring = RING_DEFAULT, fps = 60, codes = 1, qpsk = false }) {
+  M.HEAP32.set([blocks, ring, fps, codes, qpsk ? 1 : 0], p >> 2);
   return p;
 }
 function geometryFrom(p) {
@@ -97,13 +98,13 @@ function geometryFrom(p) {
 export function ringCells(ring = RING_DEFAULT) { return check(mod()._liz_ring_cells(ring)); }
 export function geometry(format) {
   mod();
-  const p = scratch.at(48);
-  check(M._liz_geometry_of(formatAt(p, format), p + 16));
-  return geometryFrom(p + 16);
+  const p = scratch.at(64);
+  check(M._liz_geometry_of(formatAt(p, format), p + 32));
+  return geometryFrom(p + 32);
 }
 export function roomFor(blocks, ring = RING_DEFAULT) { return check(mod()._liz_room_for(blocks, ring)); }
-// ai: the blocks a symbol of that size carries (the rate profile's), 0 for a size no format has
-export function blocksFor(blocks) { return mod()._liz_blocks_for(blocks); }
+// ai: the blocks a symbol of that size carries (the default senders' layout, qpsk as a format's), 0 for a size no format has
+export function blocksFor(blocks, qpsk = false) { return mod()._liz_blocks_for(blocks, qpsk ? 1 : 0); }
 // ai: the largest size (format.blocks) a symbol may have in a w x h room of display pixels (the senders' pick)
 export function pick(w, h, { codes = 1, ring = RING_DEFAULT, top = MAX_BLOCKS } = {}) { return check(mod()._liz_pick(w, h, codes, ring, top)); }
 
@@ -113,7 +114,7 @@ export class Encoder {
   constructor(format) {
     mod();
     this.format = { ring: RING_DEFAULT, fps: 60, codes: 1, ...format };
-    const p = scratch.at(16);
+    const p = scratch.at(32);
     this.h = made(M._liz_encoder_new(formatAt(p, this.format)));
     const g = scratch.at(32);
     check(M._liz_encoder_geometry(this.h, g));

@@ -110,6 +110,10 @@ class Session {
   // ai: (off, or a camera that cannot delay a capture) the GPU decoder fills its batches (receiver.h fillBatches), but
   // ai: for a phone streaming here, whose own lock reads this decoder's series.
   Done phaseLock(bool on);
+  // ai: Smart decoding (receiver.h ReceiverConfig::smart; on unless set, 2026-11-27): the LDPC's learned stop, or off the
+  // ai: classical decode. A receiver in hand made again at the new setting as at a decoder change (reconfigure), its
+  // ai: transfer kept and the camera started again in its mode; with none yet, what the first is made with.
+  Done smartDecoding(bool on);
   // ai: An unfinished transfer let go by its root or its folder's id (receiver.h forget; no receiver: its folder).
   Done forget(const std::string& root);
   // ai: The transfer in hand and its file let go (receiver.h clear), so the same file in the light is received anew

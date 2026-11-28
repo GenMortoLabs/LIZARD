@@ -33,17 +33,20 @@ object SendRows {
     val CODES = listOf(1 to "1", 2 to "2")
 
     // ai: What goes, as elements (2026-11-07; "Sending x, 2.4 GB (4.4 GB raw)" over "1.69 MB/s, pass 2, 7.6 s a pass"
-    // ai: before): the file's name, a spinner while it is prepared, then Size (its own), Files (a bundle's), Speed (the
-    // ai: rate the pictures shown carry, "" while paused or not yet measured) and with Show statistics on Compressed (the
+    // ai: before): the file's name with its size at the line's end (a spinner there while it is prepared), then Files (a bundle's), Speed (the
+    // ai: rate the pictures shown carry, "" while none show or not yet measured) and with Show statistics on Compressed (the
     // ai: bytes that go), Pass and Pass time (a pass's data blocks, cycle, over the blocks a second); the test stream its
-    // ai: name and Speed. Every row from Start, a value "" until known, so the block does not move. Both apps'; the
-    // ai: web's twin is send.mjs showDetails.
+    // ai: name and Speed with Show statistics on alone (2026-11-27; the Control tab says the test
+    // ai: stream goes), none otherwise.
+    // ai: Every row from Start, a value "" until known, so the block does not move; before Start the hosts pass what Start
+    // ai: would send with every figure 0 (2026-11-28), so the same rows show blank. Both apps'; the web's twin is send.mjs
+    // ai: showDetails.
     fun details(name: String, test: Boolean, preparing: Boolean, size: Long, sent: Long, files: Int, speedKBs: Double,
-                pass: Double, cycle: Double, stats: Boolean): Details {
+                pass: Double, cycle: Double, stats: Boolean): Details? {
         val speed = if (speedKBs > 0) Readout.rate(speedKBs) else ""
-        if (test) return Details("Test stream", test = true, spinning = preparing, rows = listOf("Speed" to speed))
+        if (test) return if (stats) Details("Test stream", test = true, spinning = preparing, rows = listOf("Speed" to speed)) else null
+        // ai: the size at the right end of the name's line (2026-11-28; a Size row before), where a receive shows its percentage; the spinner there while it is made
         val rows = buildList {
-            add("Size" to Readout.bytes(size))
             if (stats) add("Compressed" to if (sent > 0) Readout.bytes(sent) else "")
             if (files > 1) add("Files" to "$files")
             add("Speed" to speed)
@@ -52,7 +55,7 @@ object SendRows {
                 add("Pass time" to if (cycle > 0 && speedKBs > 0) "${String.format(Locale.ROOT, "%.1f", cycle / (speedKBs * 1000 / Ladder.PAYLOAD))}\u00a0s" else "")
             }
         }
-        return Details(name, spinning = preparing, rows = rows)
+        return Details(name, end = Readout.bytes(size), spinning = preparing, rows = rows)
     }
 
     // ai: An export (2026-11-18, Send's Export): the stream file's name, its share written at the head and as the meter,

@@ -654,7 +654,11 @@ struct XferRxCore::Rx {
     }
   }
   // ai: XferRxCore::releaseDone: every finished transfer's TOI let go, the transfer kept
-  // ai: for progress, so a header under them again is a new transfer: the file received again (2026-11-20)
+  // ai: for progress, so a header under them again is a new transfer: the file received again (2026-11-20). The
+  // ai: descriptions held for them go too (2026-11-28): allow (a Start's) lists every one held again, and one kept
+  // ai: here opened the file a second time from the description alone, under a sender that had moved on to another
+  // ai: file, a transfer at 0% that kept the receive from ever being done while the file in focus read 100% (the
+  // ai: 100% hang). A file still in the light is held again at its next session header.
   void releaseDone() {
     std::vector<uint64_t> gone;
     for (auto& [key, t] : objs) if (t->done) gone.push_back(key);
@@ -663,6 +667,13 @@ struct XferRxCore::Rx {
       bySerial.erase(it->second->serial);
       released.push_back(std::move(it->second));
       objs.erase(it);
+    }
+    for (auto d = descs.begin(); d != descs.end();) {
+      xfer_header_t h;
+      xfer_toi_t t = 0;
+      const bool mine = !xfer_desc_read(d->second.data(), d->second.size(), d->first, &h, &t) &&
+                        std::find(gone.begin(), gone.end(), uint64_t(t)) != gone.end();
+      d = mine ? descs.erase(d) : std::next(d);
     }
   }
 

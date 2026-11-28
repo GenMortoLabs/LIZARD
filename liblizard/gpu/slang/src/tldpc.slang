@@ -11,7 +11,8 @@
 // and 3/4 codes' (NS 24 and 17) rolled and took 1.24 times as long, and the Adreno 840 left Slang's rolled (the 6/7
 // code's int16 form 0.087 against 0.055 ms a frame, half the instructions). The learned stop's sums are `precise`: no contraction into fused multiply-adds, so the kernel keeps the float32
 // order of the trainer's (scripts/gpu/back/stop/check_rule.mjs scoreF32). The arithmetic: ../../back/DESIGN.md 6 and 7. Defines
-// (core/dec/build.cpp Rule::ldpcRecipe): LW_PAIR, LW_I32, LW_I16, ONE (0 or 1: a check's record one uint, else a uint2); TH
+// (core/dec/build.cpp Rule::ldpcRecipe): LW_PAIR, LW_I32, LW_I16, ONE (0 or 1: a check's record one uint, else a uint2), PSK8 (0 or 1: an
+// 8-PSK block, its soft values worked from each coefficient's pair); TH
 // (lanes), LDPC_CODE, LDPC_INV_AT, LDPC_N, LDPC_K, LDPC_Z, LDPC_MB, LDPC_NS, LDPC_KNOWN, LDPC_NET_H, LDPC_NET_AT,
 // CRC64_CHUNKS, PACK_WORDS, ROWV, PAIRV, PW_VECS, SLOT_COUNT (uint); lib/tab.slang's.
 #if LW_I16
@@ -183,6 +184,28 @@ uint violatedChunks(uint i) {
 }
 #define CRC_PW T.pw
 #include "lib/crc64.slang"
+#if PSK8
+#include "lib/round.slang"
+// ai: Gray 8-PSK's points (angle 2 pi k / 8) and label of point k (k ^ (k >> 1)), src/lizard_phy.c PSK8_RE, PSK8_IM, GRAY8
+int psk8Llr(uint lFrame, uint sa, uint bit) {
+  uint w = Lin[lFrame + (sa >> 2u)];
+  float re = float(int(w << (8u * (3u - (sa & 3u)))) >> 24u);
+  uint sb = sa + 1u;
+  uint w2 = Lin[lFrame + (sb >> 2u)];
+  float im = float(int(w2 << (8u * (3u - (sb & 3u)))) >> 24u);
+  const float h = 0.70710678;
+  float m0 = -1e30;
+  float m1 = -1e30;
+  [ForceUnroll] for (int k = 0; k < 8; k++) {
+    float cr = k == 0 ? 1.0 : (k == 1 || k == 7 ? h : (k == 2 || k == 6 ? 0.0 : (k == 3 || k == 5 ? -h : -1.0)));
+    float ci = k == 2 ? 1.0 : (k == 1 || k == 3 ? h : (k == 0 || k == 4 ? 0.0 : (k == 5 || k == 7 ? -h : -1.0)));
+    float cm = re * cr + im * ci;
+    uint lab = uint(k) ^ (uint(k) >> 1u);
+    if (((lab >> (2u - bit)) & 1u) != 0u) { m1 = max(m1, cm); } else { m0 = max(m0, cm); }
+  }
+  return int(roundEven(clamp((m0 - m1) * (h / PSK8_SCALE), -80.0, 80.0)));
+}
+#endif
 [numthreads(TH, 1, 1)]
 void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
   uint3 wg = wid;
@@ -202,9 +225,10 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
     if (i == 0u) { V[slotV] = 2u; ITS[slotV] = -2; }
     return;
   }
-  // the block's first slot (its tier's first and the blocks before it, a multiple of 16), as L's word: four slots a
-  // word
-  uint lBase = f * lStride + (tt.y + x * slotsOf(CODE)) / 4u;
+  // the block's first data slot (its tier's first and the blocks before it; even, an 8-PSK block's 3,414 slots no
+  // multiple of four), a slot's soft value the byte at f lStride words + its slot (four slots a word)
+  uint lFrame = f * lStride;
+  uint s0 = tt.y + x * slotsOf(CODE);
   for (uint wd = i; wd < (N + 1u) / 2u; wd = wd + TH) {
     uint pk = 0u;
     for (uint h = 0u; h < 2u; h = h + 1u) {
@@ -216,10 +240,19 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
       if (j < KNOWN || j >= K) {
         uint slot = (TAB[INV_AT + (j >> 1u)] >> (16u * (j & 1u))) & 0xffffu;
         if (slot == 0xffffu) { vv = 0; }
+#if PSK8
+        // ai: an 8-PSK block: slot the bit's place among the block's sent bits (three a coefficient, Gray label MSB
+        // ai: first); the coefficient's two soft values (whitened, at PSK8_SCALE of QPSK's: tsoft) as a point, the
+        // ai: max-log value of label bit p % 3 over the eight points, (max over a 0 there - max over a 1) / sqrt 2 back
+        // ai: at QPSK's scale, held to +-80 (src/lizard_phy.c psk8_in)
+        else { vv = psk8Llr(lFrame, s0 + 2u * (slot / 3u), slot % 3u); }
+#else
         else {
-          uint w = Lin[lBase + (slot >> 2u)];
-          vv = int(w << (8u * (3u - (slot & 3u)))) >> 24u;
+          uint sa = s0 + slot;
+          uint w = Lin[lFrame + (sa >> 2u)];
+          vv = int(w << (8u * (3u - (sa & 3u)))) >> 24u;
         }
+#endif
       }
       #if LW_I32
       if (d < N) { Lw[d] = vv; }

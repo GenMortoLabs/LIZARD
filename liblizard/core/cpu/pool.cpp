@@ -41,8 +41,8 @@ struct CpuPool::Worker {
   bool go = false;
 };
 
-CpuPool::CpuPool(int nmax, int ceiling, int fixed, std::function<void(CpuFrameOut&&)> done, std::function<void(const std::string&)> log)
-    : nmax_(nmax), done_(std::move(done)), log_(std::move(log)) {
+CpuPool::CpuPool(int nmax, int ceiling, int fixed, std::function<void(CpuFrameOut&&)> done, std::function<void(const std::string&)> log, bool smart)
+    : nmax_(nmax), smart_(smart), done_(std::move(done)), log_(std::move(log)) {
   const int cores = std::max(1u, std::thread::hardware_concurrency());
   ceiling_ = ceiling > 0 ? ceiling : cores;
   fixed_ = std::min(fixed, ceiling_);
@@ -116,6 +116,7 @@ void CpuPool::tick(int busySkips) {
 
 void CpuPool::run(Worker* w) {
   cpu_dec_t* dec = cpu_dec_new(nmax_);
+  if (dec && !smart_) cpu_dec_classic(dec, 1);
   std::vector<uint8_t> blocks, ok;
   int bb = 0;
   if (dec) {

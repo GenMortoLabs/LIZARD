@@ -12,7 +12,7 @@ export declare class LizardError extends Error {
   readonly code: number;
 }
 
-export declare const BLOCK: 472, ID_BYTES: 12, PAYLOAD: 460, MIN_BLOCKS: 1, MAX_BLOCKS: 67, RINGS: 3, RING_DEFAULT: -1, GAP_MODULES: 12;
+export declare const BLOCK: 376, ID_BYTES: 12, PAYLOAD: 364, MIN_BLOCKS: 1, MAX_BLOCKS: 72, RINGS: 3, RING_DEFAULT: -1, GAP_MODULES: 12;
 export type PixelFormat = "grey" | "rgbx" | "rgba" | "bgra";
 
 export declare function version(): string;
@@ -20,7 +20,7 @@ export declare function version(): string;
 export declare function simd(): boolean;
 
 export interface Format {
-  /** The format's size, 1 to 67, the version its word states (16 to 1,072 sub-channels, 16 x the size); a symbol carries the rate profile's blocks
+  /** The format's size, 1 to 72, the version its word states (16 to 1,152 sub-channels, 16 x the size); a symbol carries the rate profile's blocks
    *  (frameBlocks over codes). */
   blocks: number;
   /** 0 to 2 (the 64, 128 or 256 ring), -1 the default (the 128). */
@@ -29,6 +29,8 @@ export interface Format {
   fps?: number;
   /** 1, or 2 symbols side by side (default 1). */
   codes?: 1 | 2;
+  /** The default senders' layout without its 8-PSK 3/4 tier (default false): fewer blocks, a cheaper decode. */
+  qpsk?: boolean;
 }
 export interface Geometry {
   n: number; span: number; pxm: number; side: number; width: number; height: number; gap: number; frameBlocks: number;
@@ -37,7 +39,7 @@ export declare function ringCells(ring?: number): number;
 export declare function geometry(format: Format): Geometry;
 export declare function roomFor(blocks: number, ring?: number): number;
 /** The blocks a symbol of that size carries (the rate profile's), 0 for a size no format has. */
-export declare function blocksFor(blocks: number): number;
+export declare function blocksFor(blocks: number, qpsk?: boolean): number;
 export declare function pick(w: number, h: number, options?: { codes?: 1 | 2; ring?: number; top?: number }): number;
 
 export declare class Encoder {

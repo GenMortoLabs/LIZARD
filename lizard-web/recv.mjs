@@ -37,7 +37,7 @@ const $ = (id) => document.getElementById(id), video = $("v"), shot = $("shot"),
 for (const sel of document.querySelectorAll("select[data-chips]")) chips(sel);
 for (const d of document.querySelectorAll(".settings>details")) remember(d, `recv:${d.id}`);
 collapser($("collapse"), "recv:collapsed");   // ai: the sidebar collapser (ui.mjs); the camera box takes the width
-// ai: The column's floor (ui.mjs sideResizer; the apps' RowFloor): Start or Stop with no word broken, the longer label
+// ai: The column's floor (ui.mjs sideResizer; the apps' RowFloor): Start or Pause (Stop until 2026-11-28) with no word broken, the longer label
 // ai: in the button's font plus its padding, and the column's own padding (2026-11-06: the column's one button; the
 // ai: received file's row was measured too while it stood here). Measured on a canvas, so the label not shown counts.
 function actionsFloor() {
@@ -45,7 +45,7 @@ function actionsFloor() {
   const c = (actionsFloor.ctx ??= document.createElement("canvas").getContext("2d"));
   c.font = `${b.fontStyle} ${b.fontWeight} ${b.fontSize} ${b.fontFamily}`;
   const w = (label) => c.measureText(label).width + parseFloat(b.paddingLeft) + parseFloat(b.paddingRight);
-  return Math.ceil(Math.max(w("Start"), w("Stop")) + parseFloat(side.paddingLeft) + parseFloat(side.paddingRight));
+  return Math.ceil(Math.max(w("Start"), w("Pause")) + parseFloat(side.paddingLeft) + parseFloat(side.paddingRight));
 }
 sideResizer("recv:side", actionsFloor, "recv:collapsed");   // ai: the column's edge dragged to resize it (2026-10-05), no narrower than the actions need
 // ai: The app's shell (2026-10-01): the bar's Settings, the first-run tip, About and the installed app's worker.
@@ -227,16 +227,16 @@ function showState() {
   if (!ui.err) ui.said = "";
   else if (ui.err !== ui.said) { ui.said = ui.err; sayErr(ui.err); }
   // ai: one solid button on the page at a time: Start while nothing waits, else Open
-  go.textContent = on ? "Stop" : "Start";
+  go.textContent = on ? "Pause" : "Start";
   go.classList.toggle("primary", !on && !ui.received);
   go.disabled = ui.starting || (!on && fileChosen() && !picks.length);   // ai: File with nothing picked: nothing to play
-  // ai: the collapsed rail (recv.html #rail): the camera's pause or play, the last second's rate while a file or the
+  // ai: the collapsed rail (recv.html #rail): the camera's Stop (a square) or Start, the last second's rate while a file or the
   // ai: test stream is read (its figure over its unit), under it the share of a file in while one comes (its percent over
   // ai: "%", 2026-10-09), and once the file is in a green check in the rate's square (a
   // ai: mark, no action) alone: Open and Save are the card's tiles in the camera's place, not the rail's (2026-11-07;
   // ai: the rail had them too from 2026-10-05, the green tick opening the file before)
   const cam = $("railCam");
-  cam.classList.toggle("off", !on); cam.title = on ? "Stop" : "Start"; cam.disabled = go.disabled;
+  cam.classList.toggle("off", !on); cam.title = on ? "Pause" : "Start"; cam.disabled = go.disabled;
   const now = ((on && h && !offered) || testing) && !decoding ? recentKBs() : null, [v, u] = now != null ? rate(now).split(/\s/) : ["", ""];   // ai: \s takes rate()'s no-break space; none while decoding, its room kept
   $("railRate").innerHTML = v ? `${v}<small>${u}</small>` : "";
   $("railRate").hidden = !!ui.received && !testing;   // ai: the check takes its square, except while the test stream is read

@@ -1,21 +1,24 @@
 // F8, the format word: the band read through the final map, each word cell against its track pairs' grey;
 // the word by Gauss-Jordan over GF(256) from its most reliable bytes; the side-aware gate, held to
 // the C's false-word rate; the word's index split into the configuration (its version from the Word uniform's
-// before, its counts across the workgroup's lanes, each a 6/7 count's configurations) and the clock; sel written (the
-// configuration; none for a frame whose word is not read, which is not decoded: nothing carries from frame to frame)
-// with the result: r[5] the version, r[6] the word's last 32 bits as a float's (uintBitsToFloat; the index's low bits
-// alone: src/fmt.h), r[30] the clock and the 1/2 count as a float's bits (fps | delay << 8 | the 1/2 count << 16); 0
-// where no word is taken. One
-// workgroup of 256 a frame.
+// before, its counts across the workgroup's lanes: each an 8-PSK count's configurations, then each a 6/7 count's) and
+// the clock; sel written (the configuration; none for a frame whose word is not read, which is not decoded: nothing
+// carries from frame to frame) with the result: r[5] the version, r[6] the word's last 32 bits as a float's
+// (uintBitsToFloat; the index's low bits alone: src/fmt.h), r[29] and r[7] the configuration's two words as floats'
+// bits (lib/cfg.slang: x's top byte the version, under 127, y's top five bits zero, so neither exponent is all ones),
+// r[30] the clock (fps | delay << 8); 0 where no word is taken. One workgroup of 256 a frame.
 // The Word and Lattice uniforms are std140, every member an array of uint4 or float4; the uniform's layout and
 // tables come from core/dec/build.cpp WordTables. No private array is indexed at run
 // time (the S26's Adreno returned zeros from one): the code's rows, GF(256)'s tables and the generator's columns are
 // read from the uniform, the lattice too.
-// Defines (core/dec/build.cpp WordPlan): the Word uniform's lengths W_CODE, W_TOPS, W_GATE, W_GF, W_COLS, W_BEFORE, RING_COUNT,
-// LATTICE_VECS (core/dec/build.cpp WordPlan); MIDS_MAX, WMAX, BYTES_MAX, TOP, SETS, ROWS, VECS, GATE, UNKNOWN, SWAP,
-// WORDS_HI and WORDS_LO (the words' count as two u32), CLOCKS, DELAY_MAX, VERSION_MIN, VERSION_MAX, VERSION_SLOTS,
-// UNIT and UNIT0 to UNIT3, SLOT_COUNT (the picture slots, the Word uniform's tops one past the first each) (uint); TAU,
-// SIDE_KEEP, CON_MIN (float); RESID (lib/lens.slang); lib/cfg.slang's.
+// Defines (core/dec/build.cpp WordPlan): the Word uniform's lengths W_CODE, W_TOPS, W_GATE, W_GF, W_COLS, W_BEFORE, W_PT,
+// RING_COUNT, LATTICE_VECS (core/dec/build.cpp WordPlan); MIDS_MAX, WMAX, BYTES_MAX, TOP, SETS, ROWS, VECS, GATE, UNKNOWN,
+// SWAP, WORDS_HI and WORDS_LO (the words' count as two u32), CLOCKS, DELAY_MAX, VERSION_MIN, VERSION_MAX, VERSION_SLOTS,
+// UNIT and UNIT0 to UNIT5 (the six tiers' blocks in units), ROOM_N (the exact tables' length), E2_PER (the 2/3 counts'
+// period, src/fmt.c E[2]), SLOT_COUNT (the picture slots, the Word uniform's tops one past the first each) (uint); TAU,
+// SIDE_KEEP, CON_MIN (float); NA_N (uint: one past the most blocks of one tier a word states, the counts the walks over
+// the configuration's index cover, a lane every 256: 289 at version 72's 288 8-PSK 4/5 blocks); RESID (lib/lens.slang);
+// lib/cfg.slang's.
 #include "lib/sync.slang"
 #include "lib/frame.slang"
 #include "lib/convert.slang"
@@ -37,7 +40,7 @@ struct MapRec { float m[16]; };
 [[vk::binding(11, 0)]] RWStructuredBuffer<Result> result;
 struct WordBlock {
   uint4 code[W_CODE]; uint4 range[RING_COUNT]; uint4 plan[RING_COUNT]; uint4 tops[W_TOPS]; uint4 gate[W_GATE]; uint4 gf[W_GF];
-  uint4 cols[W_COLS]; uint4 before[W_BEFORE];
+  uint4 cols[W_COLS]; uint4 before[W_BEFORE]; uint4 pt[W_PT];
 };
 [[vk::binding(12, 0)]] ConstantBuffer<WordBlock> W;
 struct LatticeBlock { uint4 at[RING_COUNT]; float4 lat[LATTICE_VECS]; };
@@ -77,9 +80,10 @@ groupshared float rl[BYTES_MAX];
 groupshared uint wk[BYTES_MAX];
 groupshared uint tb[TOP];
 groupshared uint4 sv[SETS];
-groupshared uint mat[SETS * 30u];
-groupshared uint na[256];
+groupshared uint mat[SETS * 42u];
+groupshared uint na[NA_N];
 groupshared uint4 wix;
+groupshared uint4 wst;
 groupshared float part[SETS * 16u];
 groupshared float tot[SETS];
 uint gbyte(uint i) { return (W.gf[i >> 4u][(i >> 2u) & 3u] >> (8u * (i & 3u))) & 255u; }
@@ -87,48 +91,42 @@ uint gexp(uint e) { return gbyte(e % 255u); }
 uint glog(uint x) { return gbyte(256u + x); }
 uint gmul(uint a, uint b) { return (a == 0u || b == 0u) ? 0u : gexp(glog(a) + glog(b)); }
 #include "lib/cfg.slang"
-// A candidate's five bytes, data lo (bytes 0 to 3, byte 0 low) and hi (byte 4), as the word's 40 bits (src/fmt.c
-// ob_fmt_pack: byte 0 the most significant): x.x the top 8 (byte 0), x.y the other 32, the word's index alone (no CRC,
-// no magic); refused past the last word.
+// A candidate's six bytes, data lo (bytes 0 to 3, byte 0 low) and hi (bytes 4 and 5, byte 4 low), as the word's 48 bits
+// (src/fmt.c ob_fmt_pack: byte 0 the most significant): x.x the top 16 (bytes 0 and 1), x.y the other 32, the word's
+// index alone (no CRC, no magic); refused past the last word.
 uint2 bitsOfWord(uint lo, uint hi) {
-  return uint2(lo & 255u, (((lo >> 8u) & 255u) << 24u) | (((lo >> 16u) & 255u) << 16u) | ((lo >> 24u) << 8u) | (hi & 255u));
+  return uint2(((lo & 255u) << 8u) | ((lo >> 8u) & 255u), (((lo >> 16u) & 255u) << 24u) | ((lo >> 24u) << 16u) | ((hi & 255u) << 8u) | ((hi >> 8u) & 255u));
 }
 bool wordOk(uint lo, uint hi) {
   uint2 c = bitsOfWord(lo, hi);
   return c.x < WORDS_HI || (c.x == WORDS_HI && c.y < WORDS_LO);
 }
 // The index's parts (src/fmt.c accept): configuration x CLOCKS + k (k 0 a still, 1 + (fps - 1) x 30 + delay - 1
-// the others), so q = c / CLOCKS the configuration's index and c % CLOCKS the clock, by long division in 16-bit
-// steps (c under 2^40).
-uint2 splitIndex(uint2 c) {
+// the others), so q = c / CLOCKS the configuration's index (past 2^32: its hi and lo words) and c % CLOCKS the clock,
+// by long division in 16-bit steps (c under 2^48).
+uint3 splitIndex(uint2 c) {
   uint a = (c.x << 16u) | (c.y >> 16u);
   uint q1 = a / CLOCKS;
   uint u = ((a % CLOCKS) << 16u) | (c.y & 0xffffu);
-  return uint2((q1 << 16u) + u / CLOCKS, u % CLOCKS);
+  return uint3(q1 >> 16u, (q1 << 16u) | (u / CLOCKS), u % CLOCKS);
 }
-// The configurations in index order (src/fmt.c ob_fmt_index), in units of UNIT slots (640; the blocks UNIT0 to UNIT3,
-// 7, 8, 9, 12): a version's room; the (t, c) that fit r units (src/fmt_tables.h FMT_P2, by its closed form,
-// src/fmt_tables.h's closed form: the sum over c = 3k + j of floor((r - 3j) / 9) - 4k - j + 1); the (b, t, c) that fit (FMT_P3).
-uint roomOf(uint v) { return v * VERSION_SLOTS / UNIT; }
-uint p2Of(uint r) {
-  int cm = int(r / 12u);
-  int n = 0;
-  for (int j = 0; j < 3; j++) {
-    if (cm < j) { continue; }
-    int k = (cm - j) / 3;
-    int fl = (int(r) - 3 * j) / 9;
-    n += (k + 1) * (fl - j + 1 - 2 * k);
+// The configurations in index order (src/fmt.c ob_fmt_index): a version's, then each tier's count from the innermost,
+// every layout an exact fill of the version's room, VERSION_SLOTS v / UNIT units (512 slots; the blocks UNIT0 to UNIT5,
+// 5, 6, 7, 8, 9, 12): the layouts of the last k tiers filling r units, E[k] (src/fmt.h ob_fmt_room): E5, E4 and E3 the
+// Word uniform's pt (ROOM_N each), E2 (the 2/3 counts t whose rest the 1/2 blocks fill, every E2_PER from the first) by
+// arithmetic.
+uint ptAt(uint i) { return W.pt[i >> 2u][i & 3u]; }
+uint e2Of(uint r) {
+  for (uint t0 = 0u; t0 < E2_PER && UNIT4 * t0 <= r; t0++) {
+    if ((r - UNIT4 * t0) % UNIT5 == 0u) { return (r / UNIT4 - t0) / E2_PER + 1u; }
   }
-  return uint(n);
+  return 0u;
 }
-uint p3Of(uint r) {
-  uint n = 0u;
-  for (uint b = 0u; UNIT1 * b <= r; b++) { n += p2Of(r - UNIT1 * b); }
-  return n;
-}
-uint beforeAt(uint k) { return W.before[k >> 2u][k & 3u]; }
-// a row of a set's system: position p's columns of the five unknown bytes (bytes 0 to 3, then 4), its value with the
-// mask's byte taken off (the cols' first u32: byte 4's coefficient, then the mask's byte)
+// a version's layouts before it (src/fmt.h ob_fmt_before), hi then lo
+uint2 beforeAt(uint k) { return uint2(W.before[(2u * k) >> 2u][(2u * k) & 3u], W.before[(2u * k + 1u) >> 2u][(2u * k + 1u) & 3u]); }
+bool atMost(uint2 a, uint2 b) { return a.x < b.x || (a.x == b.x && a.y <= b.y); }
+// a row of a set's system: position p's columns of the six unknown bytes (bytes 0 to 3, then 4 and 5), its value with
+// the mask's byte taken off (the cols' first u32: bytes 4's and 5's coefficients, then the mask's byte)
 void setRow(uint at, uint r, uint p, uint v) {
   uint i = 2u * (BYTES_MAX * r + p);
   uint g4 = W.cols[i >> 2u][i & 3u];
@@ -138,7 +136,24 @@ void setRow(uint at, uint r, uint p, uint v) {
   mat[at + 2u] = (g >> 16u) & 255u;
   mat[at + 3u] = g >> 24u;
   mat[at + 4u] = g4 & 255u;
-  mat[at + 5u] = v ^ ((g4 >> 8u) & 255u);
+  mat[at + 5u] = (g4 >> 8u) & 255u;
+  mat[at + 6u] = v ^ ((g4 >> 16u) & 255u);
+}
+// one tier's count from the index within its version (src/fmt.c ob_fmt_config): each lane a count c's layouts (the
+// table tbl's entry at the room past c blocks of unit units; none past the room r), lane 0 walking the counts (a count
+// with no exact fill, its entry 0, walked past: an index in range stops where rem < k, k > 0); every lane gets the
+// count, the index left and the room past it. Called by every lane (two barriers).
+uint3 walkTier(uint li, bool on, uint r, uint unit, uint tbl, uint rem) {
+  for (uint c = li; c < NA_N; c += 256u) { na[c] = on && unit * c <= r ? ptAt(tbl * ROOM_N + r - unit * c) : 0u; }
+  GroupMemoryBarrierWithGroupSync();
+  if (li == 0u) {
+    uint k = 0u;
+    uint left = rem;
+    while (k < NA_N) { uint n = na[k]; if (left < n) { break; } left -= n; k++; }
+    wst = uint4(k, left, r - min(r, unit * k), 0u);
+  }
+  UNIFORM_LOAD(uint4 w, wst)
+  return w.xyz;
 }
 uint codeBit(uint at, uint lo, uint hi, uint i) {
   uint k = i >> 5u;
@@ -146,7 +161,7 @@ uint codeBit(uint at, uint lo, uint hi, uint i) {
   for (uint b = 0u; b < 32u; b++) {
     if (((lo >> b) & 1u) != 0u) { w ^= W.code[VECS * (at + 1u + b) + (k >> 2u)][k & 3u]; }
   }
-  for (uint b = 0u; b < 8u; b++) {
+  for (uint b = 0u; b < 16u; b++) {
     if (((hi >> b) & 1u) != 0u) { w ^= W.code[VECS * (at + 33u + b) + (k >> 2u)][k & 3u]; }
   }
   return (w >> (i & 31u)) & 1u;
@@ -220,8 +235,8 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
   float top = SIDE_KEEP * max(max(sides.x, sides.y), max(sides.z, sides.w));
   uint low = (sides.x < top ? 1u : 0u) | (sides.y < top ? 2u : 0u) | (sides.z < top ? 4u : 0u) | (sides.w < top ? 8u : 0u);
   uint keep = 15u & ~(low & d2);
-  // Gauss-Jordan over GF(256) (2026-11-15; ordered statistics decoding over the code's bit rows before): RS(n, 5) is
-  // MDS, so any five bytes give the word, each read byte less the mask's (src/fmt.c ob_fmt_mask). Each byte's hard
+  // Gauss-Jordan over GF(256) (2026-11-15; ordered statistics decoding over the code's bit rows before): RS(n, 6) is
+  // MDS, so any six bytes give the word, each read byte less the mask's (src/fmt.c ob_fmt_mask). Each byte's hard
   // value (its 8 cells MSB first, dark 1), its reliability (the least |qs| of its cells) and its least reliable bit;
   // every byte ranked by reliability (the lower index first on a tie), the first TOP kept. Set 0 solves the UNKNOWN most reliable;
   // sets 1 to UNKNOWN SWAP swap one of them for one of the next SWAP; the last UNKNOWN flip one's least reliable bit.
@@ -269,35 +284,37 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
     uint p2 = tb[2];
     uint p3 = tb[3];
     uint p4 = tb[4];
+    uint p5 = tb[5];
     if (t >= 1u && t <= UNKNOWN * SWAP) {
       uint a = (t - 1u) / SWAP;
       uint b = tb[UNKNOWN + (t - 1u) % SWAP];
-      if (a == 0u) { p0 = b; } else if (a == 1u) { p1 = b; } else if (a == 2u) { p2 = b; } else if (a == 3u) { p3 = b; } else { p4 = b; }
+      if (a == 0u) { p0 = b; } else if (a == 1u) { p1 = b; } else if (a == 2u) { p2 = b; } else if (a == 3u) { p3 = b; } else if (a == 4u) { p4 = b; } else { p5 = b; }
     }
     uint fl = t > UNKNOWN * SWAP ? t - (UNKNOWN * SWAP + 1u) : UNKNOWN;
-    uint m0 = li * 30u;
+    uint m0 = li * 42u;
     setRow(m0, rg, p0, hb[p0] ^ (fl == 0u ? 0x80u >> wk[p0] : 0u));
-    setRow(m0 + 6u, rg, p1, hb[p1] ^ (fl == 1u ? 0x80u >> wk[p1] : 0u));
-    setRow(m0 + 12u, rg, p2, hb[p2] ^ (fl == 2u ? 0x80u >> wk[p2] : 0u));
-    setRow(m0 + 18u, rg, p3, hb[p3] ^ (fl == 3u ? 0x80u >> wk[p3] : 0u));
-    setRow(m0 + 24u, rg, p4, hb[p4] ^ (fl == 4u ? 0x80u >> wk[p4] : 0u));
+    setRow(m0 + 7u, rg, p1, hb[p1] ^ (fl == 1u ? 0x80u >> wk[p1] : 0u));
+    setRow(m0 + 14u, rg, p2, hb[p2] ^ (fl == 2u ? 0x80u >> wk[p2] : 0u));
+    setRow(m0 + 21u, rg, p3, hb[p3] ^ (fl == 3u ? 0x80u >> wk[p3] : 0u));
+    setRow(m0 + 28u, rg, p4, hb[p4] ^ (fl == 4u ? 0x80u >> wk[p4] : 0u));
+    setRow(m0 + 35u, rg, p5, hb[p5] ^ (fl == 5u ? 0x80u >> wk[p5] : 0u));
     bool ok = true;
-    for (uint c = 0u; c < 5u; c++) {
-      uint pr = 5u;
-      for (uint r = c; r < 5u; r++) { if (pr == 5u && mat[m0 + 6u * r + c] != 0u) { pr = r; } }
-      if (pr == 5u) { ok = false; break; }
+    for (uint c = 0u; c < 6u; c++) {
+      uint pr = 6u;
+      for (uint r = c; r < 6u; r++) { if (pr == 6u && mat[m0 + 7u * r + c] != 0u) { pr = r; } }
+      if (pr == 6u) { ok = false; break; }
       if (pr != c) {
-        for (uint j = 0u; j < 6u; j++) { uint x = mat[m0 + 6u * c + j]; mat[m0 + 6u * c + j] = mat[m0 + 6u * pr + j]; mat[m0 + 6u * pr + j] = x; }
+        for (uint j = 0u; j < 7u; j++) { uint x = mat[m0 + 7u * c + j]; mat[m0 + 7u * c + j] = mat[m0 + 7u * pr + j]; mat[m0 + 7u * pr + j] = x; }
       }
-      uint iv = gexp(255u - glog(mat[m0 + 6u * c + c]));
-      for (uint j = 0u; j < 6u; j++) { mat[m0 + 6u * c + j] = gmul(mat[m0 + 6u * c + j], iv); }
-      for (uint r = 0u; r < 5u; r++) {
-        uint fr = r == c ? 0u : mat[m0 + 6u * r + c];
-        if (fr != 0u) { for (uint j = 0u; j < 6u; j++) { mat[m0 + 6u * r + j] ^= gmul(fr, mat[m0 + 6u * c + j]); } }
+      uint iv = gexp(255u - glog(mat[m0 + 7u * c + c]));
+      for (uint j = 0u; j < 7u; j++) { mat[m0 + 7u * c + j] = gmul(mat[m0 + 7u * c + j], iv); }
+      for (uint r = 0u; r < 6u; r++) {
+        uint fr = r == c ? 0u : mat[m0 + 7u * r + c];
+        if (fr != 0u) { for (uint j = 0u; j < 7u; j++) { mat[m0 + 7u * r + j] ^= gmul(fr, mat[m0 + 7u * c + j]); } }
       }
     }
-    uint lo = mat[m0 + 5u] | (mat[m0 + 11u] << 8u) | (mat[m0 + 17u] << 16u) | (mat[m0 + 23u] << 24u);
-    uint hi = mat[m0 + 29u];
+    uint lo = mat[m0 + 6u] | (mat[m0 + 13u] << 8u) | (mat[m0 + 20u] << 16u) | (mat[m0 + 27u] << 24u);
+    uint hi = mat[m0 + 34u] | (mat[m0 + 41u] << 8u);
     sv[li] = uint4(lo, hi, ok && wordOk(lo, hi) ? 1u : 0u, 0u);
   }
   GroupMemoryBarrierWithGroupSync();
@@ -310,7 +327,7 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
       for (uint b = 0u; b < 32u; b++) {
         if (((c.x >> b) & 1u) != 0u) { cw ^= W.code[VECS * (at0 + 1u + b) + (w >> 2u)][w & 3u]; }
       }
-      for (uint b = 0u; b < 8u; b++) {
+      for (uint b = 0u; b < 16u; b++) {
         if (((c.y >> b) & 1u) != 0u) { cw ^= W.code[VECS * (at0 + 33u + b) + (w >> 2u)][w & 3u]; }
       }
       for (uint b = 0u; b < 8u; b++) {
@@ -355,39 +372,45 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
     bool through = (e0 != 0xffffu && f2u(G.x) - 1024u * m0 <= e0) || (e1 != 0xffffu && f2u(G.y) - 1024u * m1 <= e1) || (e2 != 0xffffu && f2u(G.z) - 1024u * m2 <= e2);
     bool ok = con >= CON_MIN && wn.z != 0u && through;
     uint2 x = bitsOfWord(wn.x, wn.y);
-    uint2 qc = splitIndex(x);
+    uint3 qc = splitIndex(x);
     uint v = VERSION_MIN;
-    for (uint k = 1u; k <= VERSION_MAX - VERSION_MIN; k++) { if (beforeAt(k) <= qc.x) { v = VERSION_MIN + k; } }
-    wix = uint4(ok ? 1u : 0u, v, qc.x - beforeAt(v - VERSION_MIN), qc.y);
+    for (uint k = 1u; k <= VERSION_MAX - VERSION_MIN; k++) { if (atMost(beforeAt(k), qc.xy)) { v = VERSION_MIN + k; } }
+    // ai: the index within its version: under 2^32 (a version's layouts are), so the low words' difference
+    wix = uint4(ok ? 1u : 0u, v, qc.y - beforeAt(v - VERSION_MIN).y, qc.z);
   }
   // the configuration from its index (src/fmt.c ob_fmt_config): the version from the Word uniform's before
-  // (lane 0, above), each lane a 6/7 count's layouts (FMT_P3 at the room past it, none where it passes the room),
-  // then lane 0 walks the 6/7 count, the 3/4 count (FMT_P2), the 2/3 count, and the 1/2 count is what remains
+  // (lane 0, above); the 8-PSK 4/5, 8-PSK 2/3 and 6/7 counts each by its walk across the lanes (walkTier on E5, E4 and
+  // E3), then lane 0 walking the 3/4 count (E2), the 2/3 counts that leave the 1/2 blocks a whole rest, and the 1/2
+  // count that rest
   UNIFORM_LOAD(uint4 wx, wix)
-  uint room = roomOf(wx.y);
-  na[li] = wx.x != 0u && UNIT0 * li <= room ? p3Of(room - UNIT0 * li) : 0u;
-  GroupMemoryBarrierWithGroupSync();
+  bool on = wx.x != 0u;
+  uint room = wx.y * (VERSION_SLOTS / UNIT);
+  uint3 te = walkTier(li, on, room, UNIT0, 0u, wx.z);
+  uint3 tg = walkTier(li, on, te.z, UNIT1, 1u, te.y);
+  uint3 ta = walkTier(li, on, tg.z, UNIT2, 2u, tg.y);
   if (li == 0u) {
-    bool ok = wx.x != 0u;
+    bool ok = on && UNIT0 * te.x <= room && UNIT1 * tg.x <= te.z && UNIT2 * ta.x <= tg.z;
     uint v = wx.y;
-    uint rem = wx.z;
-    uint a = 0u;
-    while (a < 255u && rem >= na[a] && na[a] != 0u) { rem -= na[a]; a++; }
-    uint r = room - min(room, UNIT0 * a);
+    uint rem = ta.y;
+    uint r = ta.z;
     uint b = 0u;
-    for (; UNIT1 * b <= r; b++) { uint k = p2Of(r - UNIT1 * b); if (rem < k) { break; } rem -= k; }
-    r = r - min(r, UNIT1 * b);
+    for (; UNIT3 * b <= r; b++) { uint k = e2Of(r - UNIT3 * b); if (rem < k) { break; } rem -= k; }
+    r = r - min(r, UNIT3 * b);
     uint t = 0u;
-    for (; UNIT2 * t <= r; t++) { uint k = (r - UNIT2 * t) / UNIT3 + 1u; if (rem < k) { break; } rem -= k; }
-    uint2 g = uint2((v << 24u) | (min(a, 255u) << 16u) | (min(b, 255u) << 8u) | min(t, 255u), min(rem, 255u));
+    // ai: the 2/3 counts whose rest the 1/2 blocks fill exactly, one layout each; the 1/2 count that rest
+    for (; UNIT4 * t <= r; t++) { uint k = (r - UNIT4 * t) % UNIT5 == 0u ? 1u : 0u; if (rem < k) { break; } rem -= k; }
+    ok = ok && UNIT4 * t <= r && (r - UNIT4 * t) % UNIT5 == 0u;
+    uint half = ok ? (r - UNIT4 * t) / UNIT5 : 0u;
+    uint2 g = uint2((v << 24u) | (min(b, 255u) << 16u) | (min(t, 255u) << 8u) | min(half, 255u), min(te.x, 511u) | (min(tg.x, 511u) << 9u) | (min(ta.x, 511u) << 18u));
     ok = ok && cfgOk(g);
     g = ok ? g : uint2(0u);
     uint fps = wx.w == 0u ? 0u : 1u + (wx.w - 1u) / DELAY_MAX;
     uint delay = wx.w == 0u ? 1u : 1u + (wx.w - 1u) % DELAY_MAX;
     result[f].r[5] = ok ? float(v) : 0.0;
     result[f].r[6] = ok ? asfloat(bitsOfWord(wn.x, wn.y).y) : 0.0;
-    result[f].r[30] = ok ? asfloat(fps | (delay << 8u) | (g.y << 16u)) : 0.0;
+    result[f].r[30] = ok ? asfloat(fps | (delay << 8u)) : 0.0;
     result[f].r[29] = asfloat(g.x);
+    result[f].r[7] = asfloat(g.y);
     sel[f] = ok ? uint4(rg, 1u + g.x, slotOf(v), g.y) : uint4(rg, 0u, 0u, 0u);
   }
 }

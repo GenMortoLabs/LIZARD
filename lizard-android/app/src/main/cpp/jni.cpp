@@ -842,9 +842,11 @@ extern "C" JNIEXPORT jlong JNICALL Java_dev_lizard_receiver_Native_txBytes(JNIEn
 // ai: is free again).
 // ai: vsync (2026-10-23, Send.kt SendState.vsync): the rate voted on the ring's surface, which moves the panel to a mode
 // ai: it divides; off, a vote of 0, the system's choice
-extern "C" JNIEXPORT jstring JNICALL Java_dev_lizard_receiver_Native_txConfigure(JNIEnv* e, jclass, jlong h, jint subch, jint span, jint fps, jint threads, jint painter, jstring assets, jint codes, jint gap, jboolean vsynced, jboolean vsync) {
+extern "C" JNIEXPORT jstring JNICALL Java_dev_lizard_receiver_Native_txConfigure(JNIEnv* e, jclass, jlong h, jint subch, jint span, jint fps, jint threads, jint painter, jstring assets, jint codes, jint gap, jboolean vsynced, jboolean vsync, jintArray shares) {
   lizard::TxFormat f;
   f.subch = subch; f.span = span; f.fps = fps; f.threads = threads; f.painter = painter; f.assets = str(e, assets); f.codes = codes; f.gap = gap;
+  // ai: the Band's own six shares, thousandths (2026-11-27; TxFormat shares), null the default layout
+  if (shares && e->GetArrayLength(shares) == 6) { jint s[6]; e->GetIntArrayRegion(shares, 0, 6, s); for (int i = 0; i < 6; i++) f.shares[i] = s[i]; }
   f.aheadSecs = 1.0;
   f.aheadBytes = 96ull << 20;
   f.margin = 2;
@@ -863,11 +865,11 @@ extern "C" JNIEXPORT jstring JNICALL Java_dev_lizard_receiver_Native_txConfigure
   return lizard::jni::jstr(e, err);
 }
 
-// ai: Refresh (Sender::setRefresh, 2026-11-17; Rate refresh 2026-11-12): the delays of the code rates 6/7, 3/4, 2/3 and
-// ai: 1/2, their blocks new in every a-th, b-th, c-th and d-th picture (1 to refresh::MAX, core/tx/refresh.h, each its own slider),
-// ai: the picture before's repeated between; from the next frame made, kept across configures
-extern "C" JNIEXPORT void JNICALL Java_dev_lizard_receiver_Native_txRefresh(JNIEnv*, jclass, jlong h, jint a, jint b, jint c, jint d) {
-  const int every[4] = {a, b, c, d};
+// ai: Refresh (Sender::setRefresh, 2026-11-17; Rate refresh 2026-11-12): the delays of the code rates 8-PSK 4/5, 8-PSK 2/3,
+// ai: 6/7, 3/4, 2/3 and 1/2, their blocks new in every e-th, g-th, a-th, b-th, c-th and d-th picture (1 to refresh::MAX,
+// ai: core/tx/refresh.h, each its own slider), the picture before's repeated between; from the next frame made, kept across configures
+extern "C" JNIEXPORT void JNICALL Java_dev_lizard_receiver_Native_txRefresh(JNIEnv*, jclass, jlong h, jint e, jint g, jint a, jint b, jint c, jint d) {
+  const int every[OB_TIERS] = {e, g, a, b, c, d};
   if (h) tx(h)->s->setRefresh(every);
 }
 // ai: Developer Tools' Seed (Sender::seed, 2026-11-14): a file's schedule from seed (an unsigned 32-bit value in an int),
@@ -939,7 +941,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_dev_lizard_receiver_Native_txPostStats
 
 // ai: The blocks a frame of subch sub-channels carries under the default senders' layout (src/lizard_phy.h lizard_blocks_for),
 // ai: for the Blocks slider's figures before a configure
-extern "C" JNIEXPORT jint JNICALL Java_dev_lizard_receiver_Native_blocksFor(JNIEnv*, jclass, jint subch) { return lizard_blocks_for(subch); }
+extern "C" JNIEXPORT jint JNICALL Java_dev_lizard_receiver_Native_blocksFor(JNIEnv*, jclass, jint subch) { return lizard_blocks_for(subch, 1); }
 
 // ai: The next frame into the surface's own queue, if it is painted: true when one was posted. On the main thread, at
 // ai: the display's pace (Send.kt's frame callback: below Android 13, or where txPost refused the vsync present); a

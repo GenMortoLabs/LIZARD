@@ -31,6 +31,8 @@ import org.json.JSONObject
 // ai:               or too warm to pack them)
 // ai:   lock        on | off: Phase lock (Receive's Settings, 2026-11-08; the session's phaseLock): on by default; off, the
 // ai:               lens's rates past 60 offered
+// ai:   smart       on | off: Smart decoding (Receive's Performance, 2026-11-27; the session's smartDecoding): on by
+// ai:               default, the LDPC's learned stop; off, the classical decode
 // ai: A camera's own settings are the receive session's since 2026-10-31, kept per camera in <data>/cameras.json: its
 // ai: mode (Resolution and Format; the rate is the camera's fixed one, [60,60] where offered) and its zoom in each crop
 // ai: (1.5 unless set). Before that they were keys here (resolution@<id>, format@<id>, zoom@<id>/<layout>), moved into
@@ -44,6 +46,7 @@ data class Settings(
     val stats: String = "off",
     val pcPack: String = "on",
     val lock: String = "on",
+    val smart: String = "on",
     val replaySize: String = REPLAY_MB_DEFAULT.toString(),
     val fileLimit: String = FILE_GB_DEFAULT.toString(),
 ) {
@@ -54,7 +57,7 @@ data class Settings(
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("decoder", decoder).putString("layout", layout).putString("camera", camera)
             .putString("batch", batch).putString("replays", replays).putString("stats", stats).putString("pcPack", pcPack)
-            .putString("lock", lock).putString("replaySize", replaySize).putString("fileLimit", fileLimit).apply()
+            .putString("lock", lock).putString("smart", smart).putString("replaySize", replaySize).putString("fileLimit", fileLimit).apply()
     }
 
     companion object {
@@ -69,7 +72,7 @@ data class Settings(
             val d = Settings()
             return Settings(p.getString("decoder", d.decoder)!!, p.getString("layout", d.layout)!!, p.getString("camera", d.camera)!!,
                 p.getString("batch", d.batch)!!, p.getString("replays", d.replays)!!, p.getString("stats", d.stats)!!, p.getString("pcPack", d.pcPack)!!,
-                p.getString("lock", d.lock)!!, p.getString("replaySize", d.replaySize)!!,
+                p.getString("lock", d.lock)!!, p.getString("smart", d.smart)!!, p.getString("replaySize", d.replaySize)!!,
                 p.getString("fileLimit", d.fileLimit)!!)
         }
 

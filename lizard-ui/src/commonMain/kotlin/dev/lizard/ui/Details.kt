@@ -3,12 +3,15 @@ package dev.lizard.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,7 +30,8 @@ import androidx.compose.ui.unit.sp
 // ai: one; then a row a fact, its label muted at the left and its value at the right in tabular figures. No word for the
 // ai: state: the buttons, the code and the meter say it. test: the test stream's head (its name not a file's). A value
 // ai: "" keeps its row (a fact not yet known), so the block does not move as figures arrive. The web's twin is ui.mjs
-// ai: details and ui.css .dt.
+// ai: details and ui.css .dt. A line over the head (2026-11-28), 12 dp above it: the block parted from the buttons over
+// ai: it (the top row, ToolTopRow; the block over the buttons, its line under it, for an hour that morning).
 class Details(val name: String, val test: Boolean = false, val end: String = "", val spinning: Boolean = false,
               val frac: Double? = null, val rows: List<Pair<String, String>> = emptyList())
 
@@ -39,12 +43,16 @@ fun DetailsBlock(d: Details, modifier: Modifier = Modifier, clear: Boolean = fal
     val nameStyle = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, lineHeight = 22.sp)
     val figures = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
     Column(modifier.fillMaxWidth()) {
+        HorizontalDivider(color = if (clear) Color.Transparent else Line)
+        Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth().heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.file, contentDescription = null, Modifier.size(20.dp), tint = muted)
             if (d.test) Text(d.name, style = nameStyle, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             else NameLine(d.name, nameStyle, fg, Modifier.weight(1f))
             if (d.spinning) CircularProgressIndicator(Modifier.size(16.dp), color = fg, strokeWidth = 2.dp, trackColor = if (clear) Color.Transparent else Line)
-            else if (d.end.isNotEmpty()) Text(d.end, style = figures, color = muted, maxLines = 1)
+            // ai: the line's end (Send's size, a receive's percentage) in the name's font and colour (2026-11-28; the rows'
+            // ai: figures, muted, before), its digits tabular
+            else if (d.end.isNotEmpty()) Text(d.end, style = nameStyle.copy(fontFeatureSettings = "tnum"), color = fg, maxLines = 1)
         }
         if (d.frac != null) Meter(d.frac)
         d.rows.forEach { (label, value) ->
@@ -60,8 +68,10 @@ fun DetailsBlock(d: Details, modifier: Modifier = Modifier, clear: Boolean = fal
 // ai: sentences are for popups and covers): its label ("Throttling") and where a figure helps a value ("camera 42 of 60
 // ai: fps"). Drawn as a row under the block, the red triangle before its label (WarnRow; rows, not chips); in a rail the
 // ai: triangle alone, its words the description (text).
-class Warn(val label: String, val value: String = "") {
+// ai: `more`: a second sentence the card over the camera adds (Receive.kt WarnPopup) and nothing else shows (2026-11-28)
+class Warn(val label: String, val value: String = "", val more: String = "") {
     val text get() = if (value.isEmpty()) label else "$label, $value"
+    val popup get() = if (more.isEmpty()) label else "$label. $more"
 }
 
 @Composable

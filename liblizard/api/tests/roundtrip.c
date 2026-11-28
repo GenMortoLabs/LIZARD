@@ -1,5 +1,5 @@
 /* ai: The C API end to end, through lizard.h alone (2026-10-03):
- * ai:   1. every format (67 sizes, LIZ_MIN_BLOCKS to LIZ_MAX_BLOCKS, x LIZ_RINGS rings x 1 or 2 codes): an encoder
+ * ai:   1. every format (72 sizes, LIZ_MIN_BLOCKS to LIZ_MAX_BLOCKS, x LIZ_RINGS rings x 1 or 2 codes): an encoder
  * ai:      made, its geometry the arithmetic's; a size of 0 or past LIZ_MAX_BLOCKS refused;
  * ai:   2. the picker and the room against the web's (a table tests/pick_ref.mjs printed from sim/ob.mjs), when
  * ai:      its path is given;
@@ -48,16 +48,81 @@ static void formats(void) {
         if (!enc) continue;
         CHECK(liz_geometry_of(&f, &g) == LIZ_OK && liz_encoder_geometry(enc, &e) == LIZ_OK && !memcmp(&g, &e, sizeof g),
               "LIZARD-%d, %d sub-channels: geometry", liz_ring_cells(ring), 16 * b);
-        CHECK(g.width == codes * g.side + (codes - 1) * g.gap && g.frame_blocks == codes * liz_blocks_for(b) && liz_blocks_for(b) >= 2 && liz_blocks_for(b) <= 2 * b, "LIZARD-%d, %d sub-channels: frame size", liz_ring_cells(ring), 16 * b);
+        CHECK(g.width == codes * g.side + (codes - 1) * g.gap && g.frame_blocks == codes * liz_blocks_for(b, 0) && liz_blocks_for(b, 0) >= 2 && liz_blocks_for(b, 0) <= 3 * b, "LIZARD-%d, %d sub-channels: frame size", liz_ring_cells(ring), 16 * b);
         liz_encoder_free(enc);
         made++;
       }
   liz_format bad = {0, 0, 60, 1};
   CHECK(!liz_encoder_new(&bad) && liz_last_error()[0], "a format of 0 blocks refused, with a message");
   liz_format past = {LIZ_MAX_BLOCKS + 1, 0, 60, 1};
-  CHECK(!liz_encoder_new(&past) && liz_last_error()[0], "a format past 1,072 sub-channels refused, with a message");
-  CHECK(liz_blocks_for(0) == 0 && liz_blocks_for(LIZ_MIN_BLOCKS - 1) == 0 && liz_blocks_for(LIZ_MAX_BLOCKS + 1) == 0 && liz_room_for(LIZ_MIN_BLOCKS - 1, 0) < 0 && liz_pick(4000, 4000, 1, 0, LIZ_MIN_BLOCKS - 1) < 0,
+  CHECK(!liz_encoder_new(&past) && liz_last_error()[0], "a format past LIZ_MAX_BLOCKS refused, with a message");
+  CHECK(liz_blocks_for(0, 0) == 0 && liz_blocks_for(LIZ_MIN_BLOCKS - 1, 0) == 0 && liz_blocks_for(LIZ_MAX_BLOCKS + 1, 0) == 0 && liz_room_for(LIZ_MIN_BLOCKS - 1, 0) < 0 && liz_pick(4000, 4000, 1, 0, LIZ_MIN_BLOCKS - 1) < 0,
         "sizes 0 to LIZ_MIN_BLOCKS - 1 and past LIZ_MAX_BLOCKS are no format");
+  // ai: the default layout by tier (liz_tiers_for): its blocks liz_blocks_for's, its slots the symbol's exactly, both
+  // ai: senders' layouts (qpsk 0 and 1; QPSK alone has no 8-PSK block)
+  for (int b = LIZ_MIN_BLOCKS; b <= LIZ_MAX_BLOCKS; b++)
+    for (int q = 0; q <= 1; q++) {
+      int c[6], s[6];
+      const int n = liz_tiers_for(b, q, c, s);
+      long long used = 0;
+      int sum = 0;
+      for (int t = 0; t < 6; t++) { used += (long long)c[t] * s[t]; sum += c[t]; }
+      CHECK(n == liz_blocks_for(b, q) && sum == n && used == 640LL * 16 * b && (!q || (c[0] == 0 && c[1] == 0)), "%d sub-channels, qpsk %d: the tiers fill the symbol", 16 * b, q);
+    }
+  { int c[6], s[6]; CHECK(liz_tiers_for(LIZ_MAX_BLOCKS + 1, 0, c, s) == LIZ_E_ARG && liz_tiers_for(LIZ_MIN_BLOCKS, 2, c, s) == LIZ_E_ARG, "liz_tiers_for refuses a size or qpsk out of range"); }
+  // ai: a sender's own shares (liz_tiers_share): the default's targets give the default layout at every size; pseudo-random
+  // ai: whole-percent shares (some with the 6/7 at 0, the largest then filling) fill every frame exactly
+  {
+    int def[6];
+    liz_tiers_default(def);
+    int same = 0, filled = 0, tried = 0;
+    unsigned x = 12345;
+    for (int b = LIZ_MIN_BLOCKS; b <= LIZ_MAX_BLOCKS; b++) {
+      int c0[6], s0[6], c1[6], s1[6];
+      liz_tiers_for(b, 0, c0, s0);
+      if (liz_tiers_share(b, def, c1, s1) > 0 && !memcmp(c0, c1, sizeof c0)) same++;
+      for (int k = 0; k < 20; k++) {
+        int pc[6], left = 100;
+        for (int t = 0; t < 5; t++) { x = x * 1103515245u + 12345u; pc[t] = left ? (int)((x >> 16) % (unsigned)(left + 1)) : 0; left -= pc[t]; }
+        pc[5] = left;
+        if (k % 4 == 0) { pc[5] += pc[2]; pc[2] = 0; }   // ai: the 6/7 at 0
+        if (k % 5 == 1) {   // ai: two tiers alone, the rest at 0 (8-PSK 2/3 and 2/3 blocks alone, 6 and 9 units, fill no version not a multiple of 3)
+          const int a = (int)((x >> 8) % 6u), c = (a + 1 + (int)((x >> 12) % 5u)) % 6;
+          for (int t = 0; t < 6; t++) pc[t] = 0;
+          pc[a] = 1 + (int)((x >> 4) % 99u); pc[c] = 100 - pc[a];
+        }
+        if (k == 2) { for (int t = 0; t < 6; t++) pc[t] = 0; pc[1] = 3; pc[4] = 97; }   // ai: the phone's (a drag's push)
+        int sh[6], c[6], s[6];
+        for (int t = 0; t < 6; t++) sh[t] = 10 * pc[t];
+        if (k % 3 == 2) {   // ai: a tenth: tenths of a percent (thousandths) moved from one tier to another
+          x = x * 1103515245u + 12345u;
+          const int a = (int)((x >> 8) % 6u), c = (int)((x >> 12) % 6u), m = (int)((x >> 4) % 10u);
+          if (a != c && sh[a] >= m) { sh[a] -= m; sh[c] += m; }
+        }
+        tried++;
+        const int n = liz_tiers_share(b, sh, c, s);
+        long long used = 0;
+        for (int t = 0; t < 6; t++) used += (long long)c[t] * s[t];
+        if (n > 0 && used == 640LL * 16 * b) filled++;
+      }
+    }
+    CHECK(same == LIZ_MAX_BLOCKS - LIZ_MIN_BLOCKS + 1, "the default's shares give the default layout at every size: %d", same);
+    // ai: shares under the whole read as their proportions: a fifth, a quarter and a half of a set give the set's layout
+    int scaled = 0, scaledTried = 0;
+    for (int b = LIZ_MIN_BLOCKS; b <= LIZ_MAX_BLOCKS; b++) {
+      static const int SET[3][6] = {{0, 0, 400, 200, 200, 200}, {100, 200, 100, 300, 100, 200}, {0, 400, 0, 0, 0, 600}};
+      static const int DIV[3] = {5, 4, 2};
+      for (int k = 0; k < 3; k++) for (int d = 0; d < 3; d++) {
+        int part[6], c0[6], s0[6], c1[6], s1[6];
+        for (int t = 0; t < 6; t++) part[t] = SET[k][t] / DIV[d];
+        scaledTried++;
+        if (liz_tiers_share(b, SET[k], c0, s0) > 0 && liz_tiers_share(b, part, c1, s1) > 0 && !memcmp(c0, c1, sizeof c0)) scaled++;
+      }
+    }
+    CHECK(scaled == scaledTried, "shares under the whole read as their proportions: %d of %d", scaled, scaledTried);
+    CHECK(filled == tried, "a sender's own shares fill the frame exactly: %d of %d", filled, tried);
+    printf("tiers: the default's shares the default layout at %d sizes; %d of %d random share sets filled exactly\n", same, filled, tried);
+  }
   printf("formats: %d encoders made, their geometry the arithmetic's\n", made);
 }
 

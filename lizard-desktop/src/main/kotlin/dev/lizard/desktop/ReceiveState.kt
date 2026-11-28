@@ -78,6 +78,10 @@ class ReceiveState(private val app: App) {
     var layout by mutableStateOf(Prefs.Rx.layout)
     var batch by mutableStateOf(Prefs.Rx.batch)
     var lockOn by mutableStateOf(Prefs.Rx.lock)                // ai: Phase lock (session.h phaseLock)
+    var smartOn by mutableStateOf(Prefs.Rx.smart)              // ai: Smart decoding (session.h smartDecoding)
+    // ai: the receiver hook's stand-in warning (LIZ_RECEIVER_TEST heat=<label>): the desktop raises none of its own; its
+    // ai: look checked through it (lizard-ui WarnPopup, the strip's triangle)
+    var testHeat by mutableStateOf<dev.lizard.ui.Warn?>(null)
     var zoom by mutableStateOf<Double?>(null)                  // ai: the camera's settings as Settings shows them (null: its own)
     var exposure by mutableStateOf<Double?>(null)
     // ai: Focus (2026-11-16, lizard-ui focusSetting): null the camera's own autofocus (the default), else by hand in its units
@@ -158,6 +162,7 @@ class ReceiveState(private val app: App) {
                 seq = 0L; preview = null   // ai: and its frames from 0: the last session's picture is not this one's
                 s.batchCap(batch)
                 s.phaseLock(lockOn)
+                s.smartDecoding(smartOn)
                 s.replays(replays, replayMeta())
                 s.replayBytes(dev.lizard.ui.replayBytes(replayMb))
                 s.fileLimit(dev.lizard.ui.fileLimitBytes(fileGb), FILE_ROOM)
@@ -309,6 +314,7 @@ class ReceiveState(private val app: App) {
         s.reconfigure(decoder, layout)
         s.batchCap(batch)
         s.phaseLock(lockOn)
+        s.smartDecoding(smartOn)
         // ai: every start opens the camera afresh (2026-11-01): a Stop keeps it open and the session's open keeps an open
         // ai: camera of the same id, so a Start after a Stop went on in the same open; closed first, it opens again
         s.closeCamera()
@@ -435,6 +441,12 @@ class ReceiveState(private val app: App) {
         if (on == lockOn) return
         lockOn = on; Prefs.Rx.lock = on
         session?.phaseLock(on)
+    }
+    // ai: Smart decoding: the LDPC's learned stop, or off the classical decode; a receiver in hand made again (the session's)
+    fun chooseSmart(on: Boolean) {
+        if (on == smartOn) return
+        smartOn = on; Prefs.Rx.smart = on
+        session?.smartDecoding(on)
     }
     fun commitBatch() { session?.batchCap(batch) }
     fun toggleTools() { toolsOpen = !toolsOpen; Prefs.Rx.toolsOpen = toolsOpen }

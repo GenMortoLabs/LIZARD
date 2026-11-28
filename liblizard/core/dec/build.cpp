@@ -5,7 +5,6 @@
 
 extern "C" {
 #include "fmt.h"
-#include "fmt_tables.h"
 #include "lizard_phy.h"
 #include "rs.h"
 // ai: the ring tables' C (src/internal.h, which C++ does not read: its thread-local storage is C11's)
@@ -374,7 +373,7 @@ std::string zerosOf(int n, int m) {
   return s + " }";
 }
 void addZeros(Defs& d, std::initializer_list<int> shapes) { for (int n : shapes) d.emplace_back("ZEROS_" + std::to_string(n), zerosOf(n)); }
-// ai: lib/cfg.slang's defines: the four codes' slots, the versions' range, a version's slots
+// ai: lib/cfg.slang's defines: the five codes' slots, the versions' range, a version's slots
 void addCfg(Defs& d) {
   for (int k = 0; k < OB_TIERS; k++) d.emplace_back("CODE" + std::to_string(k) + "_SLOTS", defU(lizard_block_slots(OB_TIER_RATE[k])));
   d.emplace_back("CFG_VERSION_MIN", defU(OB_FMT_VERSION_MIN));
@@ -408,27 +407,46 @@ Recipe refitRecipe() {
 }
 
 // ai: F8 (word.slang; the lab reads the code and gate through lizard_gpu_tree wordcode and word): the word's code over the rings, its search and its uniform's
-// ai: layout; the word's numbers the codec's (fmt.h, fmt_tables.h)
+// ai: layout; the word's numbers the codec's (fmt.h, fmt.c's tables built at first use)
 struct WordPlan {
-  static constexpr int WMAX = 128, MIDS_MAX = 512, SWAP = 6;
-  static constexpr double CON_MIN = 0.08, TAU = 0.1, SIDE_KEEP = 0.75;
+  // ai: SWAP, TAU and SIDE_KEEP the C reader's own (src/fmt.h OB_FMT_SWAP, OB_FMT_TAU, OB_FMT_SIDE_KEEP: both decoders read alike)
+  static constexpr int WMAX = 128, MIDS_MAX = 512, SWAP = OB_FMT_SWAP;
+  static constexpr double CON_MIN = 0.08, TAU = OB_FMT_TAU, SIDE_KEEP = OB_FMT_SIDE_KEEP;
   const int ROWS = 1 + 8 * OB_FMT_DATA, VECS = (4 * WMAX) / 128, UNKNOWN = OB_FMT_DATA, PER = 1 + UNKNOWN * SWAP + UNKNOWN;
   const int SETS = PER, TOP = UNKNOWN + SWAP, BYTES_MAX = (4 * WMAX) / 8, GATE = 4 * ((4 * WMAX + 2 + 7) / 8);
-  const int TOPS = (LIZARD_NPICTURES + 3) / 4, BEFORE_N = OB_FMT_VERSION_MAX - OB_FMT_VERSION_MIN + 2, BEFORE_VECS = (BEFORE_N + 3) / 4;
+  // ai: before: each version's sum of the layouts before it as two u32 (hi, lo: past 2^32 since the 8-PSK tier); pt:
+  // ai: the exact tables of the last five, four and three tiers (src/fmt.h ob_fmt_room: E5, E4, E3, ROOM_MAX + 1 each)
+  const int TOPS = (LIZARD_NPICTURES + 3) / 4, BEFORE_N = OB_FMT_VERSION_MAX - OB_FMT_VERSION_MIN + 2, BEFORE_VECS = (2 * BEFORE_N + 3) / 4;
+  static constexpr int PT_TABLES = 3;
+  const int PT_N = OB_FMT_ROOM_MAX + 1, PT_VECS = (PT_TABLES * PT_N + 3) / 4;
   // ai: the Word uniform's layout in vec4u (wordTables prints it for the lab)
   const int range = LIZARD_RINGS * ROWS * VECS, planAt = range + LIZARD_RINGS, tops = planAt + LIZARD_RINGS, gate = tops + TOPS;
-  const int gf = gate + (LIZARD_RINGS * GATE) / 4, cols = gf + 512 / 16, before = cols + (LIZARD_RINGS * BYTES_MAX * 2) / 4, size = before + BEFORE_VECS;
+  const int gf = gate + (LIZARD_RINGS * GATE) / 4, cols = gf + 512 / 16, before = cols + (LIZARD_RINGS * BYTES_MAX * 2) / 4, pt = before + BEFORE_VECS, size = pt + PT_VECS;
   Recipe recipe() const {
     const double words = static_cast<double>(OB_FMT_CONFIGS) * OB_FMT_CLOCKS;
     const double hi = std::floor(words / 4294967296.0), lo = words - hi * 4294967296.0;
     Defs d = {{"W_CODE", js(range)}, {"RING_COUNT", js(LIZARD_RINGS)}, {"W_TOPS", js(TOPS)}, {"W_GATE", js((LIZARD_RINGS * GATE) / 4)}, {"W_GF", js(cols - gf)},
-              {"W_COLS", js(before - cols)}, {"W_BEFORE", js(BEFORE_VECS)}, {"LATTICE_VECS", js((LIZARD_RINGS * LATTICE_MAX) / 4)},
+              {"W_COLS", js(before - cols)}, {"W_BEFORE", js(BEFORE_VECS)}, {"W_PT", js(PT_VECS)}, {"ROOM_N", defU(PT_N)}, {"LATTICE_VECS", js((LIZARD_RINGS * LATTICE_MAX) / 4)},
               {"MIDS_MAX", js(MIDS_MAX)}, {"WMAX", defU(WMAX)}, {"BYTES_MAX", defU(BYTES_MAX)}, {"TOP", defU(TOP)}, {"SETS", defU(SETS)},
               {"ROWS", defU(ROWS)}, {"VECS", defU(VECS)}, {"GATE", defU(GATE)}, {"UNKNOWN", defU(UNKNOWN)}, {"SWAP", defU(SWAP)},
               {"WORDS_HI", defU(hi)}, {"WORDS_LO", defU(lo)}, {"CLOCKS", defU(OB_FMT_CLOCKS)},
               {"DELAY_MAX", defU(OB_FMT_DELAY_MAX)}, {"VERSION_MIN", defU(OB_FMT_VERSION_MIN)}, {"VERSION_MAX", defU(OB_FMT_VERSION_MAX)},
               {"VERSION_SLOTS", defU(OB_FMT_SLOTS)}, {"UNIT", defU(OB_FMT_UNIT)}};
-    for (int k = 0; k < OB_TIERS; k++) d.emplace_back("UNIT" + std::to_string(k), defU(lizard_block_slots(OB_TIER_RATE[k]) / OB_FMT_UNIT));
+    // ai: the six tiers' blocks in units (UNIT0 the 8-PSK 4/5's 5 to UNIT5 the 1/2's 12): F8's walk takes three tiers across
+    // ai: the lanes on the tables pt holds, then the last three on lane 0
+    static_assert(OB_TIERS == 6 && OB_TIERS - PT_TABLES == 3, "F8's walk: six tiers, the first three on the Word uniform's tables");
+    for (int k = 0; k < OB_TIERS; k++) {
+      const int sl = lizard_block_slots(OB_TIER_RATE[k]);
+      if (sl % OB_FMT_UNIT) throw std::runtime_error(std::string("the ") + OB_TIER_NAME[k] + " block is no whole number of units");
+      d.emplace_back("UNIT" + std::to_string(k), defU(sl / OB_FMT_UNIT));
+    }
+    // ai: the 2/3 counts that leave the 1/2 blocks a whole rest come every UNIT5 / gcd(UNIT4, UNIT5) (E2_PER, 4)
+    { const int u2 = lizard_block_slots(OB_TIER_RATE[OB_TIER_23]) / OB_FMT_UNIT, u3 = lizard_block_slots(OB_TIER_RATE[OB_TIER_12]) / OB_FMT_UNIT; d.emplace_back("E2_PER", defU(u3 / std::gcd(u2, u3))); }
+    // ai: one past the most blocks of one tier any version holds (the smallest block's: 384 8-PSK 4/5 blocks at version
+    // ai: 96): the counts F8's walks over the index cover, a lane every 256
+    int least = lizard_block_slots(OB_TIER_RATE[0]);
+    for (int k = 1; k < OB_TIERS; k++) least = std::min(least, lizard_block_slots(OB_TIER_RATE[k]));
+    d.emplace_back("NA_N", defU(1 + OB_FMT_VERSION_MAX * OB_FMT_SLOTS / least));
     d.emplace_back("TAU", js(TAU));
     d.emplace_back("SIDE_KEEP", js(SIDE_KEEP));
     d.emplace_back("CON_MIN", js(CON_MIN));
@@ -440,7 +458,7 @@ struct WordPlan {
 };
 
 // ai: The word's code and gate (over the C's src/rs.c and src/fmt.c): a ring's codeword length for W cells
-// ai: a side, its bits in the reader's order, the mask's base (ob_fmt_mask) and the 40 data bits' rows (the code's
+// ai: a side, its bits in the reader's order, the mask's base (ob_fmt_mask) and the 48 data bits' rows (the code's
 // ai: linear part, unmasked), and the gate's table (the most bit errors a match may hold at m bits compared within the
 // ai: false-word budget, -1 none)
 int bytesFor(int W) { return W < 32 ? 0 : std::min(4 * (W / 8), static_cast<int>(OB_FMT_BYTES_MAX)); }
@@ -459,35 +477,12 @@ std::vector<uint32_t> wordBits(const std::vector<uint8_t>& cw, int W) {
     }
   return out;
 }
-constexpr double WORDS = static_cast<double>(OB_FMT_CONFIGS) * OB_FMT_CLOCKS;
-constexpr int GATE_CHOICES = 3;
-double falseWord(int W) {
-  const int bytes = bytesFor(W), nroots = bytes - OB_FMT_DATA, first = 2 - ((nroots - 1) & 1);
-  auto binom = [](int n, int k) { double r = 1; for (int i = 0; i < k; i++) r = (r * (n - i)) / (i + 1); return r; };
-  auto pass = [&](int f) {
-    const int t = (nroots - f) / 2;
-    double v = 0;
-    for (int i = 0; i <= t; i++) v += binom(bytes - f, i) * std::pow(255.0, i);
-    return v / std::pow(256.0, nroots - f);
-  };
-  double steps = pass(0);
-  for (int f = first; f <= nroots - 1; f += 2) steps += pass(f);
-  return steps * (WORDS / std::pow(2.0, 40));
-}
+// ai: the gate's table, m 0 to 4W compared cells: the C reader's (src/fmt.c ob_fmt_gate: a third of OB_FMT_GARBAGE a way;
+// ai: until 2026-11-26 made here from the hard reader's false-word arithmetic, which after the 48-bit word divided by 2^40)
 std::vector<int> gateTable(int W) {
   if (W != 32 && W != 64 && W != 128) throw std::runtime_error("a ring of " + std::to_string(W) + " word cells a side: the gate holds 32, 64, 128");
-  const int nb = 4 * W;
-  const double budget = falseWord(W) / GATE_CHOICES;
-  std::vector<int> E(static_cast<size_t>(nb + 1), -1);
-  for (int m = 0; m <= nb; m++) {
-    double sum = 0, c = 1;
-    for (int d = 0; d <= m; d++) {
-      sum += c;
-      if ((WORDS * sum) / std::pow(2.0, m) > budget) break;
-      E[static_cast<size_t>(m)] = d;
-      c = (c * (m - d)) / (d + 1);
-    }
-  }
+  std::vector<int> E(static_cast<size_t>(4 * W + 1), -1);
+  for (int m = 0; m <= 4 * W; m++) E[static_cast<size_t>(m)] = ob_fmt_gate(m);
   return E;
 }
 
@@ -523,7 +518,7 @@ struct WordTables {
       std::vector<std::vector<uint32_t>> code = {wordBits(mask, W)};
       for (int j = 0; j < OB_FMT_DATA; j++)
         for (int b = 0; b < 8; b++) {
-          uint8_t e[OB_FMT_DATA] = {0, 0, 0, 0, 0};
+          uint8_t e[OB_FMT_DATA] = {};
           e[j] = static_cast<uint8_t>(1u << b);
           code.push_back(wordBits(wordBytes(e, bytes), W));
         }
@@ -536,14 +531,15 @@ struct WordTables {
       for (int k = 0; k < 4; k++) uni[4 * (static_cast<size_t>(P.planAt) + r) + static_cast<size_t>(k)] = plans[r][static_cast<size_t>(k)];
       std::vector<std::vector<uint8_t>> unit;
       for (int j = 0; j < OB_FMT_DATA; j++) {
-        uint8_t e[OB_FMT_DATA] = {0, 0, 0, 0, 0};
+        uint8_t e[OB_FMT_DATA] = {};
         e[j] = 1;
         unit.push_back(wordBytes(e, bytes));
       }
-      // ai: a byte's two u32: data byte 4's coefficient and the mask's byte, then data bytes 0 to 3's coefficients
+      // ai: a byte's two u32: data bytes 4's and 5's coefficients and the mask's byte, then data bytes 0 to 3's coefficients
+      static_assert(OB_FMT_DATA == 6, "the word reader's columns hold six data bytes");
       for (int p = 0; p < bytes; p++) {
         const size_t at = 4 * static_cast<size_t>(P.cols) + 2 * (static_cast<size_t>(P.BYTES_MAX) * r + static_cast<size_t>(p)), q = static_cast<size_t>(p);
-        uni[at] = unit[4][q] | (static_cast<uint32_t>(mask[q]) << 8);
+        uni[at] = unit[4][q] | (static_cast<uint32_t>(unit[5][q]) << 8) | (static_cast<uint32_t>(mask[q]) << 16);
         uni[at + 1] = unit[0][q] | (unit[1][q] << 8) | (unit[2][q] << 16) | (static_cast<uint32_t>(unit[3][q]) << 24);
       }
     }
@@ -554,7 +550,13 @@ struct WordTables {
       uni[4 * static_cast<size_t>(P.gf) + 64 + static_cast<size_t>(i >> 2)] |= static_cast<uint32_t>(log[i]) << (8 * (i & 3));
     }
     for (size_t i = 0; i < pics.size(); i++) uni[4 * static_cast<size_t>(P.tops) + i] = pics[i]["hi"].get<uint32_t>();
-    for (int i = 0; i < P.BEFORE_N; i++) uni[4 * static_cast<size_t>(P.before) + static_cast<size_t>(i)] = FMT_BEFORE[i];
+    for (int i = 0; i < P.BEFORE_N; i++) {
+      const uint64_t b = ob_fmt_before(OB_FMT_VERSION_MIN + i);
+      uni[4 * static_cast<size_t>(P.before) + 2 * static_cast<size_t>(i)] = static_cast<uint32_t>(b >> 32);
+      uni[4 * static_cast<size_t>(P.before) + 2 * static_cast<size_t>(i) + 1] = static_cast<uint32_t>(b);
+    }
+    for (int k = 0; k < WordPlan::PT_TABLES; k++)
+      for (int r = 0; r < P.PT_N; r++) uni[4 * static_cast<size_t>(P.pt) + static_cast<size_t>(k * P.PT_N + r)] = ob_fmt_room(OB_TIERS - 1 - k, r);
     const size_t R = rs.size();
     std::vector<uint32_t> lat((16 * R + 4 * R * LATTICE_MAX) / 4, 0);
     for (size_t r = 0; r < R; r++) {
@@ -1501,15 +1503,30 @@ Stop readStop(const std::vector<uint8_t>& bytes, const std::string& path) {
 }
 
 namespace {
-// ai: a code's stop file by its checks (plan.h STOPS)
+// ai: a code's stop file by its checks (plan.h STOPS), empty where no net was trained for it
 std::string stopFile(int m) {
   for (const auto& x : plan::STOPS) if (x.m == m) return x.file;
-  throw std::runtime_error("stop rule: no file for a code of " + std::to_string(m) + " checks");
+  return "";
+}
+// ai: the stop of a code no net was trained for: every weight 0 and T -1, so the score (0) is never under T and the
+// ai: decode runs to its cap, as the C's ldpc_decode_stop does where it holds no net for the code (src/ldpc.c stop_for)
+Stop noStop(int m) {
+  Stop s;
+  s.hidden = 32;
+  s.m = m;
+  s.W1.assign(6 * 32, 0.0f);
+  s.b1.assign(32, 0.0f);
+  s.W2.assign(32 * 32, 0.0f);
+  s.b2.assign(32, 0.0f);
+  s.w3.assign(32, 0.0f);
+  s.T = -1.0f;
+  s.code = "none";
+  return s;
 }
 
 
 // ai: A code's shape in an LDPC form and its workgroup memory (tierWgBytes)
-int packWords(int n) { return std::max(120, (n + 31) / 32 + 1); }
+int packWords(int n) { return std::max(plan::REC_WORDS, (n + 31) / 32 + 1); }
 struct Shape {
   int n = 0, k = 0, z = 0, mb = 0, ns = 0, slots = 0, threads = 0, rowv = 0, pairv = 0;
   bool one = false, wide = false, narrow = false;
@@ -1541,10 +1558,12 @@ struct Rule {
   int WHITE = 0, NET = 0;
   std::vector<uint32_t> tab;
   std::vector<float> bar;
-  explicit Rule(const std::function<std::vector<uint8_t>(const std::string&)>& net) : codes(lizard::codes::read()) {
+  // ai: smart: each code's learned stop (Smart decoding); off, every code the stop that never fires, its decodes to the cap
+  explicit Rule(const std::function<std::vector<uint8_t>(const std::string&)>& net, bool smart = true) : codes(lizard::codes::read()) {
     int o = 0, netWords = 0;
     for (const Code& c : codes) {
-      Stop s = readStop(net(stopFile(c.m)), stopFile(c.m));
+      const std::string file = smart ? stopFile(c.m) : std::string();
+      Stop s = file.empty() ? noStop(c.m) : readStop(net(file), file);
       if (s.m != c.m) throw std::runtime_error("stop rule: the file for " + std::to_string(c.m) + " checks was trained on a code of " + std::to_string(s.m));
       netWords += static_cast<int>(s.words().size());
       stops.push_back(std::move(s));
@@ -1570,7 +1589,8 @@ struct Rule {
       const auto w = stops[c].words();
       std::copy(w.begin(), w.end(), tab.begin() + static_cast<long>(at));
       at += w.size();
-      if (x.blockSlots != x.nt) throw std::runtime_error(std::string("the ") + CODE_NAMES[c] + " code sends " + std::to_string(x.nt) + " bits, its block " + std::to_string(x.blockSlots) + " slots: a tail the rule stage does not read");
+      // ai: a QPSK block's slots its sent bits; an 8-PSK block's two a coefficient of three (tldpc's PSK8 load)
+      if (x.bits == 2 ? x.blockSlots != x.nt : x.blockSlots != 2 * ((x.nt + 2) / 3)) throw std::runtime_error(std::string("the ") + CODE_NAMES[c] + " code sends " + std::to_string(x.nt) + " bits, its block " + std::to_string(x.blockSlots) + " slots: a tail the rule stage does not read");
       bar.push_back(static_cast<float>(static_cast<double>(static_cast<float>(0.2 * x.k)) / x.nt));
     }
     const auto wb = whiten(WHITE_SLOTS);
@@ -1581,6 +1601,7 @@ struct Rule {
     d.emplace_back("TAB_WHITE_AT", defU(WHITE));
     d.emplace_back("TAB_PB_REF", defU(plan::PB_REF));
     d.emplace_back("TAB_SUB_SLOTS", defU(SUB_SLOTS));
+    d.emplace_back("TAB_SUBC", defU(LIZARD_SUB));
     d.emplace_back("TAB_NCODES", defU(plan::NC));
     addCfg(d);
     for (size_t c = 0; c < codes.size(); c++) {
@@ -1609,7 +1630,7 @@ struct Rule {
     const int H = stops[c].hidden;
     if (sh.k < plan::KNOWN || sh.ns > 32 || (sh.one && sh.ns > 12)) throw std::runtime_error(std::string("the ") + CODE_NAMES[c] + " code's shape");
     const char* lw = sh.wide ? "i32" : sh.narrow ? "i16" : "pair";
-    Defs d = {{"LW_PAIR", js(std::string(lw) == "pair")}, {"LW_I32", js(std::string(lw) == "i32")}, {"LW_I16", js(std::string(lw) == "i16")}, {"ONE", js(sh.one)},
+    Defs d = {{"LW_PAIR", js(std::string(lw) == "pair")}, {"LW_I32", js(std::string(lw) == "i32")}, {"LW_I16", js(std::string(lw) == "i16")}, {"ONE", js(sh.one)}, {"PSK8", js(codes[c].bits == 3)},
               {"TH", defU(sh.threads)}, {"LDPC_CODE", defU(static_cast<double>(c))}, {"LDPC_INV_AT", defU(inv[c])}, {"LDPC_N", defU(sh.n)}, {"LDPC_K", defU(sh.k)},
               {"LDPC_Z", defU(sh.z)}, {"LDPC_MB", defU(sh.mb)}, {"LDPC_NS", defU(sh.ns)}, {"LDPC_KNOWN", defU(plan::KNOWN)}, {"LDPC_NET_H", defU(H)},
               {"LDPC_NET_AT", defU(netAt[c])}, {"CRC64_CHUNKS", defU(plan::PAYLOAD / 4)}, {"PACK_WORDS", js(packWords(sh.n))}, {"ROWV", js(sh.rowv)},
@@ -1628,9 +1649,14 @@ json backHalf(Tree& t, int B, const std::string& precision, const std::vector<Di
   const int SLOTS = LIZARD_NPICTURES;
   constexpr int ANCH_ROWS = plan::ANCH_SIDE + 4, ANCH_P1_BYTES = 8 * 4 * ANCH_ROWS + 4 * (plan::ANCH_SIDE + 2) + 2 * 4 * plan::ANCH_SIDE + 4 * 4;
   std::vector<const Disc*> sizes(static_cast<size_t>(SLOTS), nullptr);
+  // ai: pass 1's exchange two N-entry buffers of a complex value each: half2 in f16, float2 in f32, or (packed) two halves
+  // ai: a word where the f32 form's would pass the device's workgroup memory (1728's 35,036 B in f32 against 32 KB; no
+  // ai: picture of today's ladder, 1536 at most since 2026-11-27, needs it on a 32 KB device)
+  std::vector<int> packed(static_cast<size_t>(SLOTS), 0);
   for (size_t s = 0; s < discs.size() && s < sizes.size(); s++) {
-    const int n = discs[s].n, need = 2 * n * (f16 ? 4 : 8) + 16 * (n / 8) + 16 * (n / 8 + 1) + ANCH_P1_BYTES;
-    if (need <= wgLimit) sizes[s] = &discs[s];
+    const int n = discs[s].n, rest = 16 * (n / 8) + 16 * (n / 8 + 1) + ANCH_P1_BYTES;
+    if (2 * n * (f16 ? 4 : 8) + rest <= wgLimit) sizes[s] = &discs[s];
+    else if (!f16 && 2 * n * 4 + rest <= wgLimit) { sizes[s] = &discs[s]; packed[s] = 1; }
   }
   const Dims D(sizes, B);
   std::vector<int> built;
@@ -1656,15 +1682,15 @@ json backHalf(Tree& t, int B, const std::string& precision, const std::vector<Di
     const int n = sizes[static_cast<size_t>(s)]->n;
     const std::string ns = std::to_string(n);
     rd[static_cast<size_t>(s)] = t.pipeOn({"reduce.slang", {{"PICTURE_N", defU(n)}, {"BATCH", defU(B)}}}, redBgl, "back reduce " + ns)["p"];
-    p2[static_cast<size_t>(s)] = t.pipeOn({"pass2.slang", {{"F16", js(f16)}, {"LANES", js(n / 8)}, {"PICTURE_N", defU(n)}, {"BATCH", defU(B)}, {"LISTS_ROWS", defU(listsRows)}}}, p2Bgl, "back pass2 " + ns)["p"];
-    p1[static_cast<size_t>(s)] = t.pipeOn({"pass1.slang", {{"F16", js(f16)}, {"LANES", js(n / 8)}, {"PICTURE_N", defU(n)}, {"BATCH", defU(B)}, {"LISTS_HEAD", defU(listsHead)},
+    p2[static_cast<size_t>(s)] = t.pipeOn({"pass2.slang", {{"F16", js(f16)}, {"LANES", js(n / 8)}, {"PICTURE_N", defU(n)}, {"BATCH", defU(B)}, {"LISTS_ROWS", defU(listsRows)}, {"ROWS_N", defU(sizes[static_cast<size_t>(s)]->V)}}}, p2Bgl, "back pass2 " + ns)["p"];
+    p1[static_cast<size_t>(s)] = t.pipeOn({"pass1.slang", {{"F16", js(f16)}, {"PACKED", js(packed[static_cast<size_t>(s)] != 0)}, {"LANES", js(n / 8)}, {"PICTURE_N", defU(n)}, {"BATCH", defU(B)}, {"LISTS_HEAD", defU(listsHead)},
                                                           {"LISTS_ROWS", defU(listsRows)}, {"LISTS_RING", defU(listsRing)}, {"ANCH_SIDE", defU(plan::ANCH_SIDE)},
                                                           {"ANCH_ROWS", defU(ANCH_ROWS)}, {"ANCH_REC", defU(plan::ANCH_REC)}, {"ANCH_SURF", defU(plan::ANCH_SURF)},
                                                           {"ANCH_GAIN", defU(plan::ANCH_GAIN)}, {"ANCH_ERASE", js(plan::ANCH_ERASE)}, {"RING_COUNT", js(LIZARD_RINGS)},
                                                           {"LATTICE_VECS", js(LIZARD_RINGS * LATTICE_MAX / 4)}, {"RESID", defU(plan::RESID)}, {"LUMH_BINDING", js(11)}}},
                                         p1fBgl, "back pass1 fused " + ns)["p"];
   }
-  // ai: the shared tables (the twiddles, x12, the rows uniform of 2048 words, PIC, the gate's uniform)
+  // ai: the shared tables (the twiddles, x12, the rows uniform (a uint4 a disc row, V of them: pass2.slang ROWS_N), PIC, the gate's uniform)
   auto perSlot = [&](const std::vector<std::string>& ids) { json a = json::array(); for (const auto& x : ids) a.push_back(x.empty() ? json(nullptr) : json(x)); return a; };
   std::vector<std::string> tw(static_cast<size_t>(SLOTS)), x12(static_cast<size_t>(SLOTS)), rows(static_cast<size_t>(SLOTS)), pic(static_cast<size_t>(SLOTS));
   auto up = [&](std::vector<uint8_t> b, uint32_t usage) { const size_t size = std::max<size_t>(16, b.size()); return t.buffer(size, usage, std::move(b)); };
@@ -1672,9 +1698,8 @@ json backHalf(Tree& t, int B, const std::string& precision, const std::vector<Di
     const Disc& z = *sizes[static_cast<size_t>(s)];
     tw[static_cast<size_t>(s)] = up(raw(z.tw), STORAGE_DST);
     x12[static_cast<size_t>(s)] = up(raw(z.x12), STORAGE_DST);
-    if (z.V > 512) throw std::runtime_error("V = " + std::to_string(z.V) + " rows at n = " + std::to_string(z.n) + ": the rows uniform holds 512");
-    std::vector<uint32_t> r(2048, 0);
-    std::copy(z.rows.begin(), z.rows.end(), r.begin());
+    if (z.rows.size() != 4 * static_cast<size_t>(z.V)) throw std::runtime_error(std::to_string(z.rows.size()) + " words for V = " + std::to_string(z.V) + " rows at n = " + std::to_string(z.n));
+    const std::vector<uint32_t> r(z.rows.begin(), z.rows.end());
     rows[static_cast<size_t>(s)] = up(raw(r), UNIFORM_DST);
   }
   // ai: PIC a size (pass1.slang's PICTURE): per ring (g0, step, nodes a side, first coordinate), then every
@@ -1768,7 +1793,7 @@ json backHalf(Tree& t, int B, const std::string& precision, const std::vector<Di
   fits(shapes);
   for (const auto& set : alts) fits(set);
   const std::string noiseBgl = t.layout({"ro", "ro", "ro", "rw", "uniform"});
-  const std::string alignBgl = t.layout({"ro", "ro", "ro", "rw", "ro", "uniform", "ro"});
+  const std::string alignBgl = t.layout({"ro", "ro", "ro", "rw", "ro", "uniform", "rw"});   // ai: EP rw: talign writes the pilots' values (2026-11-27)
   const std::string softBgl = t.layout({"ro", "ro", "ro", "rw", "rw", "rw", "ro", "ro", "uniform"});
   const std::string blocksBgl = t.layout({"ro", "ro", "rw", "rw", "ro", "uniform"});
   const std::string ldpcBgl = t.layout({"ro", "ro", "ro", "ro", "rw", "rw", "rw", "rw", "uniform"});
@@ -1779,7 +1804,7 @@ json backHalf(Tree& t, int B, const std::string& precision, const std::vector<Di
   auto with = [](Defs a, const Defs& b) { a.insert(a.end(), b.begin(), b.end()); return a; };
   Defs tab;
   rule.tabDefs(tab);
-  Defs noiseD = with({{"F16", js(f16)}, {"CHUNKS", defU(CHUNKS)}}, lists);
+  Defs noiseD = with({{"F16", js(f16)}, {"CHUNKS", defU(CHUNKS)}, {"SUBC", defU(LIZARD_SUB)}}, lists);
   addCfg(noiseD);
   const std::string TWO_PI = "6.283185307";   // ai: 2 pi to nine places
   const std::string noise = t.pipeOn({"tnoise.slang", noiseD}, noiseBgl, "tnoise")["p"];
@@ -1833,10 +1858,10 @@ json Tree::back(int B) {
 
 namespace {
 Tree makeWith(std::shared_ptr<const Modules> modules, const std::function<std::vector<uint8_t>(const std::string&)>& net, const std::string& variantName,
-              const std::vector<int>& backs, int cap);
+              const std::vector<int>& backs, int cap, bool smart = true);
 }  // namespace
 
-Tree make(const ReadFile& read, const std::string& variantName, const std::vector<int>& backs, int cap) {
+Tree make(const ReadFile& read, const std::string& variantName, const std::vector<int>& backs, int cap, bool smart) {
   const Variant v = variantOf(variantName);
   const auto ib = read("setup/" + v.name + ".json");
   const json index = json::parse(ib.begin(), ib.end());
@@ -1849,7 +1874,7 @@ Tree make(const ReadFile& read, const std::string& variantName, const std::vecto
     if (!nets.contains(path)) throw std::runtime_error("the setup carries no " + path + " (liblizard/gen/gen.mjs on another tree): generate it again");
     return read("blobs/" + nets[path].get<std::string>() + ".bin");
   };
-  return makeWith(std::make_shared<const Modules>(index), net, variantName, backs, cap);
+  return makeWith(std::make_shared<const Modules>(index), net, variantName, backs, cap, smart);
 }
 
 const char* const VARIANTS[6] = {"int8-sg", "int8", "f16-sg", "f16", "f32-sg", "f32"};
@@ -1953,8 +1978,8 @@ json wordCodes(const json& req) {
     ob_fmt_t f{};
     f.version = w.at(0);
     for (int k = 0; k < OB_TIERS; k++) f.count[k] = w.at(1 + static_cast<size_t>(k));
-    f.fps = w.at(5);
-    f.delay = w.at(6);
+    f.fps = w.at(1 + OB_TIERS);
+    f.delay = w.at(2 + OB_TIERS);
     uint8_t data[OB_FMT_DATA];
     if (ob_fmt_pack(&f, data)) { words.push_back(nullptr); continue; }
     json by = json::object();
@@ -1972,7 +1997,7 @@ json wordCodes(const json& req) {
     ob_fmt_t g{};
     if (ob_fmt_decode(q.data(), Wmax, Bmax, &g)) throw std::runtime_error("ob_fmt_decode refused a clean word");
     words.push_back({{"data", std::vector<uint8_t>(data, data + OB_FMT_DATA)}, {"rings", by},
-                     {"read", {g.version, g.count[0], g.count[1], g.count[2], g.count[3], g.fps, g.delay}}});
+                     {"read", {g.version, g.count[0], g.count[1], g.count[2], g.count[3], g.count[4], g.count[5], g.fps, g.delay}}});
   }
   json reads = json::array();
   for (const auto& d : req.value("reads", json::array())) {
@@ -2046,8 +2071,8 @@ json weightsTable(const ReadFile& readLib) {
                      {plan::CLASSIFIER_INT8, {{"spec", twin.spec}, {"quant", twin.quant}, {"forms", {{"int8", form(twin, false, true)}}}}}}}};
 }
 
-json rule(const ReadFile& readLib) {
-  const Rule r(readLib);
+json rule(const ReadFile& readLib, bool smart) {
+  const Rule r(readLib, smart);
   return {{"inv", r.inv}, {"white", r.WHITE}, {"net", r.NET}, {"netAt", r.netAt}, {"tab", r.tab}};
 }
 
@@ -2059,7 +2084,7 @@ json dump(const Tree& t) {
 
 namespace {
 Tree makeWith(std::shared_ptr<const Modules> modules, const std::function<std::vector<uint8_t>(const std::string&)>& net, const std::string& variantName,
-              const std::vector<int>& backs, int cap) {
+              const std::vector<int>& backs, int cap, bool smart) {
   const Variant v = variantOf(variantName);
   Tree t;
   t.modules = std::move(modules);
@@ -2187,7 +2212,7 @@ Tree makeWith(std::shared_ptr<const Modules> modules, const std::function<std::v
   } else t.part("/front/twins", nullptr);
   // ai: the back half's plan: in the floats' precision, every picture at its top, the rings' grids
   {
-    auto bp = std::make_shared<BackPlan>(BackPlan{{}, Rule(net), R, v.floatPrecision});
+    auto bp = std::make_shared<BackPlan>(BackPlan{{}, Rule(net, smart), R, v.floatPrecision});
     for (const auto& p : t.tree["pictures"]) bp->discs.emplace_back(p["n"].get<int>(), p["subch"].get<int>());
     t.backPlan = bp;
   }

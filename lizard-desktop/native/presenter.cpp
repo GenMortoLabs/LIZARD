@@ -247,7 +247,7 @@ struct Presenter::Impl {
   std::atomic<int> fps{60};
   std::atomic<double> size{1.0};
   std::atomic<double> edge{0.0};
-  std::atomic<bool> paused{false}, quit{false};
+  std::atomic<bool> quit{false};
   // ai: VSync (setVsync), and a change of it or of fps for the loop to take at its next present
   std::atomic<bool> vsync{false}, vsyncDirty{false};
   std::atomic<int> scaling{0};   // ai: Scaling (setScaling)
@@ -380,7 +380,7 @@ struct Presenter::Impl {
   uint64_t picture = 0, presents = 0, pid = 0, winPresents = 0;
   int64_t frame = 0;
   uint32_t epoch = 0;
-  bool resized = false, suboptimal = false, ignoreSuboptimal = false, wasPaused = false;
+  bool resized = false, suboptimal = false, ignoreSuboptimal = false;
   VkExtent2D suboptimalAt{};
   // ai: VSync's hold (holdMode): the monitor looked at for fps (nothing more to do until either moves), and the mode
   // ai: this presenter set on it, to put back. where: X11 the CRTC, Windows the HMONITOR, macOS the display.
@@ -419,7 +419,7 @@ struct Presenter::Impl {
   void setup();
   void run();
   void teardown();
-  void presentOnce(bool live);
+  void presentOnce();
   // ai: the queue's submit, present and idle wait, under the device's lock where the painter shares the queue
   VkResult qSubmit(const VkSubmitInfo& si, VkFence f);
   VkResult qPresent(const VkPresentInfoKHR& pi);
@@ -1280,7 +1280,7 @@ void Presenter::Impl::window(double secs, bool last) {
                    ",\"modeHz\":" + fmt("%.3f", modeHz) + ",\"held\":" + win.heldJson() + ",\"missed\":" + std::to_string(win.missed) +
                    ",\"behind\":" + std::to_string(win.behind) + ",\"queued\":" + fmt("%.1f", win.queuedN ? win.queuedSum / static_cast<double>(win.queuedN) : 0.0) +
                    ",\"queuedMin\":" + std::to_string(std::max(0, win.queuedMin)) + ",\"images\":" + std::to_string(c.images.size()) +
-                   ",\"paused\":" + (paused ? "true" : "false") + ",\"surface\":\"" +
+                   ",\"surface\":\"" +
                    std::to_string(c.extent.width) + "x" + std::to_string(c.extent.height) + "\",\"frame\":\"" +
                    std::to_string(s ? s->w : 0) + "x" + std::to_string(s ? s->h : 0) + "\",\"presentWait\":" + (presentWait ? "true" : "false") +
                    ",\"vsync\":" + (vsync ? "true" : "false") + ",\"modeFrom\":" + fmt("%.3f", held.on ? held.origHz : 0.0) +
@@ -1294,7 +1294,7 @@ void Presenter::Impl::window(double secs, bool last) {
   winPresents = 0;
 }
 
-void Presenter::Impl::presentOnce(bool live) {
+void Presenter::Impl::presentOnce() {
   // ai: the surface's capabilities once a second and when the chain must be made again (a resize shows first as out
   // ai: of date or suboptimal), not every present
   const double nowT = nowMs();
@@ -1364,7 +1364,7 @@ void Presenter::Impl::presentOnce(bool live) {
   // ai: the first one a refresh and a half on, those between counted missed. Before the grid (or without timing):
   // ai: a present a refresh, a picture where one is due, as before.
   pollTiming();
-  const bool onGrid = live && timing && anchored && refreshNs;
+  const bool onGrid = timing && anchored && refreshNs;
   double slot = i;
   uint64_t targetNs = 0;
   if (onGrid) {
@@ -1377,7 +1377,7 @@ void Presenter::Impl::presentOnce(bool live) {
     slot = std::round(due);
     targetNs = gridNs(slot);
   }
-  if (live && (onGrid || i + 0.5 >= due)) {
+  if (onGrid || i + 0.5 >= due) {
     const int p = (cur + 1) % static_cast<int>(slots.size());
     if (slots[p].usedBy >= 0 && slots[p].usedBy > frame - N) D.vkWaitForFences(dev, 1, &fences[slots[p].usedBy % N], VK_TRUE, UINT64_MAX);
     if (lockFor(*senderLock, 2.0)) {
@@ -1639,7 +1639,7 @@ void Presenter::Impl::presentOnce(bool live) {
   if (r == VK_ERROR_OUT_OF_DATE_KHR) resized = true;
   else if (r == VK_SUBOPTIMAL_KHR) { if (!ignoreSuboptimal) suboptimal = true; }
   else vkCheck(r, "vkQueuePresentKHR");
-  if (live && cur >= 0) {
+  if (cur >= 0) {
     Shown s;
     s.id = id;
     s.picture = picture;
@@ -1655,7 +1655,7 @@ void Presenter::Impl::presentOnce(bool live) {
       waiter.push(s);
     }
   }
-  if (live) presents++;
+  presents++;
   winPresents++;
   frame++;
 }
@@ -1670,23 +1670,7 @@ void Presenter::Impl::run() {
         lastWin = now;
       }
       if (snapAsk) takeSnapshot();
-      const bool p = paused;
-      if (p) {
-        // ai: paused: the last picture presented again a few times a second (a resize or an expose shows it), none taken
-        wasPaused = true;
-        std::unique_lock<std::mutex> l(wakeMu);
-        wake.wait_for(l, std::chrono::milliseconds(100), [&] { return quit.load() || !paused.load() || snapAsk.load(); });
-        if (quit) break;
-        if (snapAsk) { l.unlock(); takeSnapshot(); }
-        if (!paused) continue;
-      } else if (wasPaused) {
-        // ai: resumed: a new picture due now (on the grid, the first slot a refresh and a half on), no gap counted
-        // ai: across the pause
-        due = timing && anchored ? std::ceil(nowSlot() + 1.5) : static_cast<double>(presents);
-        epoch++;
-        wasPaused = false;
-      }
-      presentOnce(!p);
+      presentOnce();
     }
   } catch (const std::exception& e) {
     std::lock_guard<std::mutex> l(statsMu);
@@ -1929,13 +1913,6 @@ void Presenter::setScaling(Scaling s) { p_->scaling = static_cast<int>(s); }
 void Presenter::setSize(double size, double edge) {
   p_->size = std::clamp(size, 0.25, 1.0);
   p_->edge = std::clamp(edge, 0.0, 1.0);
-}
-void Presenter::setPaused(bool on) {
-  {
-    std::lock_guard<std::mutex> l(p_->wakeMu);
-    p_->paused = on;
-  }
-  p_->wake.notify_all();
 }
 
 bool Presenter::snapshot(std::vector<unsigned char>* rgba, int* w, int* h) {

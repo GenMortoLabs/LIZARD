@@ -20,8 +20,14 @@ int lizard_any_init(lizard_any_t *a, int nmax) {
   for (int r = 0; r < LIZARD_RINGS; r++) {
     if (lizard_init(&a->ring[r], ring_n(), top_subch(ring_n()), 2 * LIZARD_RING[r])) { for (int q = 0; q < r; q++) lizard_free(&a->ring[q]); return -1; }
   }
+  for (int r = 0; r < LIZARD_RINGS; r++) a->ring[r].classic = a->classic;
   a->nmax = nmax; a->ready = 1;
   return a->ring[0].block_bytes;
+}
+void lizard_any_classic(lizard_any_t *a, int on) {
+  a->classic = on != 0;
+  for (int r = 0; r < LIZARD_RINGS; r++) a->ring[r].classic = a->classic;
+  for (int i = 0; i < LIZARD_ANY_PICS; i++) a->pic[i].classic = a->classic;
 }
 // ai: The codec for subch sub-channels (picture n) in ring r: the ring's own where it is that format (n = ring_n() at its
 // ai: top), else the cache, else built now. Each count is a format of its own (its layout the word's), not a prefix.
@@ -35,6 +41,7 @@ static lizard_t *pic_for(lizard_any_t *a, int r, int n, int subch) {
   }
   if (slot < 0) { slot = oldest; lizard_free(&a->pic[slot]); a->pic_n[slot] = 0; }
   if (lizard_init(&a->pic[slot], n, subch, 2 * LIZARD_RING[r])) return 0;
+  a->pic[slot].classic = a->classic;
   a->pic_n[slot] = n; a->pic_subch[slot] = subch; a->pic_ring[slot] = r; a->pic_used[slot] = ++a->pic_clock; a->builds++;
   return &a->pic[slot];
 }

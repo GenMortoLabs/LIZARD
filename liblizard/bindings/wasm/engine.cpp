@@ -32,6 +32,7 @@
 
 extern "C" {
 #include "internal.h"   // ai: ob_luma, the codec's RGBA to luma
+#include "lizard_phy.h"
 }
 
 namespace fs = std::filesystem;
@@ -40,7 +41,7 @@ using namespace lizard;
 namespace {
 
 // ai: every picture of the ladder (core/rx/receiver.cpp CPU_NMAX)
-constexpr int NMAX = 1536;
+constexpr int NMAX = LIZARD_N_MAX;
 // ai: a frame's summary, RES doubles (lizw_rx_results): tag, decode ms, found, ring, the picture n, word read, version,
 // ai: the four counts, fps, delay, the quad's eight coordinates, the pilots' sub-channels read, then the judge's verdict
 // ai: (seen, bad, judged, fresh, test) and the blocks verified

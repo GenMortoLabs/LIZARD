@@ -5,7 +5,10 @@
 // half spectrum stored to Y. Built a batch size, a picture size and a precision each. Every workgroup variable is
 // written before the barrier that precedes its reads, so none is zeroed. Every listed frame's anchors record is on
 // (ANCH_FIT writes it for every frame it finds), so the anchors' mesh, erase and gain are read on every one. The
-// arithmetic: ../../back/DESIGN.md 1 to 3 and 10. Defines (core/dec/build.cpp backHalf): F16 (0 or 1), LANES (N / 8,
+// arithmetic: ../../back/DESIGN.md 1 to 3 and 10. Defines (core/dec/build.cpp backHalf): F16 (0 or 1), PACKED (0 or 1:
+// the f32 form's FFT exchange as two halves a word, lib/pack.slang, the sender's ipic's form, where its float2 buffers
+// would pass the workgroup memory: 1728's 35 KB in f32 against 32, a picture of versions 88 to 96, none since versions
+// end at 72 (2026-11-27), kept for a larger picture; Y stays f32), LANES (N / 8,
 // int), PICTURE_N, BATCH, LISTS_HEAD, LISTS_ROWS, LISTS_RING, ANCH_SIDE, ANCH_ROWS, ANCH_REC, ANCH_SURF, ANCH_GAIN
 // (uint), ANCH_ERASE (int), RING_COUNT, LATTICE_VECS, RESID, LUMH_BINDING; the column FFT's stages lib/fft_body.slang's,
 // from the picture's size.
@@ -14,6 +17,11 @@
 #define LD(X) float2(X)
 #define ST(X) half2(X)
 #define YB_T uint4
+#elif PACKED
+#define STORE_T uint
+#define LD(X) unpackHalf2x16(X)
+#define ST(X) packHalf2x16(X)
+#define YB_T float4
 #else
 #define STORE_T float2
 #define LD(X) X

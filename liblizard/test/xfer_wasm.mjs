@@ -31,14 +31,14 @@ const take = (p, n) => M.HEAPU8.slice(p, p + n);
 const L = new Int32Array(14);
 { const p = M._malloc(4 * 14); M._xfer_layout(p); L.set(new Int32Array(M.HEAPU8.buffer, p, 14)); M._free(p); }
 const [ID_BYTES, PAYLOAD, SYM_BITS, SBN_BITS, CONTROL, NAME_MAX, , , MAX_SOURCE_BLOCKS, HASH, TOI_BITS, ID_TOI, DESC_LONGEST, DESC_MAX] = L;
-check(ID_BYTES === 12 && PAYLOAD === 460 && SYM_BITS === 24 && SBN_BITS === 16 && CONTROL === 0xffff && NAME_MAX === 255 &&
-  MAX_SOURCE_BLOCKS === 0xffff && HASH === 1 && TOI_BITS === 48 && ID_TOI === 5 && DESC_LONGEST === 309 && DESC_MAX === 460, "layout");
+check(ID_BYTES === 12 && PAYLOAD === 364 && SYM_BITS === 24 && SBN_BITS === 16 && CONTROL === 0xffff && NAME_MAX === 255 &&
+  MAX_SOURCE_BLOCKS === 0xffff && HASH === 1 && TOI_BITS === 48 && ID_TOI === 5 && DESC_LONGEST === 364 && DESC_MAX === 364, "layout");
 // ai: a name past 255 bytes cut in its stem, its extension kept (src/xfer.h xfer_name_cut)
 { const nm = new TextEncoder().encode("n".repeat(296) + ".txt"), pn = put(nm), po = M._malloc(NAME_MAX), n = M._xfer_name_cut_of(pn, nm.length, po), got = new TextDecoder().decode(take(po, n));
   check(n === 255 && got === "n".repeat(251) + ".txt", "a 300-byte name cut in its stem, .txt kept"); [pn, po].forEach((q) => M._free(q)); }
-// ai: a file's TOI its content's (src/xfer.h xfer_toi_of): the C test's vector
-{ const r = Uint8Array.from({ length: 32 }, (_, i) => i), pr = M._malloc(32); M.HEAPU8.set(r, pr);
-  check(M._xfer_toi_of_wasm(pr, 1000, 24) === 0x735b8ee29147, "the TOI's vector: root 00..1f, 1000 bytes, k 24 is 735b8ee29147"); M._free(pr); }
+// ai: a file's TOI its description's (src/xfer.h xfer_toi_of, over the map's bytes): the C test's vector
+{ const d = Uint8Array.from([0xa3, 0x03, 0x18, 0x18, 0x04, 0x19, 0x03, 0xe8, 0x05, 0x58, 0x20, ...Array.from({ length: 32 }, (_, i) => i)]), pd = M._malloc(d.length); M.HEAPU8.set(d, pd);
+  check(M._xfer_toi_of_wasm(pd, d.length) === 0x6aca9e98f8ec, "the TOI's vector: root 00..1f, 1000 bytes, k 24, no name is 6aca9e98f8ec"); M._free(pd); }
 check(M._lizard_setup(512, 128, 0) === ID_BYTES + PAYLOAD, "a LIZARD block is the id and the payload");
 const ID_HEADER = 0xffff * 2 ** 24;
 check(M._xfer_id_of(3, 7) === 3 * 2 ** 24 + 7 && M._xfer_id_of(65534, 2 ** 24 - 1) === 0xfffeffffff && M._xfer_kind_of(ID_HEADER) === 1 && M._xfer_kind_of(ID_HEADER + 1) === -1 &&
@@ -86,14 +86,14 @@ function transfer(label, file, log2, name) {
   const cvs = cvsOf(file, log2), root = sourceBlocks > 1 ? rootOf(cvs) : b3(file);
   check(hex(root) === hex(b3(file)), `${label}: the root is the file's b3sum`);
   const nm = enc.encode(name), pr = put(root), pn = put(nm), ph = M._malloc(PAYLOAD);
-  const toi = M._xfer_toi_of_wasm(pr, length, log2), etoi = 0x7e57a07e57a0;   // ai: the file's TOI its content's; the session's drawn
+  const etoi = 0x7e57a07e57a0;   // ai: the session's TOI, drawn; the file's its description's (below)
   const zstd = sourceBlocks > 1 ? 1 : 0;
   // Sender: the file's description (its own CBOR map, src/xfer.h xfer_desc_write, 2026-11-22), then a session header
   // carrying it.
   const ep = M._malloc(DESC_LONGEST);
   const en = M._xfer_desc_write_of(ep, length, log2, pr, pn, nm.length, zstd), desc = take(ep, Math.max(0, en)), ext = desc;
   check(en > 0 && en <= DESC_LONGEST && desc[0] >> 5 === 5, `${label}: the description written, a CBOR map of ${en} bytes`);
-  const px = put(ext);
+  const px = put(ext), toi = M._xfer_toi_of_wasm(px, ext.length);
   check(M._xfer_session_write_of(ph, px, ext.length) === 0, `${label}: session header write`);
   const header = take(ph, PAYLOAD);
 

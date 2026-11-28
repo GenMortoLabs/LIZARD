@@ -26,7 +26,7 @@ typedef struct {
                       // rotation of any slot is one run of z inside [z, 3z); 0 elsewhere
 } ldpc_t;
 
-// ai: Rate indices 0 to LDPC_RATES - 1, the format's four with a code: 2 (1/2), 3 (2/3), 4 (3/4), 6 (6/7); the name of
+// ai: Rate indices 0 to LDPC_RATES - 1, the format's five with a code: 2 (1/2), 3 (2/3), 4 (3/4), 5 (4/5), 6 (6/7); the name of
 // ai: any other index is NULL.
 extern const char *const ldpc_rate_name[LDPC_RATES];
 

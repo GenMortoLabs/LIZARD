@@ -42,7 +42,7 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
   uint g = t >> 5u;
   uint l = t & 31u;
   uint j = 8u * b + g;
-  uint ub = P.uvOff + 320u * j;
+  uint ub = P.uvOff + SUBC * j;
   uint sBase = f * P.sStride;
   // each coefficient times n (S is T / n^2, f16's range, its largest about 1e-3, so |y|^4 near 1e-13): n S puts
   // |y| near 1, and a product with a value made at run time keeps the squares in f32 on the Adreno 840, whose driver
@@ -51,7 +51,9 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
   // values' scale takes it back (times n)
   float sc = float(P.n);
   float2 m = float2(0.0);
-  for (uint k = 0u; k < 10u; k++) { float2 y = float2(S[sBase + UV[ub + l + 32u * k]]) * sc; float e = dot(y, y); m += float2(e, e * e); }
+  for (uint k = 0u; k < SUBC / 32u; k++) { float2 y = float2(S[sBase + UV[ub + l + 32u * k]]) * sc; float e = dot(y, y); m += float2(e, e * e); }
+  // the sub-channel's coefficients past the lanes' whole 32s (SUBC 322: two), on the first lanes
+  if (l < SUBC % 32u) { float2 y = float2(S[sBase + UV[ub + l + 32u * (SUBC / 32u)]]) * sc; float e = dot(y, y); m += float2(e, e * e); }
   red[t] = m;
   GroupMemoryBarrierWithGroupSync();
   for (uint h = 16u; h > 0u; h = h >> 1u) {
@@ -59,8 +61,8 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
     GroupMemoryBarrierWithGroupSync();
   }
   if (l == 0u) {
-    float m2 = red[t].x / 320.0;
-    float m4 = red[t].y / 320.0;
+    float m2 = red[t].x / float(SUBC);
+    float m4 = red[t].y / float(SUBC);
     float a2 = sqrt(max(2.0 * m2 * m2 - m4, 0.0));
     float nv = max(m2 - a2, 0.02 * m2);
     float4 e = float4(0.0);

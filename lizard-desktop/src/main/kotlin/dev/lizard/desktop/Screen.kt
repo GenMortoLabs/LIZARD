@@ -49,13 +49,10 @@ class DesktopSend(private val app: App) : SendHost {
     override fun goOther() = app.go(Screen.Receive)
     override val busy get() = s.sending
     override val on get() = s.phase == SendState.Phase.On
-    override val paused get() = s.paused
     override val canStart get() = s.canStart
     override fun start() = s.start()
     override fun stop() = s.stop()
-    override fun pause(on: Boolean) = s.pause(on)
     // ai: none while an export runs with no screen (nothing shown to hold)
-    override val pauseShown get() = !s.blind
     override fun toggleFull() = app.full.toggle()
     // ai: what goes as elements (SendState.details: Show statistics, Receive's own setting, names the rows it adds), the
     // ai: error a popup (2026-11-07; the state line before); a pick being read is its tile's on the card (CodeArea)
@@ -77,33 +74,38 @@ class DesktopSend(private val app: App) : SendHost {
         val vRing = sm?.ring ?: (if (s.ring == -1) Ladder.RING_DEFAULT else s.ring)
         val vCodes = sm?.codes ?: s.codes
         val vFps = sm?.fps ?: s.fps
+        // ai: Blocks a frame (send.html #blocks): a version 1 to 72, committed on release (its first step auto until
+        // ai: 2026-11-07); Blocks or Density and the ring's names by Show statistics (lizard-ui SendRows, 2026-11-07); in the
+        // ai: Band since 2026-11-28 (Code's first row before), over the band its blocks split
+        val density = greyedUnless(!held, Slide(SendRows.blocksTitle(stats), SendRows.blocksText(Native.blocksFor(Ladder.STEP * vBlocks), stats), vBlocks.toFloat(),
+            Ladder.VERSION_MIN.toFloat()..Ladder.VERSION_MAX.toFloat(), Ladder.VERSION_MAX - Ladder.VERSION_MIN - 1, done = { s.repick() }) { s.chooseBlocks(it.roundToInt()) })
         return mapOf(
         FoldKey.SendCode to listOfNotNull(
-            // ai: Blocks a frame (send.html #blocks): a version 1 to 67, committed on release (its first step auto until
-            // ai: 2026-11-07); Blocks or Density and the ring's names by Show statistics (lizard-ui SendRows, 2026-11-07)
-            greyedUnless(!held, Slide(SendRows.blocksTitle(stats), SendRows.blocksText(Native.blocksFor(Ladder.STEP * vBlocks), stats), vBlocks.toFloat(),
-                Ladder.VERSION_MIN.toFloat()..Ladder.VERSION_MAX.toFloat(), Ladder.VERSION_MAX - Ladder.VERSION_MIN - 1, done = { s.repick() }) { s.chooseBlocks(it.roundToInt()) }),
             // ai: the rings alone (2026-10-05): none chosen shows the default
             greyedUnless(!held, ChipChoice("Ring", vRing, SendRows.rings(stats)) { s.chooseRing(it) }),
             // ai: two codes side by side for the receiver's 2:1 crop (send.html #codes)
             greyedUnless(!held, ChipChoice("Codes", vCodes, SendRows.CODES) { s.chooseCodes(it) }),
-            Slide("Size", "${s.size}%", s.size.toFloat(), 25f..100f, 74, done = { s.commitSize() }) { s.chooseSize(it.roundToInt()) },
             // ai: greyed with one code (lizard-ui greyed), and for a stream (its spacing its own)
             greyedUnless(vCodes == 2 && !held, Slide("Spacing", "${s.spacing} modules", s.spacing.toFloat(), Room.SPACING_MIN.toFloat()..Room.SPACING_MAX.toFloat(),
                 Room.SPACING_MAX - Room.SPACING_MIN - 1, done = { s.repick() }) { s.chooseSpacing(it.roundToInt()) }),
             Slide("Margin", "${s.margin} modules", s.margin.toFloat(), Ladder.QUIET.toFloat()..Room.MARGIN_MAX.toFloat(), Room.MARGIN_MAX - Ladder.QUIET - 1,
                 done = { s.repick() }) { s.chooseMargin(it.roundToInt()) },
+            Slide("Size", "${s.size}%", s.size.toFloat(), 25f..100f, 74, done = { s.commitSize() }) { s.chooseSize(it.roundToInt()) },
             // ai: the code's ink and paper (lizard-ui Colours, 2026-11-16), applied at once (a stream's too)
             Colours(s.ink, s.paper) { i, p -> s.chooseColours(i, p) }),
-        // ai: FPS (chips under VSync, a slider without it), then Refresh's delays, a slider a code rate (lizard-ui
-        // ai: rateRefreshSettings); a stream's greyed
-        FoldKey.SendRefresh to (listOf(
+        // ai: the Band (lizard-ui Band, 2026-11-27; Refresh's FPS and six sliders before): FPS (chips under VSync, a slider
+        // ai: without it) over the frame's band, each code rate's region its share of the layout painted (the default
+        // ai: senders' or the shares typed, SendState.shares), its hints typed in tenths of a percent
+        // ai: (SendState.chooseShares), its Refresh delay a region of the Refresh band under it; a stream's greyed at its own
+        FoldKey.SendRefresh to listOf(Band(
             if (s.vsync) ChipChoice("FPS", vFps, (SendRows.FPS + vFps).distinct().map { it to "$it" }) { s.chooseFps(it); s.commitFps() }
-            else Slide("FPS", "$vFps", vFps.toFloat(), 1f..60f, 58, done = { s.commitFps() }) { s.chooseFps(it.roundToInt()) }) +
-            rateRefreshSettings(s.refresh) { r, v -> s.chooseRefresh(r, v) }).map { if (held) greyed(it) else it },
-        // ai: Control (2026-11-18; Stream that day until renamed; lizard-ui controlSettings)
+            else Slide("FPS", "$vFps", vFps.toFloat(), 1f..60f, 58, done = { s.commitFps() }) { s.chooseFps(it.roundToInt()) },
+            s.refresh, vBlocks, if (sm != null) null else s.shares, chooseShares = { s.chooseShares(it) }, density = density) { r, v -> s.chooseRefresh(r, v) }
+            .let { if (held) greyed(it) else it }),
+        // ai: Control (2026-11-18; Stream that day until renamed; lizard-ui controlSettings; its Test stream Developer
+        // ai: Tools' since 2026-11-27)
         FoldKey.SendControl to controlSettings(s.test, s.source, s.export, s.cycles, if (s.export && s.canExport) s.exportSize else "", s.exportLimit, s.hideCodes, s.canExport, s.sending,
-            { s.chooseTest(it) }, { s.chooseSource(it) }, { s.chooseExport(it) }, { s.chooseCycles(it) }, { s.chooseExportLimit(it) }, { s.chooseHideCodes(it) }),
+            { s.chooseSource(it) }, { s.chooseExport(it) }, { s.chooseCycles(it) }, { s.chooseExportLimit(it) }, { s.chooseHideCodes(it) }),
         FoldKey.SendPerformance to listOf(
             // ai: GPU acceleration (2026-11-16; Encoder, GPU and CPU, before: the CPU prepares a file's source blocks either way, the
             // ai: GPU paints and makes each frame's blocks where it is on): with neither chosen the encoder is auto's and the
@@ -122,6 +124,7 @@ class DesktopSend(private val app: App) : SendHost {
     private val stats get() = app.recv.showStats
     override val tools: List<Setting> get() = listOf(
         ChipChoice("Show statistics", app.recv.showStats, listOf(true to "On", false to "Off")) { app.recv.chooseStats(it) },
+        testStreamSetting(s.test, s.sending) { s.chooseTest(it) },
         seedSetting(s.seed) { s.chooseSeed(it) })
     override val readout get() = s.readout.takeIf { it.isNotEmpty() }?.let { Code(it, 12) }
     // ai: full screen: the code alone (2026-10-23, as the web's and the app's; FullScreen.kt, Receive's too since
@@ -130,10 +133,9 @@ class DesktopSend(private val app: App) : SendHost {
     override val areaModifier get() = edgeModifier(app.full)
     override val codeAloneInPlace = true
     override val edgeTap = false
-    override fun leaveCodeAlone() { app.full.sideOver = true }
     override val codePadding = 0.dp
     // ai: the column's margin the edge's whole strip: the canvas begins past it, so a drag of the edge is Compose's from
-    // ai: its start (a run paused at it takes the canvas out of the window, which ended a drag it had)
+    // ai: its start (a run made a still at it takes the canvas out of the window, which ended a drag it had)
     override val edgeRoom = EdgeStrip
     override val codeFill get() = s.codeFill
     override fun codeSize(maxWidth: Dp, maxHeight: Dp, portrait: Boolean): DpSize? = null
@@ -150,14 +152,14 @@ class DesktopSend(private val app: App) : SendHost {
     // ai: The code area (2026-11-02, as the phone's): idle, Compose's, the file upload in a column at most 576 dp wide,
     // ai: centred, what goes named under its card (the AWT canvas painted it until then), or the test stream's note; a
     // ai: drag's outline over it. While codes play the canvas (a window of its own, the presenter's) in its place, from
-    // ai: the presenter's start to its end; paused in the window, the picture as a still (`Stamped`) until the canvas is
+    // ai: the presenter's start to its end; resized by hand, the picture as a still (`Stamped`) until the canvas is
     // ai: back. Its size, laid out here, is the room the format is picked from (SendState.areaChanged); in full screen
     // ai: the pointer near its left edge shows the edge strip (areaModifier; the canvas hears that while shown). The
-    // ai: column's edge dragged pauses a run (SendState.resizing).
+    // ai: column's edge held makes a still of a run until it is let go (SendState.edgeHolding).
     @Composable
     override fun CodeArea(modifier: Modifier) {
         val dragging = width.dragging
-        LaunchedEffect(dragging) { if (dragging) s.resizing() }
+        LaunchedEffect(dragging) { s.edgeHolding(dragging) }
         Box(modifier.onSizeChanged { s.areaChanged(it.width, it.height) }) {
             val stamp = s.stamp
             if (s.canvas.shown) SwingPanel(background = s.codeFill, factory = { s.canvas }, modifier = Modifier.fillMaxSize())
@@ -192,7 +194,7 @@ class DesktopSend(private val app: App) : SendHost {
     }
 }
 
-// ai: the picture a run was paused on in the window (SendState.stamp), placed as the presenter places it: on the paper,
+// ai: the picture a run showed as a resize began (SendState.stamp), placed as the presenter places it: on the paper,
 // ai: centred, the largest that fits with the edge's light round it (edge, a share of its height, each side), times
 // ai: the Size share, stretched linearly
 @Composable

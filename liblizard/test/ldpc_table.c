@@ -1,4 +1,4 @@
-// The format's LDPC base matrices (src/ldpc_base.h: 6/7, 3/4, 2/3 and 1/2, the rate profile's codes) as ldpc_init
+// The format's LDPC base matrices (src/ldpc_base.h: 4/5, 6/7, 3/4, 2/3 and 1/2, the rate profile's codes) as ldpc_init
 // builds them: each code's H hashed (FNV-1a over its row pointers and column indices) and held to the hash recorded
 // when the table was adopted, and its block-row view held to the table entry by entry. Prints each table as the
 // header holds it.
@@ -9,14 +9,14 @@
 #include <stdio.h>
 #include <string.h>
 
-// The four codes at z = 128 of 2026-10-31 (scripts/exp/ldpc_opt.py's tables).
+// The five codes at z = 128 over 24 data columns of 2026-11-27 (research/build/k24-2026-11-27/codes24.py's tables).
 static unsigned h_hash(const ldpc_t *c) {
   unsigned h = 2166136261u;
   for (int i = 0; i <= c->m; i++) h = (h ^ (unsigned)c->row_ptr[i]) * 16777619u;
   for (int e = 0; e < c->edges; e++) h = (h ^ (unsigned)c->col_idx[e]) * 16777619u;
   return h;
 }
-static const unsigned WANT_HASH[LDPC_BASES_N] = { 0x6f67223au, 0x3f726d8eu, 0x27d3a72eu, 0x721499deu };
+static const unsigned WANT_HASH[LDPC_BASES_N] = { 0xb5391426u, 0xab599b88u, 0x64c6046au, 0x2619006au, 0x3e806fccu };
 
 int main(int argc, char **argv) {
   const int print = argc > 1 && !strcmp(argv[1], "print");

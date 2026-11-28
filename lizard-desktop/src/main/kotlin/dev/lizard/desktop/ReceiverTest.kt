@@ -20,11 +20,12 @@ import dev.lizard.ui.*
 // ai: ends the run as secs does; unless named the simulated camera sim:0 where LIZ_CAMERA_SIM
 // ai: is set, else the first listed); mode (an index into the camera's modes, or WxH@fps); layout 1:1 or 2:1; decoder
 // ai: auto, gpu or cpu; replays 0|1 (Save replays on from the start); lock 0|1 (Settings' Phase lock from the start, 1
-// ai: unless named); steps, comma separated
+// ai: unless named); smart 0|1 (Smart decoding from the start, 1 unless named); steps, comma separated
 // ai: <seconds>:<action> from the first answer, each as its control does it:
 // ai: start, stop (Start and Stop), swap (the bar's swap: to Send, or back to Receive), home (Home), full (full screen
-// ai: on or off, Fullscreen's; 2026-11-13), over (in full screen the column over the camera, the edge strip's collapser), receive
-// ai: (Home's Receive), layout=1:1|2:1, decoder=auto|gpu|cpu, res=<W>x<H>, format=<name>, lock=0|1 and fps=<rate> (Settings'
+// ai: on or off, Fullscreen's; 2026-11-13), over (in full screen the column over the camera, the edge strip's collapser), pointer=<x>/<y> (the pointer moved
+// ai: there on the screen: full screen's edge strip as a hand shows it), receive
+// ai: (Home's Receive), layout=1:1|2:1, decoder=auto|gpu|cpu, res=<W>x<H>, format=<name>, lock=0|1, smart=0|1 and fps=<rate> (Settings'
 // ai: menus), settings (Settings' fold opened or closed, its header pressed), tools (Developer Tools' the same), replaymb=<MB> (Replay size's slider, 256 to 8192), zoom=<v>,
 // ai: exposure=<us>|auto and gain=<v>|auto (Settings' bars, a value the camera's own units), driver (Windows: the first
 // ai: device UsbDriver lists as needing one chosen in the Camera menu and Install USB driver pressed; its outcome
@@ -33,7 +34,7 @@ import dev.lizard.ui.*
 // ai: Receive, or by itself once a file is in, is no failure; one stopped by an error is.
 class ReceiverTest private constructor(private val secs: Double, private val kv: Map<String, String>) {
     companion object {
-        private val KEYS = setOf("secs", "camera", "mode", "layout", "decoder", "replays", "lock", "steps")
+        private val KEYS = setOf("secs", "camera", "mode", "layout", "decoder", "replays", "lock", "smart", "heat", "steps")
         // ai: how long the camera and the receiver may take to answer (a cold pipeline build on a slow device)
         private const val START_SECS = 60.0
 
@@ -50,6 +51,7 @@ class ReceiverTest private constructor(private val secs: Double, private val kv:
             kv["decoder"]?.let { if (it !in setOf("auto", "gpu", "cpu")) fail("LIZ_RECEIVER_TEST: decoder=$it") }
             kv["replays"]?.let { if (it != "0" && it != "1") fail("LIZ_RECEIVER_TEST: replays=$it") }
             kv["lock"]?.let { if (it != "0" && it != "1") fail("LIZ_RECEIVER_TEST: lock=$it") }
+            kv["smart"]?.let { if (it != "0" && it != "1") fail("LIZ_RECEIVER_TEST: smart=$it") }
             return ReceiverTest(secs, kv)
         }
 
@@ -74,6 +76,8 @@ class ReceiverTest private constructor(private val secs: Double, private val kv:
         kv["decoder"]?.let { r.decoder = it }
         kv["replays"]?.let { r.replays = it == "1" }   // ai: Save replays (Developer Tools), into LIZ_DATA's replays/
         kv["lock"]?.let { r.lockOn = it == "1" }        // ai: Phase lock (Settings), held in memory as the rest
+        kv["smart"]?.let { r.smartOn = it == "1" }      // ai: Smart decoding (Settings), the same
+        kv["heat"]?.let { if (it == "1") r.testHeat = dev.lizard.ui.Warn("Device overheating", more = "Performance may suffer.") }   // ai: a stand-in warning (the phone's heat's words), its look
         (kv["camera"] ?: if (System.getenv("LIZ_CAMERA_SIM") != null) "sim:0" else null)?.let { r.testCamera = it }
         kv["mode"]?.let { r.testMode = it }
     }
@@ -151,11 +155,14 @@ class ReceiverTest private constructor(private val secs: Double, private val kv:
             "swap" -> { app.go(if (app.screen == Screen.Send) Screen.Receive else Screen.Send); return app.screen != Screen.Receive || away }
             "home" -> { app.go(Screen.Home); return true }
             "full" -> app.full.toggle()   // ai: full screen on or off (FullScreen.kt, 2026-11-13; F, F11 and Fullscreen do it)
+            "pointer" -> v.split('/').mapNotNull { it.trim().toIntOrNull() }.takeIf { it.size == 2 }?.let { java.awt.Robot().mouseMove(it[0], it[1]) }
+                ?: fail("LIZ_RECEIVER_TEST: step $act")   // ai: the pointer moved to x,y on the screen, as a hand's
             "over" -> app.full.sideOver = true   // ai: the column over the main area, as the edge strip's collapser opens it
             "receive" -> { app.go(Screen.Receive); return away }
             "layout" -> if (v == "1:1" || v == "2:1") r.chooseLayout(v) else fail("LIZ_RECEIVER_TEST: step $act")
             "decoder" -> if (v in setOf("auto", "gpu", "cpu")) r.chooseDecoder(v) else fail("LIZ_RECEIVER_TEST: step $act")
             "lock" -> if (v == "0" || v == "1") r.chooseLock(v == "1") else fail("LIZ_RECEIVER_TEST: step $act")
+            "smart" -> if (v == "0" || v == "1") r.chooseSmart(v == "1") else fail("LIZ_RECEIVER_TEST: step $act")
             "settings" -> for ((k, _) in dev.lizard.ui.RECV_FOLDS) app.folds.toggle(k)   // ai: Receive's settings folds, each turned (2026-11-12)
             "tools" -> r.toggleTools()
             "replaymb" -> v.toIntOrNull()?.takeIf { it in dev.lizard.ui.REPLAY_MB_MIN..dev.lizard.ui.REPLAY_MB_MAX }?.let { r.chooseReplayMb(dev.lizard.ui.replayMb(it)) }

@@ -282,6 +282,7 @@ class ReceiveState(private val a: MainActivity) {
         }.onSuccess { s ->
             s.batchCap(a.settings.frames)
             s.phaseLock(a.settings.lock != "off")
+            s.smartDecoding(a.settings.smart != "off")
             s.replays(replaysOn, replayMeta())
             s.replayBytes(dev.lizard.ui.replayBytes(a.settings.replayMb))
             s.fileLimit(dev.lizard.ui.fileLimitBytes(a.settings.fileGb), FILE_ROOM)
@@ -353,6 +354,7 @@ class ReceiveState(private val a: MainActivity) {
             s.reconfigure(st.decoder, st.layout)
             s.batchCap(st.frames)
             s.phaseLock(st.lock != "off")
+            s.smartDecoding(st.smart != "off")
             // ai: every start opens the camera afresh (2026-11-01): a stop keeps it open and the session's open keeps an
             // ai: open camera of the same id, so a start after a stop went on in the same open; closed first, it opens again
             s.closeCamera()
@@ -451,6 +453,8 @@ class ReceiveState(private val a: MainActivity) {
     fun batch(n: Int) { use { it.batchCap(n) } }
     // ai: Phase lock (session.h phaseLock): on, a mode past 60 kept or running goes to 60
     fun phaseLock(on: Boolean) { use { it.phaseLock(on) } }
+    // ai: Smart decoding (session.h smartDecoding): a receiver in hand made again at the new setting, its transfer kept
+    fun smartDecoding(on: Boolean) { use { it.smartDecoding(on) } }
     fun replays(on: Boolean) { replaysOn = on; use { it.replays(on, replayMeta()) } }
     // ai: Replay size (session.h replayBytes): the run recording trimmed to it at once
     fun replayBytes(mb: Int) { use { it.replayBytes(dev.lizard.ui.replayBytes(mb)) } }
@@ -647,11 +651,15 @@ class ReceiveState(private val a: MainActivity) {
 
     // ai: A second's line for the log while a symbol is in view (Engine.rx before; tools/phone read it): what the receiver
     // ai: read, and what it could have read at this format. With the phase held every capture is a clean one, so the
-    // ai: ceiling is a clean capture's blocks at the camera's rate, read off the captures since the last line, whatever
-    // ai: share of them the phase let through: clean are those with at least half the blocks of the third best of them
-    // ai: (and an eighth of the word's), the ceiling their mean, 460 B a block, at the camera's rate (no word states the
-    // ai: painted rate since 2026-11-19; the line's "painted N" went with it). At the end: the clean captures that read no new block (a sender or compositor late), the frames
-    // ai: the receiver dropped, and the decode's ms a frame. The tools' patterns stop before them.
+    // ai: ceiling is a clean capture's blocks at the rate new pictures reach the camera, read off the captures since the
+    // ai: last line, whatever share of them the phase let through: clean are those with at least half the blocks of the
+    // ai: third best of them (and an eighth of the word's blocks a symbol), the ceiling their mean, 460 B a block, times
+    // ai: the symbols a capture (2 at 2:1, a row a half) and the smaller of the camera's captures a second and the
+    // ai: word's fps (a sender at 30 seen at 60 shows each picture twice, and the second reads no new block; fps 0, a
+    // ai: still, none), with every place fresh each picture (the word states only the largest Refresh delay, so past 1
+    // ai: the ceiling is a bound). "N of M blocks a clean capture": M the word's blocks a symbol. At the end: the clean
+    // ai: captures that read no new block (a sender or compositor late, or a picture seen again), the frames the receiver
+    // ai: dropped, and the decode's ms a frame. The tools' patterns stop before them.
     private var rxSeen = 0.0
     private fun rxLine(j: JsonObject) {
         val blocks = ArrayList<Int>()
@@ -667,22 +675,25 @@ class ReceiveState(private val a: MainActivity) {
             if (f.getOrNull(3) == 1.0) { blocks.add((f.getOrNull(1) ?: 0.0).toInt()); fresh.add((f.getOrNull(2) ?: 0.0).toInt()) }
         }
         rxSeen = newest
-        val w = j.obj("word")
-        val version = w?.num("version")?.toInt() ?: 0
+        val w = j.obj("word") ?: return
+        val version = w.num("version").toInt()
         if (version == 0 || blocks.size < 8 || 2 * blocks.size < all) return
+        val symbol = (w["count"] as? JsonArray).orEmpty().sumOf { (it as? JsonPrimitive)?.doubleOrNull?.toInt() ?: 0 }
         val byBlocks = blocks.sortedDescending()
-        val least = maxOf(1, (byBlocks[minOf(2, byBlocks.size - 1)] + 1) / 2, (Native.blocksFor(Ladder.STEP * version) + 7) / 8)
+        val least = maxOf(1, (byBlocks[minOf(2, byBlocks.size - 1)] + 1) / 2, (symbol + 7) / 8)
         val clean = blocks.filter { it >= least }
         val repeated = blocks.indices.count { blocks[it] >= least && fresh[it] == 0 }
         val gpuMs = j.num("gpuMs")
         val cost = if (gpuMs > 0) "%.2f ms of GPU a frame".format(gpuMs) else "%.1f ms of CPU a frame".format(j.num("cpuMs"))
         val each = if (clean.isEmpty()) 0.0 else clean.average()
-        val camera = if (all > 1 && newest > first) (all - 1) * 1000.0 / (newest - first) else 0.0
+        val halves = if (a.settings.layout == "2:1") 2 else 1
+        val captures = if (all > 1 && newest > first) (all - 1) * 1000.0 / (newest - first) / halves else 0.0
+        val pictures = minOf(captures, w.num("fps"))
         // ai: the symbol's side in camera px against the crop each frame gives it (2:1: half the frame's long side, at most
         // ai: its short side), and the share of frames found
         val crop = cam?.size?.let { s -> if (a.settings.layout == "2:1") minOf(maxOf(s.width, s.height) / 2, minOf(s.width, s.height)) else minOf(s.width, s.height) } ?: 0
-        Log.i(TAG, "rx: %s, LIZARD-%d, goodput %.0f KB/s, %d of %d captures clean, %.1f blocks a clean capture, ceiling %.0f KB/s, %d frames a second, symbol %.0f px of a %d crop, found %.0f%%, %d repeated, %d dropped, %s".format(
-            j.str("state"), Ladder.STEP * version, j.num("goodputKBs"), clean.size, blocks.size, each, each * Ladder.PAYLOAD * camera / 1000, j.num("processedFps").toInt(),
+        Log.i(TAG, "rx: %s, LIZARD-%d, goodput %.0f KB/s, %d of %d captures clean, %.1f of %d blocks a clean capture, ceiling %.0f KB/s, %d frames a second, symbol %.0f px of a %d crop, found %.0f%%, %d repeated, %d dropped, %s".format(
+            j.str("state"), Ladder.STEP * version, j.num("goodputKBs"), clean.size, blocks.size, each, symbol, each * halves * Ladder.PAYLOAD * pictures / 1000, j.num("processedFps").toInt(),
             j.num("side"), crop, 100 * j.num("foundShare"), repeated, j.num("dropped").toInt(), cost))
     }
 

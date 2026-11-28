@@ -34,6 +34,8 @@ class Session(
   // ai: the phase lock (on by default): on, a camera that can delay a capture (camera's "lockBar" "") locks and runs at
   // ai: most 60 captures a second; off, any mode it lists
   fun phaseLock(on: Boolean) = SessionNative.phaseLock(live(), on)
+  // ai: Smart decoding (liz_session_smart_decoding): the LDPC's learned stop, or off the classical decode
+  fun smartDecoding(on: Boolean) = SessionNative.smartDecoding(live(), on)
   // ai: the receiver's stats with the session's (phase, why, camera, live, asked, autoRan, kept, replays); never waits
   val stats: String get() = SessionNative.stats(live())
   // ai: the camera open ({info, modes, pick, controls, mode, streaming, kept}), "{}" none; never waits
@@ -104,6 +106,7 @@ internal object SessionNative {
   @JvmStatic external fun reconfigure(h: Long, decoder: String, layout: String)
   @JvmStatic external fun batchCap(h: Long, n: Int)
   @JvmStatic external fun phaseLock(h: Long, on: Boolean)
+  @JvmStatic external fun smartDecoding(h: Long, on: Boolean)
   @JvmStatic external fun stats(h: Long): String
   @JvmStatic external fun camera(h: Long): String
   @JvmStatic external fun preview(h: Long, since: Long, side: Int, out: ByteArray): LongArray?

@@ -53,7 +53,7 @@ struct Setup {
   std::string variant;
   double buildMs = 0;
 
-  static std::unique_ptr<Setup> load(wg::Device& d, ReadFile read, const std::string& variant);
+  static std::unique_ptr<Setup> load(wg::Device& d, ReadFile read, const std::string& variant, bool smart = true);   // ai: smart: build::make's
   // ai: The front half's objects and the back half at batch size B, built (a back half built before is dropped).
   void build(int B);
   void buildBack(int B);

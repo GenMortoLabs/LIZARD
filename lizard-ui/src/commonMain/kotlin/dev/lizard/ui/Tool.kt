@@ -3,7 +3,9 @@ package dev.lizard.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,9 +57,22 @@ val RECEIVE = ToolKind("Receive", "Sender", RECV_FOLDS, FoldKey.RecvExperimental
 @Composable
 fun ToolSwap(h: ToolHost) = SwapBtn(h.kind.other) { h.goOther() }
 
-// ai: Fullscreen beside Start where the platform has it (ColumnWidth.fullscreen, the desktop's), both screens'
+// ai: Fullscreen beside Start where the platform has it (ColumnWidth.fullscreen, the desktop's), both screens': an icon
+// ai: since 2026-11-28, the four corners out, in to leave (`alone`: the column over the code in full screen)
 @Composable
-fun FullscreenBtn(h: ToolHost) { if (h.fullscreen) Btn("Fullscreen", pad = 16.dp) { h.toggleFull() } }
+fun FullscreenBtn(h: ToolHost) {
+    if (h.fullscreen) IconAction(if (h.alone) Icons.minimize else Icons.maximize, if (h.alone) "Leave full screen" else "Fullscreen") { h.toggleFull() }
+}
+
+// ai: The column's top row (2026-11-28; the warning a
+// ai: row of its own under the transfer's block before): the warning's row at the left where there is one
+// ai: (WarnRow, its label cut with an ellipsis where the row is short), the screen's buttons at its right end
+@Composable
+fun ToolTopRow(heat: Warn?, buttons: @Composable RowScope.() -> Unit) =
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (heat != null) WarnRow(heat, Modifier.weight(1f).padding(end = 8.dp)) else Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = buttons)
+    }
 
 // ai: The column's lower part, both screens': the settings folds by topic (SettingFolds), Experimental where it holds
 // ai: a setting, Developer Tools (the readout under its fields), Back where `home` (the landscape column and the column
@@ -78,7 +93,7 @@ fun ToolFolds(h: ToolHost, home: Boolean) {
 // ai: The column's width on a screen `screen` wide, as the landscape layout takes it (SideWidth: its default or the
 // ai: width its edge was dragged to, within its floor, one for both screens (columnFloor), and three fifths of the screen)
 @Composable
-fun sideWidthOf(h: ToolHost, screen: Dp): Dp = SideWidth(screen, h.width.dp, h.width.default(screen), columnFloor(h.width))
+fun sideWidthOf(h: ToolHost, screen: Dp): Dp = SideWidth(screen, h.width.dp, h.width.default(screen), columnFloor())
 
 // ai: The column over the main area alone (the desktop's full screen; Send's 2026-11-07, both screens' 2026-11-13): the
 // ai: edge strip's collapser opens it over the area's left part, full screen kept, the area keeping its size under it;
@@ -93,11 +108,9 @@ fun SideOver(h: ToolHost, width: Dp, onClose: () -> Unit) = Row(Modifier.fillMax
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val scroll = rememberScrollState()
             Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = SidePad)) {
-                CompositionLocalProvider(LocalButtonsFill provides h.width.stretch) {
-                    when (h) {
-                        is SendHost -> SendSide(h, home = true)
-                        is ReceiveHost -> ReceiveSide(h, home = true)
-                    }
+                when (h) {
+                    is SendHost -> SendSide(h, home = true)
+                    is ReceiveHost -> ReceiveSide(h, home = true)
                 }
             }
             LocalScrollbar.current(scroll, Modifier.align(Alignment.CenterEnd).fillMaxHeight())

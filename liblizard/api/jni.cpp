@@ -113,16 +113,16 @@ template <class T> T* h(jlong v) { return reinterpret_cast<T*>(v); }
 jstring version(JNIEnv* e, jclass) { return e->NewStringUTF(liz_version()); }
 jboolean simd(JNIEnv*, jclass) { return liz_simd() ? JNI_TRUE : JNI_FALSE; }
 jint ringCells(JNIEnv* e, jclass, jint ring) { return ok(e, liz_ring_cells(ring)); }
-void geometry(JNIEnv* e, jclass, jint blocks, jint ring, jint fps, jint codes, jintArray out) {
-  liz_format f{blocks, ring, fps, codes};
+void geometry(JNIEnv* e, jclass, jint blocks, jint ring, jint fps, jint codes, jint qpsk, jintArray out) {
+  liz_format f{blocks, ring, fps, codes, qpsk};
   liz_geometry g{};
   if (ok(e, liz_geometry_of(&f, &g)) < 0) return;
   const jint v[8] = {g.n, g.span, g.pxm, g.side, g.width, g.height, g.gap, g.frame_blocks};
   e->SetIntArrayRegion(out, 0, 8, v);
 }
-void blockPlace(JNIEnv* e, jclass, jint blocks, jint b, jintArray out) {
+void blockPlace(JNIEnv* e, jclass, jint blocks, jint qpsk, jint b, jintArray out) {
   liz_block_place p{};
-  if (ok(e, liz_block_place_of(blocks, b, &p)) < 0) return;
+  if (ok(e, liz_block_place_of(blocks, qpsk, b, &p)) < 0) return;
   const jint v[5] = {p.rate, p.first_slot, p.slots, p.first_subch, p.last_subch};
   e->SetIntArrayRegion(out, 0, 5, v);
 }
@@ -144,8 +144,8 @@ jint layoutRects(JNIEnv* e, jclass, jint w, jint hh, jint layout, jintArray out)
   return n;
 }
 
-jlong encoderNew(JNIEnv* e, jclass, jint blocks, jint ring, jint fps, jint codes) {
-  liz_format f{blocks, ring, fps, codes};
+jlong encoderNew(JNIEnv* e, jclass, jint blocks, jint ring, jint fps, jint codes, jint qpsk) {
+  liz_format f{blocks, ring, fps, codes, qpsk};
   return made(e, liz_encoder_new(&f));
 }
 void encoderFree(JNIEnv*, jclass, jlong v) { liz_encoder_free(h<liz_encoder>(v)); }
@@ -393,9 +393,9 @@ jlong senderNew(JNIEnv* e, jclass, jbyteArray bytes, jstring name) {
   return made(e, s);
 }
 void senderFree(JNIEnv*, jclass, jlong v) { liz_sender_free(h<liz_sender>(v)); }
-void senderConfigure(JNIEnv* e, jclass, jlong v, jint blocks, jint ring, jint fps, jint codes, jint painter, jint threads, jstring assets, jstring device) {
+void senderConfigure(JNIEnv* e, jclass, jlong v, jint blocks, jint ring, jint fps, jint codes, jint qpsk, jint painter, jint threads, jstring assets, jstring device) {
   Str a(e, assets), d(e, device);
-  liz_format f{blocks, ring, fps, codes};
+  liz_format f{blocks, ring, fps, codes, qpsk};
   ok(e, liz_sender_configure(h<liz_sender>(v), &f, painter, threads, a.c, d.c));
 }
 jboolean senderReady(JNIEnv* e, jclass, jlong v) { return ok(e, liz_sender_ready(h<liz_sender>(v))) > 0; }
@@ -414,7 +414,7 @@ jboolean senderTakeBuffer(JNIEnv* e, jclass, jlong v, jobject out, jint stride, 
   return ok(e, liz_sender_take(h<liz_sender>(v), direct(e, out), stride, liz_pixfmt(fmt))) > 0;
 }
 jstring senderStats(JNIEnv* e, jclass, jlong v) { return e->NewStringUTF(liz_sender_stats(h<liz_sender>(v))); }
-void senderRefresh(JNIEnv* e, jclass, jlong v, jint a, jint b, jint c, jint d) { const int every[4] = {a, b, c, d}; ok(e, liz_sender_refresh(h<liz_sender>(v), every)); }
+void senderRefresh(JNIEnv* e, jclass, jlong v, jint f, jint g, jint a, jint b, jint c, jint d) { const int every[LIZ_TIERS] = {f, g, a, b, c, d}; ok(e, liz_sender_refresh(h<liz_sender>(v), every)); }
 void senderRefreshBlocks(JNIEnv* e, jclass, jlong v, jintArray every) {
   const jsize n = every ? e->GetArrayLength(every) : 0;
   std::vector<jint> x(size_t(std::max<jsize>(n, 1)));
@@ -428,13 +428,13 @@ const JNINativeMethod METHODS[] = {
     M(version, "()Ljava/lang/String;"),
     M(simd, "()Z"),
     M(ringCells, "(I)I"),
-    M(geometry, "(IIII[I)V"),
+    M(geometry, "(IIIII[I)V"),
     M(roomFor, "(II)D"),
     M(pick, "(DDIII)I"),
     M(streamFill, "(J[B)V"),
     M(layoutRects, "(III[I)I"),
-    M(blockPlace, "(II[I)V"),
-    M(encoderNew, "(IIII)J"),
+    M(blockPlace, "(III[I)V"),
+    M(encoderNew, "(IIIII)J"),
     M(encoderFree, "(J)V"),
     M(encoderPaint, "(J[BI[BII)V"),
     M(encoderPaintBuffer, "(J[BILjava/nio/ByteBuffer;II)V"),
@@ -471,12 +471,12 @@ const JNINativeMethod METHODS[] = {
     M(receiverCameraClosed, "(J)V"),
     M(senderNew, "([BLjava/lang/String;)J"),
     M(senderFree, "(J)V"),
-    M(senderConfigure, "(JIIIIIILjava/lang/String;Ljava/lang/String;)V"),
+    M(senderConfigure, "(JIIIIIIILjava/lang/String;Ljava/lang/String;)V"),
     M(senderReady, "(J)Z"),
     M(senderTake, "(J[BII)Z"),
     M(senderTakeBuffer, "(JLjava/nio/ByteBuffer;II)Z"),
     M(senderStats, "(J)Ljava/lang/String;"),
-    M(senderRefresh, "(JIIII)V"),
+    M(senderRefresh, "(JIIIIII)V"),
     M(senderRefreshBlocks, "(J[I)V"),
     M(senderSeed, "(JI)V"),
 };

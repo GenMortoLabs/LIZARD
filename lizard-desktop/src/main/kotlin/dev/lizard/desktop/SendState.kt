@@ -73,6 +73,9 @@ class CodeCanvas(private val s: SendState) : Canvas() {
         addMouseMotionListener(object : MouseAdapter() {
             override fun mouseMoved(e: MouseEvent) = s.full.pointerAt(e.x.toFloat(), near)
         })
+        addMouseListener(object : MouseAdapter() {
+            override fun mouseEntered(e: MouseEvent) = s.full.pointerAt(e.x.toFloat(), near)
+        })
         // ai: Files and folders dropped are added (a run stops first, as the web's does; refused while sending until
         // ai: 2026-10-23); the window's column and the idle area take them too (Screen.kt)
         dropTarget = DropTarget(this, object : DropTargetAdapter() {
@@ -131,10 +134,13 @@ class CodeCanvas(private val s: SendState) : Canvas() {
 class SendState(val full: FullScreen) {
     sealed interface Phase { data object Idle : Phase; data object Preparing : Phase; data object On : Phase; data class Error(val why: String) : Phase }
     // ai: what is painted: the format configured (its picture the sender's own, lizard_n_for, in its stats)
-    data class Format(val subch: Int, val span: Int, val fps: Int, val codes: Int, val gap: Int, val painter: Int)
+    data class Format(val subch: Int, val span: Int, val fps: Int, val codes: Int, val gap: Int, val painter: Int, val psk45: Int = -1, val psk23: Int = -1,
+                      val shares: List<Int>? = null)   // ai: the Band's own shares, thousandths; null the default layout
     companion object {
         // ai: Scaling's choices in the presenter's order (presenter.h Scaling: 0 Bilinear, 1 Lanczos, 2 None)
         val SCALINGS = listOf("bilinear", "lanczos", "none")
+        // ai: a resize's still ends this long after its last step (the re-pick's settle, areaNow, the same)
+        const val STILL_MS = 300
     }
 
     // ai: What Start sends (2026-10-16): one file as itself, or several files or a folder as one tar
@@ -220,7 +226,7 @@ class SendState(val full: FullScreen) {
     private var runDisplay = true   // ai: the run shows its frames
     // ai: the painter the sender runs on now, "gpu" or "cpu" ("" before a send): the Encoder chip auto marks (2026-10-05)
     val painterNow: String get() = sender?.str("painter") ?: ""
-    // ai: a version 1 to 67 (16 sub-channels a step, Ladder.STEP), Ladder.VERSION_DEFAULT unless chosen; no auto since
+    // ai: a version 1 to 96 (16 sub-channels a step, Ladder.STEP), Ladder.VERSION_DEFAULT unless chosen; no auto since
     // ai: 2026-11-07 (a kept 0, auto's, reads as the default)
     var blocks by mutableStateOf(Prefs.blocks.let { if (it in Ladder.VERSION_MIN..Ladder.VERSION_MAX) it else Ladder.VERSION_DEFAULT })
     var fps by mutableStateOf(if (Prefs.vsync) SendRows.fpsOf(Prefs.fps) else Prefs.fps.coerceIn(1, 60))
@@ -237,10 +243,24 @@ class SendState(val full: FullScreen) {
     var margin by mutableStateOf(Prefs.margin.coerceIn(Ladder.QUIET, Room.MARGIN_MAX))
     var ring by mutableStateOf(Prefs.ring.let { if (it in Ladder.RINGS.indices) it else -1 })
     var codes by mutableStateOf(if (Prefs.codes == 2) 2 else 1)
-    // ai: Refresh (2026-11-17, lizard-ui rateRefreshSettings; Rate refresh of 2026-11-12 before): each code rate's delay,
-    // ai: its blocks new every n-th picture, 6/7, 3/4, 2/3, 1/2, 1 to REFRESH_MAX; handed to the sender
+    // ai: Refresh (2026-11-17; lizard-ui's Refresh band since 2026-11-27, rateRefreshSettings' sliders before; Rate
+    // ai: refresh of 2026-11-12 before): each code rate's delay, its blocks new every n-th picture, 8-PSK 4/5, 8-PSK 2/3,
+    // ai: 6/7, 3/4, 2/3, 1/2, 1 to REFRESH_MAX; handed to the sender
     // ai: as it is made and at each change (refreshNow), kept
     var refresh by mutableStateOf(refreshOf(Prefs.refresh))
+    // ai: the 8-PSK 4/5 and 2/3 tiers' shares in thousandths of the slots (core/tx/sender.h TxFormat psk45, psk23; 0
+    // ai: none), -1 the default senders'; the test hook's alone (LIZ_SENDER_TEST psk45=, psk23=, qpsk=1) until the rate
+    // ai: slider, not kept
+    var psk45 by mutableStateOf(-1)
+    var psk23 by mutableStateOf(-1)
+    // ai: the Band's shares (2026-11-27, lizard-ui Band's hints): six thousandths, null the default senders' layout;
+    // ai: kept (Prefs.shares); taken at the next configure (chooseShares: at once while sending)
+    var shares by mutableStateOf(sharesOf(Prefs.shares))
+    fun chooseShares(p: IntArray?) {
+        if (p?.contentEquals(shares) == true || (p == null && shares == null)) return
+        shares = p?.copyOf(); Prefs.shares = sharesText(p)
+        if (phase == Phase.On) configure()
+    }
     // ai: Developer Tools' Seed (2026-11-14, lizard-ui seedSetting): a file's schedule drawn from it at each Start (txSeed,
     // ai: before the first frame), so a send can be repeated; "" a random one each send; kept
     var seed by mutableStateOf(Prefs.seed)
@@ -254,7 +274,6 @@ class SendState(val full: FullScreen) {
     var collapsed by mutableStateOf(Prefs.collapsed)
 
     var phase by mutableStateOf<Phase>(Phase.Idle)
-    var paused by mutableStateOf(false)
     // ai: the window maximized, as a title bar's double click does (Main.kt sets it; the test hook's `max` step)
     var maximize: (() -> Unit)? = null
     // ai: the window brought to the front, as paths handed in by a later launch arrive (Main.kt)
@@ -288,7 +307,7 @@ class SendState(val full: FullScreen) {
     private val runFps get() = if (runPlay) stream?.meta?.fps ?: fps else fps
     // ai: the code area's colour at its left edge (the column's margin beside it takes it, SendHost.codeFill; the canvas's
     // ai: X background): the soft fill under the test stream's note, white under the file upload, the code's paper round
-    // ai: the presenter's code (it clears to the paper) and round a paused run's still
+    // ai: the presenter's code (it clears to the paper) and round a resize's still
     val codeFill: Color get() = if (canvas.shown || stamp != null) colourOfRgb(paper) else if (test) Soft else Bg
     val sending get() = phase == Phase.On || phase == Phase.Preparing
     // ai: a stream file is what plays: Source Stream with the test stream off (Control's Test stream, 2026-11-19, sends
@@ -297,7 +316,7 @@ class SendState(val full: FullScreen) {
     val canStart get() = !sending && (if (playing) stream != null else (test || (choice != null && !reading)))
     // ai: Export offered: files painted as they go (a stream is painted already), not the test stream (it has no cycle)
     val canExport get() = source != "stream" && !test
-    // ai: the run exports with no screen: the code area blank, no presenter, no Pause
+    // ai: the run exports with no screen: the code area blank, no presenter
     val blind get() = sending && runExport && !runDisplay
     val ringIndex get() = if (ring in Ladder.RINGS.indices) ring else Ladder.RING_DEFAULT
     // ai: the margin past the quiet zone the presenter keeps at the area's edges, for the ring configured
@@ -459,7 +478,7 @@ class SendState(val full: FullScreen) {
         if (runPlay) {
             val st = stream!!
             runTest = st.meta.test; runName = st.meta.name
-            phase = Phase.Preparing; paused = false
+            phase = Phase.Preparing; still = false
             goPlay(st)
             return
         }
@@ -468,7 +487,7 @@ class SendState(val full: FullScreen) {
         runTest = test
         runName = if (test) "" else choice!!.name
         dropTar()
-        phase = Phase.Preparing; paused = false
+        phase = Phase.Preparing; still = false
         // ai: the file's transfer still being made (or its make let go): Start waits for it
         if (!test && made == 0L) { if (!makingNow) make(); startWhenMade = true; return }
         go()
@@ -578,6 +597,7 @@ class SendState(val full: FullScreen) {
         if (exportNow?.flag("done") != true) exportNow = null
         timer.stop()
         settle.stop()
+        stillEnd.stop()
         if (p != 0L) { Native.presentStop(p); p = 0L }
         canvas.want(false)
         stamp = null
@@ -587,7 +607,7 @@ class SendState(val full: FullScreen) {
         if (makingNow) dropMade()   // ai: Stop while the file is made stops the make (2026-11-16; it ran on before)
         startWhenMade = false
         if (sending) phase = Phase.Idle
-        paused = false; fmt = null; present = null; sender = null
+        still = false; fmt = null; present = null; sender = null
     }
     // ai: the window closing: the run stopped and the made transfer let go
     fun close() { closing = true; stop(); dropMade() }
@@ -597,30 +617,26 @@ class SendState(val full: FullScreen) {
 
     private fun fail(why: String) { stop(); phase = Phase.Error(why) }
 
-    // ai: play and pause as a video player's (the rail's button, Space and K): Start where nothing runs, else
-    // ai: Pause or Resume
-    fun playPause() { if (phase == Phase.On) pause(!paused) else if (!sending) start() }
-    // ai: Paused: the last picture stays; a receiver holds what it has. In the window (2026-11-02) it becomes a still:
-    // ai: the picture on screen read back (`stamp`), the presenter stopped and the canvas out of the window, so the area
-    // ai: is Compose's (DesktopSend.Stamped) and a resize moves nothing native; Resume makes both again, the format picked
-    // ai: for the area as it is then.
+    // ai: Space and K (2026-10-23 a video player's play and pause; Pause deleted 2026-11-27): Start where nothing runs,
+    // ai: else Stop, as Receive's (ReceiveState.toggle)
+    fun toggle() { if (sending) stop() else start() }
+    // ai: The code area resized by hand while the codes play in the window (the column's edge dragged, the window
+    // ai: resized; 2026-11-02): a still, the picture on screen read back (`stamp`), the presenter stopped and the canvas
+    // ai: out of the window, so the area is Compose's (DesktopSend.Stamped) and a resize moves nothing native; the run
+    // ai: goes on by itself once the resize ends (the edge let go and no resize for STILL_MS; a pause until Resume
+    // ai: before Pause was deleted, 2026-11-27), the format picked for the area as it is then.
     class Stamp(val w: Int, val h: Int, val image: ImageBitmap)
     var stamp by mutableStateOf<Stamp?>(null)
         private set
-    fun pause(on: Boolean) {
-        if (phase != Phase.On) return
-        paused = on
-        if (on) {
-            if (p != 0L) {
-                Native.presentPause(p, true)
-                stamp = snapshot(p)
-                Native.presentStop(p); p = 0L
-            }
-            canvas.want(false)
-        } else {
-            begin()
-        }
+    var still by mutableStateOf(false)
+        private set
+    private var edgeHeld = false
+    private fun hold() {
+        still = true
+        if (p != 0L) { stamp = snapshot(p); Native.presentStop(p); p = 0L }
+        canvas.want(false)
     }
+    private val stillEnd = Timer(STILL_MS) { if (still && !edgeHeld && phase == Phase.On) { still = false; begin() } }.apply { isRepeats = false }
     private fun snapshot(p: Long): Stamp? {
         val wh = IntArray(2)
         val px = Native.presentSnapshot(p, wh) ?: return null
@@ -632,10 +648,18 @@ class SendState(val full: FullScreen) {
         bm.setImmutable()
         return Stamp(w, h, bm.asComposeImageBitmap())
     }
-    // ai: The code area resized by hand while the codes play in the window (the column's edge dragged, the window
-    // ai: resized; 2026-11-02): paused, a still until Resume. Not a full screen's own sizes (FullScreen.settling), nor a
-    // ai: fold of the column to the rail (a re-pick, as before).
-    fun resizing() { if (phase == Phase.On && !paused && !full.on && !full.settling) pause(true) }
+    // ai: A resize by hand (the window's, App.kt): a still until STILL_MS after the last. Not a full screen's own sizes
+    // ai: (FullScreen.settling), nor the column folded to its rail (a re-pick, as before).
+    fun resizing() {
+        if (phase != Phase.On || full.on || full.settling) return
+        if (!still) hold()
+        stillEnd.restart()
+    }
+    // ai: the column's edge held (Screen.kt's drag) or let go: a still while it is held, the run going on STILL_MS after
+    fun edgeHolding(on: Boolean) {
+        edgeHeld = on
+        if (on) resizing() else if (still) stillEnd.restart()
+    }
 
     fun toggleRail() { collapsed = !collapsed; Prefs.collapsed = collapsed }
     fun toggleTools() { toolsOpen = !toolsOpen; Prefs.toolsOpen = toolsOpen }
@@ -692,7 +716,7 @@ class SendState(val full: FullScreen) {
         Prefs.refresh = refreshText(refresh)
         if (h != preparing) refreshNow()
     }
-    private fun refreshNow() { if (h != 0L) { Native.txRefresh(h, refresh[0], refresh[1], refresh[2], refresh[3]); Native.txColours(h, ink, paper) } }
+    private fun refreshNow() { if (h != 0L) { Native.txRefresh(h, refresh[0], refresh[1], refresh[2], refresh[3], refresh[4], refresh[5]); Native.txColours(h, ink, paper) } }
     // ai: the code's colours, applied at once (the next frame shown; the sender's atomics, so even while it prepares)
     fun chooseColours(i: Int, p: Int) {
         ink = i and 0xFFFFFF; paper = p and 0xFFFFFF; Prefs.ink = ink; Prefs.paper = paper
@@ -737,9 +761,9 @@ class SendState(val full: FullScreen) {
     fun canvasMade() { if (phase == Phase.On && p == 0L) repick() }
 
     // ai: the presenter needs the canvas's window made (wanted first: canvasMade comes back here), not shown: a Start at
-    // ai: the launch (the hook's) comes before AWT counts the window as showing. None while paused (a still; Resume).
+    // ai: the launch (the hook's) comes before AWT counts the window as showing. None during a resize's still.
     private fun begin() {
-        if (h == 0L || p != 0L || paused || areaW <= 0 || areaH <= 0) return
+        if (h == 0L || p != 0L || still || areaW <= 0 || areaH <= 0) return
         // ai: an export with no screen: configured (the export started there), polled, nothing presented
         if (runExport && !runDisplay) { if (configure()) timer.start(); return }
         if (!canvas.isDisplayable) { canvas.want(true); return }
@@ -749,7 +773,6 @@ class SendState(val full: FullScreen) {
         if (pr == 0L) { fail("Display failed: ${Native.txError()}"); return }
         p = pr
         stamp = null
-        if (paused) Native.presentPause(p, true)
         timer.start()
     }
 
@@ -761,10 +784,10 @@ class SendState(val full: FullScreen) {
         val sm = if (runPlay) stream?.meta else null
         val f = if (sm != null) Format(Ladder.STEP * sm.blocks, Ladder.span(sm.ring), sm.fps, sm.codes, 0, 0)
             else Format(Ladder.STEP * blocks, Ladder.span(ringIndex), fps, codes, if (codes > 1) Room.gapOf(spacing) else 0,
-                when (enc) { "cpu" -> 0; "gpu" -> 1; else -> 2 })
+                when (enc) { "cpu" -> 0; "gpu" -> 1; else -> 2 }, psk45, psk23, shares?.toList())
         if (f == fmt) return true
         val threads = min(8, maxOf(1, Runtime.getRuntime().availableProcessors() - 2))
-        val err = Native.txConfigure(h, f.subch, f.span, f.fps, f.codes, f.gap, threads, f.painter, Native.assets)
+        val err = Native.txConfigure(h, f.subch, f.span, f.fps, f.codes, f.gap, threads, f.painter, Native.assets, f.psk45, f.psk23, f.shares?.toIntArray())
         if (err.isNotEmpty()) { fail(err); return false }
         fmt = f
         // ai: Export: started at the run's first configure, into Downloads (a later configure, a change of format, ends
@@ -808,7 +831,14 @@ class SendState(val full: FullScreen) {
     // ai: Speed, and with Show statistics on Compressed (the bytes that go), Pass and Pass time; null otherwise
     fun details(stats: Boolean): Details? {
         exportDetails?.let { return it }
-        if (phase != Phase.Preparing && phase != Phase.On) return null
+        // ai: before Start too (2026-11-28): what Start would send, the stream file's, the test stream's or the
+        // ai: pick's (the bundle's name, its size and files, made at the pick), every figure blank until a run
+        if (phase != Phase.Preparing && phase != Phase.On) {
+            if (playing) return stream?.meta?.let { m -> SendRows.details(m.name, m.test, false, m.length, 0, 1, 0.0, 0.0, 0.0, stats) }
+            if (test) return SendRows.details("", true, false, 0, 0, 1, 0.0, 0.0, 0.0, stats)
+            val c = choice ?: return null
+            return SendRows.details(c.name, false, false, c.size, 0, c.takeIf { it.single == null }?.files ?: 1, 0.0, 0.0, 0.0, stats)
+        }
         val sd = sender
         // ai: a stream's file is the one it carries (its meta.json's)
         if (runPlay) stream?.meta?.let { m ->
@@ -819,9 +849,9 @@ class SendState(val full: FullScreen) {
     }
     // ai: the rate the pictures actually presented carry (the presenter's fresh pictures a second x codes x blocks a frame
     // ai: x 460 B, so a limit outside the sender shows in it; 2026-10-04; x the share of blocks new in a frame, Rate
-    // ai: refresh's repeats none, 2026-11-12), 0 while paused or before the first present
+    // ai: refresh's repeats none, 2026-11-12), 0 during a resize's still or before the first present
     private val speedKBs: Double get() {
-        if (phase != Phase.On || paused) return 0.0
+        if (phase != Phase.On || still) return 0.0
         val f = fmt ?: return 0.0
         val pr = present ?: return 0.0
         return pr.num("shownFps") * f.codes * sentBlocks * Ladder.PAYLOAD * freshShare / 1000.0
@@ -849,7 +879,7 @@ class SendState(val full: FullScreen) {
             val held = (pr["held"] as? JsonObject)?.entries?.sortedBy { it.key.toIntOrNull() ?: Int.MAX_VALUE }
                 ?.joinToString(", ") { "${it.key}: ${(it.value as? JsonPrimitive)?.contentOrNull ?: "?"}" }.orEmpty()
             l += "refreshes a picture: ${held.ifEmpty { "none" }}; missed ${pr.num("missed").toInt()}, behind ${pr.num("behind").toInt()}"
-            l += "presenter: ${if (System.getProperty("os.name").lowercase().contains("mac")) "Metal" else "Vulkan"} on ${pr.str("device")}${if (pr.flag("paused")) ", paused" else ""}"
+            l += "presenter: ${if (System.getProperty("os.name").lowercase().contains("mac")) "Metal" else "Vulkan"} on ${pr.str("device")}"
         }
         l += (if (sd.str("painter") == "gpu") "encoder: GPU, ${sd.str("device")}, ${Fmt.f1(sd.num("paintMs"))} ms a frame"
             else "encoder: CPU, ${sd.num("painters").toInt()} painters, ${Fmt.f1(sd.num("paintMs"))} ms a frame on one" +

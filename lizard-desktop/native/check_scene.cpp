@@ -134,7 +134,7 @@ void caseClean(liz_decoder* dec) {
     const int64_t t0 = sc->shownAt(k) + int64_t(pic / 2 - o.exposureMs * 1e6 / 2);
     sc->render(t0, img.data(), o.width);
     const Read r = readFrame(dec, img, int(o.width), int(o.height), 1);
-    const bool whole = r.found && r.blocks == r.total && r.total == liz_blocks_for(s.blocks) && r.stream == r.blocks;
+    const bool whole = r.found && r.blocks == r.total && r.total == liz_blocks_for(s.blocks, 0) && r.stream == r.blocks;
     all += whole;
     wrong += r.blocks - r.stream;
     counts += r.found && countOf(r.d[0]) == int(k & 3);
@@ -203,7 +203,7 @@ void caseSweep(liz_decoder* dec) {
   std::vector<uint8_t> img(size_t(o.width) * o.height);
   const double pic = 1e9 / s.fps;
   int best = -1, wrong = 0;
-  const int want = liz_blocks_for(s.blocks);
+  const int want = liz_blocks_for(s.blocks, 0);
   say(fmt("the default optics: rolling %.0f ms readout, %.0f ms exposure, blur %.1f px, noise %.3f + %.3f, yaw %.0f tilt %.0f roll %.0f deg, "
           "fill %.2f, share %.2f, scan %.2f, response %.0f ms; size %d in the 128 ring at %d a second on %.0f Hz (simulated)",
           o.readoutMs, o.exposureMs, o.blurPx, o.readNoise, o.shotNoise, o.yawDeg, o.tiltDeg, o.rollDeg, o.fill, d.share, d.scan,
@@ -246,7 +246,7 @@ void casePair(liz_decoder* dec) {
   if (!sc) return;
   std::vector<uint8_t> img(size_t(o.width) * o.height);
   int both = 0, wrong = 0;
-  const int per = liz_blocks_for(s.blocks);
+  const int per = liz_blocks_for(s.blocks, 0);
   // ai: the sweep's best phase where it ran, else a third of the picture
   const double ph = bestPhase >= 0 ? bestPhase : 1e9 / s.fps / 3;
   std::string line;
@@ -565,13 +565,13 @@ void caseCamera(liz_decoder* dec) {
     const uint64_t periods = uint64_t(seen.ns.size()) + st.dropped;
     const bool good = seen.ns.size() >= 12 && periods >= 110 && uint64_t(gaps) <= st.dropped && st.frames == seen.ns.size() &&
                       !st.corrupt && !offGrid && compared >= 6 &&
-                      (lossy ? worstDb >= 30 : differ == 0) && blocksRead == liz_blocks_for(s.blocks);
+                      (lossy ? worstDb >= 30 : differ == 0) && blocksRead == liz_blocks_for(s.blocks, 0);
     const std::string what = fmt("%s at %u x %u: %d frames in 2 s (%llu dropped, %llu corrupt, %ld periods skipped), %ld times off the 60 a "
                                  "second grid, %ld captures against the reference %s, %d of %d blocks read from one, convert %.3f ms",
                                  form, mode.width, mode.height, int(seen.ns.size()), (unsigned long long)st.dropped, (unsigned long long)st.corrupt,
                                  gaps, offGrid, compared,
                                  lossy ? fmt("PSNR %.1f dB at worst", worstDb).c_str() : fmt("%ld pixels differ", differ).c_str(),
-                                 blocksRead, liz_blocks_for(s.blocks), st.convertMs);
+                                 blocksRead, liz_blocks_for(s.blocks, 0), st.convertMs);
     if (good) ok(c, what); else bad(c, what);
   }
   setEnv("LIZ_CAMERA_SIM", nullptr);

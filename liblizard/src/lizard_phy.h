@@ -1,7 +1,7 @@
 // FOCUS (Hermans et al., MobiSys 2016)'s modulator under soft decoding: LIZARD's picture.
 //
-// Data lives in the spectrum of a grey image: QPSK symbols (phase only) on the coefficients of
-// the upper half-plane, taken in order of increasing frequency, 320 to a sub-channel. The
+// Data lives in the spectrum of a grey image: QPSK and 8-PSK symbols (phase only) on the coefficients of
+// the upper half-plane, taken in order of increasing frequency, 322 to a sub-channel (320 data, 2 pilots). The
 // lower half-plane is the conjugate reflection, the inverse FFT is real, and it is clipped to
 // tame the peak-to-average ratio and shown as grey levels. Per-coefficient LLRs go into the QC-IRA LDPC, a block its
 // code's sent bits by its rate, each block with a CRC-64 (the paper's RS(80, 64) fragments with hard QPSK lost
@@ -15,21 +15,28 @@
 #include "ob.h"
 #include "fmt.h"
 
-// The code rate follows the frequency: a frame's data slots (two a coefficient, in order of rising frequency, subch x 636
-// of them: every sub-channel's other two coefficients are its pilots, lizard_parity) carry LDPC blocks at four rates from the lowest frequencies outwards, 6/7, then 3/4, then 2/3, then 1/2, because a
+// The code rate follows the frequency: a frame's data slots (two a coefficient, in order of rising frequency, subch x 640
+// of them: every sub-channel's other two coefficients are its pilots, lizard_parity) carry LDPC blocks at six rates from
+// the lowest frequencies outwards, 8-PSK 4/5, 8-PSK 2/3, then QPSK 6/7, 3/4, 2/3 and 1/2, because a
 // capture's signal-to-noise ratio falls with the frequency: the low frequencies carry more than 3/4 needs and the high
 // ones less. Every block is the same LIZARD_BLOCK bytes whatever its rate (the
-// transfer's 472: xfer.h XFER_BLOCK), then its LIZARD_CRC bytes of CRC-64 (layout.h ob_crc64), so a layout moves a frame's capacity by its block count. A block takes its
-// code's sent bits (lizard_block_slots: 4480 slots at 6/7, 5120 at 3/4, 5760 at 2/3, 7680 at 1/2), the blocks packed one
-// after another from the frame's first data slot whatever the sub-channels; the slots past the last
-// block are padded (the whitening alone). A frame's layout is its word's: the 6/7, 3/4, 2/3 and 1/2 blocks counted
-// there, any counts that fit, the rest padding (fmt.h ob_fmt_layout; lizard_layout; since 2026-11-23, the 3/4 filling the
-// rest before), chosen by the sender, read by every receiver (2026-11-18; the layout was a function of the version alone
-// before, which every receiver derived). The default senders' choice (lizard_tiers_for) puts the 3/4 on about
-// LIZARD_TIER_34 thousandths, the 2/3 on LIZARD_TIER_23 and the 1/2 on the outer LIZARD_TIER_OUT, each rounded to whole
-// blocks, and the 6/7 on the inner rest (about 390). LIZARD_RATE is the 6/7 tier's rate, the one the default senders
-// give the rest.
-enum { LIZARD_RATE = 6, LIZARD_TIER_34 = 260, LIZARD_TIER_23 = 150, LIZARD_TIER_OUT = 200, LIZARD_BLOCK = 472, LIZARD_CRC = 8 };
+// transfer's 376: xfer.h XFER_BLOCK), then its LIZARD_CRC bytes of CRC-64 (layout.h ob_crc64), 3,072 bits, every
+// code's k (24 columns of z = 128), so a layout moves a frame's capacity by its block count. A block takes its
+// code's sent bits (lizard_block_slots: 3584 slots at 6/7, 4096 at 3/4, 4608 at 2/3, 6144 at 1/2, two a QPSK coefficient;
+// an 8-PSK block 2560 at the 4/5 code and 3072 at the 2/3, its 1,280 or 1,536 coefficients carrying three sent bits
+// each), the blocks packed one after another from the frame's first data slot whatever the sub-channels, filling the
+// frame exactly. A frame's layout is its word's: the 8-PSK 4/5, 8-PSK 2/3, 6/7, 3/4, 2/3 and 1/2 blocks counted there,
+// inner first, every layout that fills the frame exactly (fmt.h ob_fmt_layout; lizard_layout; the six tiers and the
+// 24-column block since 2026-11-27), chosen by the sender, read by every receiver (2026-11-18; the layout was a function
+// of the version alone before, which every receiver derived). The two 8-PSK tiers, the extended rates, are the
+// format's own as the four QPSK ones are: the word states them and every receiver reads them, and a sender may paint
+// them at the shares it chooses (lizard_tiers_share, lizard_init_share). The default senders' choice (lizard_tiers_for) puts the 8-PSK 4/5 on the
+// innermost LIZARD_TIER_845 thousandths, the 8-PSK 2/3 on the next LIZARD_TIER_823 (both none: the default senders
+// paint QPSK alone since 2026-11-27; 0 and 300 that day before, the share scan's best worst case,
+// research/build/k24-2026-11-27/share6.py), the 3/4 on about LIZARD_TIER_34, the 2/3 on LIZARD_TIER_23 and the 1/2 on
+// the outer LIZARD_TIER_OUT, each rounded to whole blocks, and the 6/7 on the rest between (about 390). LIZARD_RATE is
+// the 6/7 tier's rate, the one the default senders give the rest.
+enum { LIZARD_RATE = 6, LIZARD_TIER_845 = 0, LIZARD_TIER_823 = 0, LIZARD_TIER_34 = 260, LIZARD_TIER_23 = 150, LIZARD_TIER_OUT = 200, LIZARD_BLOCK = 376, LIZARD_CRC = 8 };
 
 // ai: THE RINGS (64, 128 and 256 band cells a side since 2026-10-25; the 32 ring as well from 2026-09-27, the 96 in the
 // ai: 256's place until 2026-10-10). The dotted band holds LIZARD_RING[r] cells of 2 x 2 modules on a side, the border
@@ -71,19 +78,20 @@ extern const int LIZARD_RING[LIZARD_RINGS];
 // consecutive slots of one block. The other maps raced (none, whitened only, parity spread, parity inner) left the
 // code on 2026-10-25; lizard_t.bitmap stays LIZARD_BITMAP, the number a spec names (sim/ob.mjs Lizard).
 enum { LIZARD_BITMAP = 3 };
-// LIZARD_SUB: the coefficients a sub-channel (640 slots: 636 data slots and its two pilots), the unit a format counts and
+// LIZARD_SUB: the coefficients a sub-channel (644 slots: 640 data slots, 1.25 OB_FMT_UNITs, and its two pilots;
+// 320 coefficients and 636 data slots until 2026-11-27), the unit a format counts and
 // the soft values' moments are taken over (a block's slots run across sub-channels as they fall). LIZARD_STEP: the sub-channels a version steps by: a
-// format is a multiple of 16 sub-channels from 16 to 1072 and its word's version is subch / LIZARD_STEP, 1 to 67
+// format is a multiple of 16 sub-channels from 16 to 1152 and its word's version is subch / LIZARD_STEP, 1 to 72
 // (fmt.h OB_FMT_VERSION_MIN, OB_FMT_VERSION_MAX; OB_FMT_SLOTS a version's data slots).
-enum { LIZARD_SUB = 320, LIZARD_STEP = 16, LIZARD_STRIP = 64, LIZARD_TIERS = 4 };
+enum { LIZARD_SUB = 322, LIZARD_STEP = 16, LIZARD_STRIP = 64, LIZARD_TIERS = 6 };
 
 // A run of blocks sent at one code rate. Low frequencies survive blur and distance and high ones do
 // not, so a frame can spend a high rate where a capture is nearly always clean and a low one further out
 // (research/10). Every block carries the same payload, because the fountain above wants blocks of one size: a block
 // at a lower rate is a longer codeword and takes more slots (lizard_block_slots).
-typedef struct { int rate, blocks, slots; } lizard_tier_t;   // LDPC rate index (ldpc.h), how many blocks, slots a block
-// ai: A block's slots at a rate index: its code's sent bits (ldpc.h nt): 4480, 5120, 5760 and 7680; 0 for a rate with no
-// ai: code.
+typedef struct { int rate, blocks, slots; } lizard_tier_t;   // the tier's rate (fmt.h OB_TIER_RATE), blocks, slots a block
+// ai: A block's slots at a tier's rate (fmt.h ob_block_slots): a QPSK block its code's sent bits (ldpc.h nt: 3584, 4096,
+// ai: 4608, 6144), an 8-PSK block's 2560 (4/5) and 3072 (2/3); 0 for a rate with no code.
 int lizard_block_slots(int rate);
 
 // Named, so internal.h can forward-declare it for the two accessors that hand back what lizard_acquire is holding.
@@ -100,17 +108,23 @@ typedef struct lizard_s {
   int bw, vblocks;
   int *pos;               // subch * 320 indices into that array ((v / bw) * n * bw + u * bw + v % bw, u wrapped), low frequency first
   ob_layout_t frame;      // the border round the picture: ring, corner marks, band (layout.h)
-  int tiers;                                  // the four codes, fmt.h OB_TIER_RATE's order (inner first)
-  lizard_tier_t tier[LIZARD_TIERS];           // each code's blocks in the frame's layout (0 where it carries none)
+  int tiers;                                  // the six tiers, fmt.h OB_TIER_RATE's order (inner first)
+  lizard_tier_t tier[LIZARD_TIERS];           // each tier's blocks in the frame's layout (0 where it carries none)
   ldpc_t code[LIZARD_TIERS];
   int *block_tier, *block_slot;               // per block: its tier, and its first data slot among the frame's (two a coefficient, pos order, the pilots left out)
-  int used;                                   // the data slots the blocks take; the frame's other subch x 636 - used are padded
+  int used;                                   // the data slots the blocks take: every one of the frame's subch x 640 in a word's layout
   struct lizard_ws *ws;    // ai: transform arrays and tables: allocated once, written by encode and decode
   ob_fmt_t fmt;           // what the frame's format word says (fmt.h); the PHY half restates this struct
   uint8_t fmt_cw[OB_FMT_BYTES_MAX];   // the word as painted, ob_fmt_bytes of it, all zero where the configuration has none
   int bitmap;             // LIZARD_BITMAP, the map init builds (the only one)
   int parity;             // ai: the painted picture's count mod 4, which its count pilots carry (lizard_parity)
+  // ai: the LDPC's stop where a block will not clear: 0 the learned stop at the cap LDPC_STOP_CAP 60 (Smart decoding,
+  // ai: the default), 1 the classical stall rule at the cap LIZARD_CLASSIC_CAP 30 (LIZARD_STALL_IT iterations without a
+  // ai: LIZARD_STALL_RATIO fall of the unsatisfied checks; 0.3.0's). A decoder's choice, nothing the format states.
+  int classic;
 } lizard_t;
+enum { LIZARD_CLASSIC_CAP = 30, LIZARD_STALL_IT = 9 };
+#define LIZARD_STALL_RATIO 0.95f
 
 // The word the last decode read out of the symbol, or 0 where it read none.
 const ob_fmt_t *lizard_fmt_rx(const lizard_t *f);
@@ -148,29 +162,58 @@ void lizard_align(const lizard_t *f, float d[2]);
 // The clipping ratio c (SPEC 6.7), a format constant: the picture is clipped at c times its rms (L = c sigma, the rms
 // known from the coefficients sent, every one at the same magnitude) and that range mapped onto black to white.
 #define LIZARD_CLIP 2.0f
-// The format at subch sub-channels (a multiple of 16 from 16 to 1072), with the default senders' layout
-// (lizard_tiers_for; lizard_layout another), in a picture of n (LIZARD_PICTURES, lizard_n_for(subch) for the format's own),
+// The format at subch sub-channels (a multiple of 16 from 16 to 1536), with the default senders' layout
+// (lizard_tiers_for with the 8-PSK tier; lizard_layout another), in a picture of n (LIZARD_PICTURES, lizard_n_for(subch) for the format's own),
 // in the ring whose span (2 LIZARD_RING[r]) span names, 0 the default. 0, or -1 for a configuration that is no format's.
 int lizard_init(lizard_t *f, int n, int subch, int span);
-// The same with blocks at the four codes given (an experiment's: each run's rate one of the four, in their order, each
+// The same with a sender's choice of the default layout: qpsk 0 lizard_init's (the 8-PSK tier among them), 1 the QPSK
+// tiers alone (lizard_tiers_for psk8 0: the downgrade). 0, or -1 (f zeroed).
+int lizard_init_qpsk(lizard_t *f, int n, int subch, int span, int qpsk);
+// The same at the 8-PSK tiers' shares given (lizard_tiers_share; LIZARD_TIER_845 and LIZARD_TIER_823 lizard_init's own).
+int lizard_init_share(lizard_t *f, int n, int subch, int span, int share45, int share23);
+// The same at a sender's own six shares (lizard_tiers_shares: the Band's, its drags in whole percents).
+int lizard_init_shares(lizard_t *f, int n, int subch, int span, const int share[OB_TIERS]);
+// The same with blocks at the tiers given (an experiment's: each run's rate one of the six, in their order, each
 // once, with its blocks), in a frame of the fewest sub-channels that hold them. Its band is blank unless the word could
 // state it (a whole version: sub-channels a multiple of LIZARD_STEP).
 int lizard_init_tiers(lizard_t *f, int n, const lizard_tier_t *tier, int tiers, int span);
 // The default senders' layout (2026-11-18: no receiver derives it; a frame's word states its counts) for subch
-// sub-channels (a multiple of LIZARD_STEP, 16 to 1072), over its S = subch x 636 data
-// slots: m 6/7 blocks, b 3/4 blocks, t 2/3 blocks and c 1/2 blocks, inner first, of s7, s3, s2 and s1 slots
-// (lizard_block_slots), with b s3 + t s2 + c s1 + s7 <= S, m = floor((S - b s3 - t s2 - c s1) / s7) >= 1 (the 6/7 tier
-// takes the rest, the remainder padded), b, t and c each LIZARD_TIER_34, LIZARD_TIER_23 and LIZARD_TIER_OUT thousandths of S in
-// whole blocks, rounded half up, then c, t and b trimmed in that order until one 6/7 block fits (in integers).
-// 656 sub-channels: 6/7 x 36, 3/4 x 21, 2/3 x 11, 1/2 x 11, 576 slots padded; 64: 6/7 x 3, 3/4 x 2, 2/3 x 1, 1/2 x 1;
-// 48: 6/7 x 1, 3/4 x 2, 2/3 x 1, 1/2 x 1; 32: 6/7 x 2, 3/4 x 1, 2/3 x 1; 16: 6/7 x 1, 3/4 x 1.
-// Writes the tiers present (all four from 48 sub-channels up; 16 and 32 have no 1/2 blocks) to tier[] and returns
-// their count, or 0 for a count that is no format's.
-int lizard_tiers_for(int subch, lizard_tier_t tier[LIZARD_TIERS]);
-// The blocks a frame of subch sub-channels carries under the default senders' layout (0 for no format).
-int lizard_blocks_for(int subch);
-// The most blocks any layout a word may state gives a frame of subch sub-channels (6/7 blocks alone, the smallest; 152 at
-// version 67): what a receiver's buffers hold.
+// sub-channels (a multiple of LIZARD_STEP, 16 to 1536), over its S = subch x 640 data slots, inner first: e 8-PSK 4/5 and
+// g 8-PSK 2/3 blocks (psk8 1; none with psk8 0, a sender's downgrade to QPSK alone), m 6/7, b 3/4, t 2/3 and c 1/2
+// blocks of their slots (lizard_block_slots), filling the frame exactly; e, g, b, t and c each LIZARD_TIER_845,
+// LIZARD_TIER_823, LIZARD_TIER_34, LIZARD_TIER_23 and LIZARD_TIER_OUT thousandths of S in whole blocks, rounded half up
+// (trimmed from the 1/2 inward where they overrun), then the smallest move of those five (each by -6 to +6, an 8-PSK
+// tier at share 0 held) that leaves the 6/7 the rest in whole blocks (in integers). Writes the tiers present to tier[]
+// and returns their count, or 0 for a count that is no format's.
+int lizard_tiers_for(int subch, int psk8, lizard_tier_t tier[LIZARD_TIERS]);
+// The same at the 8-PSK tiers' shares given, share45 (8-PSK 4/5) and share23 (8-PSK 2/3) thousandths of the slots (0
+// none, the two at most 999; LIZARD_TIER_845 and LIZARD_TIER_823 the default senders'): a sender's own split (the later
+// rate slider's); 0 for a count that is no format's or a share out of range.
+int lizard_tiers_share(int subch, int share45, int share23, lizard_tier_t tier[LIZARD_TIERS]);
+// The rounding under both: six targets, share[q] thousandths of the slots (LIZARD_SHARE_ONE the whole frame; fmt.h's
+// order; 0 to LIZARD_SHARE_ONE each, a tier at 0
+// held at 0 where any move fills the frame so, else free to take blocks), each tier but `absorb` rounded to whole
+// blocks half up, trimmed from the 1/2 inward (the absorbing tier skipped) where they overrun, then the smallest move of
+// those five by -6 to +6 that leaves `absorb` the rest in whole blocks: an exact fill. lizard_tiers_share is it with LIZARD_TIER_34, _23, _OUT and the 6/7 absorbing (its own
+// target unread).
+enum { LIZARD_SHARE_ONE = 1000 };   // ai: a whole frame's share, thousandths (the Band's hints in tenths of a percent: a step
+// ai: of 0.25% already reaches every count of every tier, one block at version 72 being 0.35% at the least)
+int lizard_tiers_target(int subch, const int share[OB_TIERS], int absorb, int whole, lizard_tier_t tier[LIZARD_TIERS]);
+// `whole` the shares' frame (1 to LIZARD_SHARE_ONE): each tier's target is share / whole of the slots.
+// A sender's own six shares, thousandths (2026-11-27, the Band's hints, typed in tenths of a percent; summing under
+// LIZARD_SHARE_ONE, read as shares of their sum, as if scaled to the whole):
+// lizard_tiers_target with the 6/7 absorbing
+// where it has any share, else the largest share (the first of equals).
+int lizard_tiers_shares(int subch, const int share[OB_TIERS], lizard_tier_t tier[LIZARD_TIERS]);
+// The blocks a frame of subch sub-channels carries under the default senders' layout (lizard_tiers_for; 0 for no format).
+int lizard_blocks_for(int subch, int psk8);
+// The same layout as counts by tier (fmt.h's order: 8-PSK 4/5, 8-PSK 2/3, 6/7, 3/4, 2/3, 1/2), for lizard_layout: its
+// blocks, or 0 for a count that is no format's (count all 0).
+int lizard_counts_for(int subch, int psk8, int count[OB_TIERS]);
+int lizard_counts_share(int subch, int share45, int share23, int count[OB_TIERS]);
+int lizard_counts_shares(int subch, const int share[OB_TIERS], int count[OB_TIERS]);
+// The most blocks any layout a word may state gives a frame of subch sub-channels (8-PSK 4/5 blocks alone, the smallest;
+// 288 at version 72): what a receiver's buffers hold.
 int lizard_blocks_max_for(int subch);
 // ai: Where the camera's optical axis falls in the image the calling thread decodes next, image px (2026-10-17): where
 // ai: the lens model's centre is first taken (acquire.c lensm_axis) and where the final fit's search for it starts
@@ -219,8 +262,9 @@ int lizard_hand_over(const lizard_t *from, const lizard_t *to);
 // ai: A held registration let go of unfinished (a frame whose picture is not known).
 void lizard_release(const lizard_t *f);
 // The picture size a format takes (sim/ob.mjs N_FOR).
-// ai: LIZARD_PICTURES: the sizes the ladder takes, smallest first (sim/ob.mjs PICTURE_SIZES): 384 to 1536.
-enum { LIZARD_NPICTURES = 7 };
+// ai: LIZARD_PICTURES: the sizes the ladder takes, smallest first (sim/ob.mjs PICTURE_SIZES): 384 to 1536; LIZARD_N_MAX
+// ai: the largest, the picture every receiver's buffers are sized to (any.h nmax, the C API's decoders, the wasm's).
+enum { LIZARD_NPICTURES = 7, LIZARD_N_MAX = 1536 };
 extern const int LIZARD_PICTURES[LIZARD_NPICTURES];
 int lizard_n_for(int subch);
 // The painter's whole pixels a module for picture n in a ring of span modules: ceil(n / span), so no module is split

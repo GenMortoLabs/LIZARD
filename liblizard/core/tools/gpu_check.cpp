@@ -107,6 +107,13 @@ static std::vector<uint8_t> readAll(const std::string& p) {
 
 // ai: Each of a run's first `frames` frames' w x h: meta's sizes where it has them (the web's format: a run may hold
 // ai: frames of several sizes, a tracked crop's or a camera reopened at another resolution), else the run's w x h.
+// ai: Smart decoding (ReceiverConfig::smart): on unless LIZ_LDPC_STOP=off (the lab's switch: every code's decodes to
+// ai: the cap, the trained stops' A/B)
+static bool smartOf() {
+  const char* s = getenv("LIZ_LDPC_STOP");
+  return !(s && std::string(s) == "off");
+}
+
 static std::vector<std::pair<uint32_t, uint32_t>> frameSizes(const json& meta, int frames) {
   std::vector<std::pair<uint32_t, uint32_t>> out(frames, {meta["w"].get<uint32_t>(), meta["h"].get<uint32_t>()});
   if (meta.contains("sizes") && meta["sizes"].is_array())
@@ -123,7 +130,7 @@ struct Ctx {
 
 static std::unique_ptr<FrontHalf> open(Ctx& c, const std::string& v) {
   const double budget = std::stod(env("LIZ_BUDGET", "2048")) * (1 << 20);
-  auto fh = FrontHalf::create(*c.dev, readDir(c.out), v, budget, [](const std::string& m) { std::cout << "  " << m << std::endl; });
+  auto fh = FrontHalf::create(*c.dev, readDir(c.out), v, budget, [](const std::string& m) { std::cout << "  " << m << std::endl; }, smartOf());
   return fh;
 }
 
@@ -540,6 +547,7 @@ static int receive(Ctx& c, const std::string& run, double fps, const std::string
   const uint32_t rawBin = env("LIZ_RAW_BIN") == "2" ? 2 : 1;
   SynthRaw sr;
   ReceiverConfig cfg;
+  cfg.smart = smartOf();
   cfg.assets = c.out; cfg.cacheDir = storeDir; cfg.storeDir = storeDir; cfg.layout = layout;
   // ai: LIZ_DECODER: auto (the default), gpu or cpu; LIZ_CPU_THREADS: the CPU decoder's workers (0: its pool's rule)
   if (getenv("LIZ_DECODER")) cfg.decoder = getenv("LIZ_DECODER");
@@ -919,19 +927,23 @@ static int replay(Ctx& c, const std::string& run, int limit, std::string v, bool
       const FrameVerdict jv = judge.frame(packed.data(), fo.records.size(), [](const uint8_t*) {});
       bad += jv.bad; testFrames += jv.test;
       if (perFrame) {
-        printf("frame %llu found %d ring %d version %d blocks %zu anchors %d word %d bad %d r %g sd %g r2 %g sd2 %g psubch %d count %d %d %d %d fps %d delay %d\n", (unsigned long long)fo.tag, fo.finder.found == 1 ? 1 : 0, fo.ring, fo.version,
+        printf("frame %llu found %d ring %d version %d blocks %zu anchors %d word %d bad %d r %g sd %g r2 %g sd2 %g psubch %d count %d %d %d %d %d %d fps %d delay %d\n", (unsigned long long)fo.tag, fo.finder.found == 1 ? 1 : 0, fo.ring, fo.version,
                fo.records.size(), fo.anchors, fo.hasWord ? fo.word.version : 0, jv.bad,
                fo.pilotSubch ? fo.pilotR : NAN, fo.pilotSubch ? fo.pilotSd : NAN, fo.pilotSubch ? fo.pilotR2 : NAN, fo.pilotSubch ? fo.pilotSd2 : NAN, fo.pilotSubch,
-               fo.word.count[0], fo.word.count[1], fo.word.count[2], fo.word.count[3], fo.word.fps, fo.word.delay);
+               fo.word.count[0], fo.word.count[1], fo.word.count[2], fo.word.count[3], fo.word.count[4], fo.word.count[5], fo.word.fps, fo.word.delay);
         // ai: the back half's counts (BCOUNTS, tblocks.slang and tldpc.slang): codewords the LDPC ran (blocks not declined), their
         // ai: iterations, verified by the CRC (2026-11-08)
         if (fo.backCounts.size() > 7) printf("back %llu ldpc %u its %u verified %u\n", (unsigned long long)fo.tag, fo.backCounts[3], fo.backCounts[7], fo.backCounts[4]);
         // ai: LIZ_BLOCKS=1 (2026-11-08): each verified block's iterations by its index in the frame, and the blocks of the
         // ai: frame's version that did not verify (the missing indices up to the most verified index + 1, or the version's count)
         if (getenv("LIZ_BLOCKS")) {
-          std::vector<int> its(256, -1);
+          std::vector<int> its(512, -1);
           int top = 0;
-          for (const auto& r : fo.records) if (r.block >= 0 && r.block < 256) { its[size_t(r.block)] = r.its; top = std::max(top, r.block + 1); }
+          for (const auto& r : fo.records) if (r.block >= 0 && r.block < 512) { its[size_t(r.block)] = r.its; top = std::max(top, r.block + 1); }
+          // ai: every block of the frame's word (its six counts) where the word read
+          int all = 0;
+          for (int c : fo.word.count) all += c;
+          if (fo.hasWord) top = std::min(512, std::max(top, all));
           std::string line = "blocks " + std::to_string(fo.tag) + ":";
           for (int b = 0; b < top; b++) line += " " + (its[size_t(b)] < 0 ? std::string("x") : std::to_string(its[size_t(b)]));
           printf("%s\n", line.c_str());
@@ -1069,10 +1081,12 @@ static int fromStdin(Ctx& c, const std::string& v, uint32_t W, uint32_t H, int o
           // ai: LIZ_BLOCKS=1 (as replay's): to stderr, each verified block's LDPC iterations by its index in the frame, x
           // ai: for one that did not verify, and the back half's counts (codewords run, iterations, verified)
           if (getenv("LIZ_BLOCKS")) {
-            std::vector<int> its(256, -1);
-            for (const auto& r : fo.records) if (r.block >= 0 && r.block < 256) its[size_t(r.block)] = r.its;
+            std::vector<int> its(512, -1);
+            for (const auto& r : fo.records) if (r.block >= 0 && r.block < 512) its[size_t(r.block)] = r.its;
             std::string line = "blocks " + std::to_string(fo.tag) + ":";
-            const int top = fo.version > 0 ? lizard_blocks_for(fo.version * LIZARD_STEP) : 0;
+            int all = 0;
+            for (int c : fo.word.count) all += c;
+            const int top = fo.version > 0 ? std::min(512, all) : 0;
             for (int b = 0; b < top; b++) line += " " + (its[size_t(b)] < 0 ? std::string("x") : std::to_string(its[size_t(b)]));
             if (fo.backCounts.size() > 7) line += " | ldpc " + std::to_string(fo.backCounts[3]) + " its " + std::to_string(fo.backCounts[7]) + " verified " + std::to_string(fo.backCounts[4]);
             fprintf(stderr, "%s\n", line.c_str());

@@ -6,22 +6,24 @@
 // workgroup reads its quad's rows as one run), each complex value two binary16 halves in a word (lib/pack.slang: Y the
 // largest round trip of a frame, half its bytes; about 0.015 of a grey level a pixel). Built a picture size each.
 // A disc entry's coefficient is made here (src/lizard_phy.c lizard_encode, the C's arithmetic): its frame coefficient
-// fc from INV, sub-channel fc / 320's count pilot (coefficient 0: the whitening XOR bit (j & 1) of the frame's count on
+// fc from INV, sub-channel fc / SUBC's count pilot (coefficient 0: the whitening XOR bit (j & 1) of the frame's count on
 // both axes) or reference (PB_REF: the whitening alone), else data coefficient dc (past the two pilots): past the slots
-// the blocks take the padding (the whitening alone), else its two bits from SD (../send_paint.slang: its block's
-// codeword through the bit map, whitened), the QPSK (+-a a bit, a = 0.70710678), conjugated where INV's bit 31 says. An
+// the blocks take the padding (the whitening alone), else its four bits from SD (../send_paint.slang: its block's
+// codeword through the bit map, whitened: its point's signs and magnitudes), the QPSK (+-a a bit, a = 0.70710678) or an
+// 8-PSK point, conjugated where INV's bit 31 says. An
 // entry past the frame's coefficients (a picture size's disc larger than its format's) is zero.
-// Bindings: SD (ro, the data coefficients' bits, 16 a word, a symbol's PP.dims.y words), the twiddles, Y (rw, two
+// Bindings: SD (ro, the data coefficients' bits, 8 coefficients a word, a symbol's PP.dims.y words), the twiddles, Y (rw, two
 // halves a word), the rows table (a row's (start, length, first run, gap)), the size's uniform (a = (0, the disc's rows,
 // Y a symbol, 0), b, c), TAB (ro, the paint's: word 0 the whitening's offset, the whitening a bit a frame slot), INV
 // (ro, a disc entry's frame coefficient, bit 31 conjugated), PP (the paint's uniform: the slots the blocks take, the
 // coefficients the frame holds, dims.y SD a symbol, dims.w the count).
-// Defines (core/tx/send_plan.h): LANES (N / 8, int), PICTURE_N (uint), SLOT_COUNT, PW_VECS (int), DCOEF, PB_REF
+// Defines (core/tx/send_plan.h): LANES (N / 8, int), PICTURE_N, ROWS_N (the picture's largest disc, its rows uniform's
+// length: send_tables.cpp discRowsAt) (uint), SLOT_COUNT, PW_VECS (int), DCOEF, PB_REF
 // (uint).
 [[vk::binding(0, 0)]] StructuredBuffer<uint> SD;
 [[vk::binding(1, 0)]] StructuredBuffer<float2> tw;
 [[vk::binding(2, 0)]] RWStructuredBuffer<uint> yb;
-struct RowsBlock { uint4 r[512]; };
+struct RowsBlock { uint4 r[ROWS_N]; };
 [[vk::binding(3, 0)]] ConstantBuffer<RowsBlock> rows;
 struct SizeParamsBlock { uint4 a; uint4 b; float4 c; };
 [[vk::binding(4, 0)]] ConstantBuffer<SizeParamsBlock> P;
@@ -74,24 +76,27 @@ void main(uint3 wg : SV_GroupID, uint tid : SV_GroupIndex) {
   uint sh[8];
   [ForceUnroll] for (uint K = 0u; K < 8u; K = K + 1u) {
     uint fc = iv[K] & 0x7fffffffu;
-    uint j = fc / 320u;
-    uint rr = fc - 320u * j;
+    uint j = fc / SUBC;
+    uint rr = fc - SUBC * j;
     uint dc = DCOEF * j + (rr < PB_REF ? rr - 1u : rr - 2u);
     // kind: 0 off, 1 a count pilot, 2 the whitening alone (the reference, the padding), 3 data
     bool live = on[K] && fc < nfc;
     bool data = live && rr != 0u && rr != PB_REF && 2u * dc < used;
     kind[K] = !live ? 0u : (rr == 0u ? 1u : (data ? 3u : 2u));
-    sd[K] = SD[sdBase + (data ? dc >> 4u : 0u)];
-    sh[K] = data ? 2u * (dc & 15u) : (2u * fc) & 31u;
+    sd[K] = SD[sdBase + (data ? dc >> 3u : 0u)];
+    sh[K] = data ? 4u * (dc & 7u) : (2u * fc) & 31u;
     wh[K] = data ? 0u : TAB[woff + (live ? fc >> 4u : 0u)];
   }
   float2 v[8];
   [ForceUnroll] for (uint K = 0u; K < 8u; K = K + 1u) {
     // a count pilot's bit: bit (j & 1) of the frame's count on both axes
     uint fc = iv[K] & 0x7fffffffu;
-    uint cp = kind[K] == 1u ? ((count >> ((fc / 320u) & 1u)) & 1u) * 3u : 0u;
-    uint q = kind[K] == 3u ? (sd[K] >> sh[K]) & 3u : ((wh[K] >> sh[K]) & 3u) ^ cp;
-    float2 val = float2((q & 1u) != 0u ? -A : A, (q & 2u) != 0u ? -A : A);
+    uint cp = kind[K] == 1u ? ((count >> ((fc / SUBC) & 1u)) & 1u) * 3u : 0u;
+    // a data coefficient's four bits (../send_paint.slang): its signs, then its magnitudes (1 (a, a), 0 (1, 0), 2 (0, 1))
+    uint q = kind[K] == 3u ? (sd[K] >> sh[K]) & 15u : (((wh[K] >> sh[K]) & 3u) ^ cp) | 4u;
+    uint mg = q >> 2u;
+    float2 mv = mg == 1u ? float2(A, A) : (mg == 0u ? float2(1.0, 0.0) : float2(0.0, 1.0));
+    float2 val = float2((q & 1u) != 0u ? -mv.x : mv.x, (q & 2u) != 0u ? -mv.y : mv.y);
     // conjugated where INV says, then conjugated in for the inverse (the forward FFT on the conjugate)
     val = (iv[K] >> 31u) != 0u ? float2(val.x, -val.y) : val;
     v[K] = kind[K] == 0u ? float2(0.0) : float2(val.x, -val.y);

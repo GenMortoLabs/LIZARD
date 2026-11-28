@@ -135,12 +135,22 @@ LIZ_API int liz_tx_seed(liz_tx* t, uint32_t seed) {
   });
 }
 
-LIZ_API int liz_refresh_places(int subch, int blocks, const int every[4], int* place) {
+LIZ_API int liz_tx_sender(liz_tx* t, const char* sender) {
   return guard([&] {
-    need(every, "the four delays");
+    need(t, "a sender");
+    if (!t->x) throw Error(LIZ_E_ARG, "the test stream has no description");
+    if (!t->x->setSender(sender ? sender : "")) throw Error(LIZ_E_STATE, "the description is fixed once the first frame is made");
+    return LIZ_OK;
+  });
+}
+
+LIZ_API int liz_refresh_places(int subch, int qpsk, int blocks, const int every[LIZ_TIERS], int* place) {
+  return guard([&] {
+    need(every, "the five delays");
+    need(qpsk == 0 || qpsk == 1, "qpsk is 0 or 1");
     need(place, "the places");
     lizard_tier_t tier[LIZARD_TIERS];
-    const int tiers = lizard_tiers_for(subch, tier);
+    const int tiers = lizard_tiers_for(subch, !qpsk, tier);
     int laid = 0;
     for (int t = 0; t < tiers; t++) laid += tier[t].blocks;
     if (tiers <= 0 || laid != blocks) throw Error(LIZ_E_ARG, std::to_string(subch) + " sub-channels lay " + std::to_string(laid) + " blocks, not " + std::to_string(blocks));

@@ -124,8 +124,10 @@ int main(int argc, char** argv) {
       return 0;
     }
     if (cmd == "rule") {
+      // ai: rule [lib] [off]: the stops as Smart decoding off builds them (every code's stop that never fires)
+      const bool off = argc > 3 && std::string(argv[3]) == "off";
       const std::filesystem::path lib = argc > 2 ? std::filesystem::u8path(argv[2]) : std::filesystem::path("liblizard");
-      std::cout << lizard::build::rule([&](const std::string& path) { return slurp(lib / std::filesystem::u8path(path)); }).dump() << "\n";
+      std::cout << lizard::build::rule([&](const std::string& path) { return slurp(lib / std::filesystem::u8path(path)); }, !off).dump() << "\n";
       return 0;
     }
     if (cmd == "send") {

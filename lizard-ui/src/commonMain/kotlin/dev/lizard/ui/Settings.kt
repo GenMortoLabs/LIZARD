@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -15,20 +16,19 @@ import kotlin.math.roundToInt
 // ai: drawing them in the fields' rhythm (Fields).
 sealed interface Setting
 
-// ai: How a setting is drawn (2026-11-09): a few fixed choices as chips, a spectrum of many as a slider, a menu only
-// ai: where neither fits (a list as long as the device makes it: a camera, a webcam's resolutions)
-
-// ai: a menu (Select)
-class Choice<T>(val title: String, val value: T, val options: List<Pair<T, String>>, val blank: String = "", val enabled: Boolean = true,
-                val enabledFor: (T) -> Boolean = { true }, val onOpen: () -> Unit = {}, val choose: (T) -> Unit) : Setting
+// ai: How a setting is drawn (2026-11-09): a few fixed choices as chips, a spectrum of many as a slider; no menus since
+// ai: 2026-11-27 (no menus): the camera's list chips, a webcam's
+// ai: resolutions a slider over its sizes
 
 // ai: a choice among a few as chips under its title (Chips: Send's FPS with VSync on, Ring, Codes, GPU acceleration
 // ai: (Encoder until 2026-11-16), VSync, and Control's Test stream (Developer Tools' Payload until 2026-11-19), Source,
 // ai: Export and Hide codes; Receive's GPU acceleration (Decoder until 2026-11-16) and the phone's Decode on, Crop (1:1,
 // ai: 2:1; named Codes, 1 and 2, from 2026-11-09 to 11-13), Format, Phase lock, Frame rate, Save replays; Show
-// ai: statistics on both; the phone's Resolution and Compression); `enabledFor` greys a choice the device does not offer
+// ai: statistics on both; the phone's Resolution and Compression; the Camera since 2026-11-27, a menu before); `enabledFor`
+// ai: greys a choice the device does not offer; `onShow` runs as the chips are first drawn (the desktop's Camera: its
+// ai: list read then, as the menu read it as it opened)
 class ChipChoice<T>(val title: String, val value: T, val options: List<Pair<T, String>>, val enabled: Boolean = true,
-                    val enabledFor: (T) -> Boolean = { true }, val choose: (T) -> Unit) : Setting
+                    val enabledFor: (T) -> Boolean = { true }, val onShow: () -> Unit = {}, val choose: (T) -> Unit) : Setting
 
 // ai: a slider (Bar) under its title and the value as it reads: each value while dragged, `done` at the release
 class Slide(val title: String, val label: String, val value: Float, val range: ClosedFloatingPointRange<Float>, val steps: Int,
@@ -50,29 +50,35 @@ class Press(val act: Act, val enabled: Boolean = true) : Setting
 // ai: value it holds, so nothing jumps as choices change; hidden only where a row would show nothing (a button with
 // ai: nothing to act on, another device's field, an empty fold). The setting as it is, inert.
 fun greyed(s: Setting): Setting = when (s) {
-    is Choice<*> -> greyedChoice(s)
     is ChipChoice<*> -> greyedChips(s)
     is Slide -> Slide(s.title, s.label, s.value, s.range, s.steps, null, false) {}
     is Typed -> Typed(s.title, s.value, s.placeholder, false) {}
     is Press -> Press(s.act, false)
+    is Band -> Band(greyed(s.fps), s.every, s.version, s.shares, false, null, s.density?.let { greyed(it) }) { _, _ -> }
     is Lines, is Code, is Colours -> s   // ai: (text; and the colours, which only say how a code is shown: live on any)
 }
 fun greyed(items: List<Setting>): List<Setting> = items.map(::greyed)
 // ai: s as it is where `on`, else greyed
 fun greyedUnless(on: Boolean, s: Setting): Setting = if (on) s else greyed(s)
-private fun <T> greyedChoice(c: Choice<T>): Setting = Choice(c.title, c.value, c.options, c.blank, false, c.enabledFor) {}
 private fun <T> greyedChips(c: ChipChoice<T>): Setting = ChipChoice(c.title, c.value, c.options, false, c.enabledFor) {}
 
-// ai: The settings folds by topic (2026-11-12; one Settings fold a screen before): each a fold's key and title in the
-// ai: column's order, before Experimental and Developer Tools. Receive's: the camera (its choice, its mode, Phase lock, Crop
+// ai: The settings folds by topic (2026-11-12; one Settings fold a screen before; the inspector's tabs on 2026-11-27,
+// ai: the folds again since 2026-11-28): each a fold's key and title in the column's order, before Experimental and
+// ai: Developer Tools. Receive's: the camera (its choice, its mode, Phase lock, Crop
 // ai: after Frame rate, its controls; Crop in a Code fold of its own, named Codes, until 2026-11-13), the decoder's performance
 // ai: (GPU acceleration, Batch size, the phone's Decode on, PC link and Compression; titled Decoder until 2026-11-13),
-// ai: the files (Largest file). Send's: the code and its place on the screen (Density or Blocks, Ring, Codes, then Size
-// ai: or the phone's Brightness, Spacing, Margin, Colours; a Layout fold of their own until 2026-11-13), its refresh (FPS,
-// ai: a delay a code rate), its control (controlSettings), the painter (GPU acceleration, VSync). The web pages the same
-// ai: (lizard-web).
-val RECV_FOLDS = listOf(FoldKey.RecvCamera to "Camera", FoldKey.RecvPerformance to "Performance", FoldKey.RecvFiles to "Files")
-val SEND_FOLDS = listOf(FoldKey.SendCode to "Code", FoldKey.SendRefresh to "Refresh", FoldKey.SendControl to "Control", FoldKey.SendPerformance to "Performance")
+// ai: the files (Largest file, in Performance since 2026-11-28). Send's: the code and its place on the screen (Ring, Codes,
+// ai: then Size or the phone's Brightness, Spacing, Margin, Colours; a Layout fold of their own until 2026-11-13; Density
+// ai: or Blocks its first row until 2026-11-28), its band (Density or Blocks, then FPS, a delay a code rate), its control
+// ai: (controlSettings), the painter (GPU acceleration, VSync). The web pages the same (lizard-web) but where said. Send's
+// ai: Refresh is the Band since 2026-11-27 (since 2026-11-28 Density over FPS over the band, then the Refresh boxes, a
+// ai: delay typed a code rate: Band.kt Band, RefreshBoxes), its fold titled Band.
+// ai: Receive's: Camera, Performance (Largest file at its end since 2026-11-28, as the size
+// ai: bounds what the receiver holds; a Files fold of its own from 2026-11-15)
+val RECV_FOLDS = listOf(FoldKey.RecvCamera to "Camera", FoldKey.RecvPerformance to "Performance")
+// ai: Send's, in this order since 2026-11-28 (Code, Band, Control
+// ai: before): Control, Band, Layout (the code's place: FoldKey.SendCode, titled Code until then), Performance
+val SEND_FOLDS = listOf(FoldKey.SendControl to "Control", FoldKey.SendRefresh to "Band", FoldKey.SendCode to "Layout", FoldKey.SendPerformance to "Performance")
 
 // ai: Send's Control fold (2026-11-18, both apps; named Stream that day before; the mockups
 // ai: research/build/ui-proposal-2026-11-18-streams): Test stream, Off or On (2026-11-19; Developer Tools' Payload, File
@@ -102,20 +108,29 @@ fun exportTooLarge(fileBytes: Long, gb: Int): String? =
 // ai: Greyed with Export off; live while an export runs (the sender's exportShow), every other setting of the fold
 // ai: greyed then.
 fun controlSettings(test: Boolean, source: String, export: Boolean, cycles: Double, size: String, limitGb: Int, hideCodes: Boolean, canExport: Boolean,
-                   running: Boolean, chooseTest: (Boolean) -> Unit, chooseSource: (String) -> Unit, chooseExport: (Boolean) -> Unit,
+                   running: Boolean, chooseSource: (String) -> Unit, chooseExport: (Boolean) -> Unit,
                    chooseCycles: (Double) -> Unit, chooseLimit: (Int) -> Unit, chooseHideCodes: (Boolean) -> Unit): List<Setting> {
     val files = source != "stream"
-    val rest = listOf(
+    // ai: Export's rows (Laps, Maximum size, Hide codes) shown only while an export applies: Export On, Files the source,
+    // ai: not the test stream (canExport false for it); hidden otherwise (2026-11-28; greyed at their values
+    // ai: before, the rule's exception); Export itself greyed where it does not apply
+    val exporting = files && canExport && export
+    val rest = listOfNotNull(
         greyedUnless(!test, ChipChoice("Source", source, listOf("files" to "Files", "stream" to "Stream")) { chooseSource(it) }),
         greyedUnless(files && canExport, ChipChoice("Export", export, listOf(false to "Off", true to "On")) { chooseExport(it) }),
-        greyedUnless(files && canExport && export, Slide("Laps", cyclesText(cycles) + if (size.isNotEmpty()) " \u00b7 $size" else "", cycles.toFloat(),
-            CYCLES_MIN.toFloat()..CYCLES_MAX.toFloat(), ((CYCLES_MAX - CYCLES_MIN) * 2).toInt() - 1) { v -> val l = cyclesOf(v.toDouble()); if (l != cycles) chooseCycles(l) }),
-        greyedUnless(files && canExport && export, fileLimitSetting(limitGb, "Maximum size") { chooseLimit(it) }))
-    // ai: canExport is false for the test stream, so Export, Laps, Maximum size and Hide codes grey with it
-    val hide = greyedUnless(files && canExport && export, ChipChoice("Hide codes", hideCodes, listOf(false to "Off", true to "On")) { chooseHideCodes(it) })
-    val out = listOf(ChipChoice("Test stream", test, listOf(false to "Off", true to "On")) { chooseTest(it) }) + rest
-    return (if (running) greyed(out) else out) + hide
+        if (exporting) Slide("Laps", cyclesText(cycles) + if (size.isNotEmpty()) " \u00b7 $size" else "", cycles.toFloat(),
+            CYCLES_MIN.toFloat()..CYCLES_MAX.toFloat(), ((CYCLES_MAX - CYCLES_MIN) * 2).toInt() - 1) { v -> val l = cyclesOf(v.toDouble()); if (l != cycles) chooseCycles(l) } else null,
+        if (exporting) fileLimitSetting(limitGb, "Maximum size") { chooseLimit(it) } else null)
+    // ai: Hide codes live while a run goes (switched mid-export), the rest greyed then
+    val hide = if (exporting) ChipChoice("Hide codes", hideCodes, listOf(false to "Off", true to "On")) { chooseHideCodes(it) } else null
+    return (if (running) greyed(rest) else rest) + listOfNotNull(hide)
 }
+
+// ai: Test stream (Off, On), Developer Tools' since 2026-11-27 evening (Control's
+// ai: first row from 2026-11-19; the web's Payload there already): on, the test stream goes whatever
+// ai: Source says, Control's rows greyed at their values (controlSettings' `test`); greyed itself while a run goes
+fun testStreamSetting(test: Boolean, running: Boolean, choose: (Boolean) -> Unit): Setting =
+    greyedUnless(!running, ChipChoice("Test stream", test, listOf(false to "Off", true to "On")) { choose(it) })
 
 // ai: each fold of `order` that the app gives a setting, open as `folds` keeps it
 @Composable
@@ -187,29 +202,43 @@ fun replayBytes(mb: Int): Long = replayMb(mb).toLong() shl 20
 // ai: Send's Refresh (2026-11-17; Rate refresh of 2026-11-12 before, a slider a code rate, 1 to 4): FPS sets the clock,
 // ai: and each group's delay is the pictures between its blocks' new ids, a whole number 1 (every picture, the default) to
 // ai: REFRESH_MAX (liblizard/core/tx/sender.h Sender::setRefresh), so a group's rate is FPS over a whole number. A group a
-// ai: code rate from the picture's inside out (REFRESH_GROUPS): 6/7, 3/4, 2/3, 1/2, each its own delay (2026-11-22: the
+// ai: code rate from the picture's inside out (REFRESH_GROUPS): 8-PSK 4/5, 8-PSK 2/3, 6/7, 3/4, 2/3, 1/2, each its own
+// ai: delay (the 8-PSK tier's since 2026-11-26, the two 8-PSK tiers' since 2026-11-27; 2026-11-22: the
 // ai: pilots apart from the blocks, so no rate carries them; 6/7 and 3/4 tied on one slider from 2026-11-17, their tails
-// ai: the phase lock's). A slider a group in the Refresh fold under FPS, each value applied as it moves (the sender takes
-// ai: it from its next frame, no configure); kept as the sender's four, "a,b,c,d" (refreshText, refreshOf), as the
+// ai: the phase lock's). A box a group under its column of the Band (Band.kt RefreshBoxes, 2026-11-28; a region of a dragged
+// ai: Refresh band from 2026-11-27, a fader, and a slider in the Refresh fold, before), each value applied as it is taken (the sender takes it from its next frame, no configure); kept as the sender's six, "e,g,a,b,c,d" (refreshText, refreshOf; a kept five
+// ai: from before the 8-PSK 4/5 tier the other five's, a kept four the QPSK rates', the missing 8-PSK tiers' 1), as the
 // ai: sender's stats carry them.
 const val REFRESH_MAX = 30   // ai: the library's (liblizard/include/lizard.h LIZ_REFRESH_MAX), the word's largest delay
-val REFRESH_GROUPS = listOf("6/7", "3/4", "2/3", "1/2")   // ai: a slider a code rate, its index the rate's
+val REFRESH_GROUPS = listOf("8-PSK 4/5", "8-PSK 2/3", "6/7", "3/4", "2/3", "1/2")   // ai: a region a code rate, its index the rate's
 
-// ai: a kept text to the four delays: a missing or unreadable one 1, each held to 1..REFRESH_MAX
+// ai: a kept text to the six delays: a missing or unreadable one 1, each held to 1..REFRESH_MAX; fewer values (kept
+// ai: before the 8-PSK tiers: five, four) the inner tiers' missing, each 1
 fun refreshOf(text: String?): IntArray {
-    val v = text?.split(',')?.map { it.trim().toIntOrNull() }
-    return IntArray(4) { r -> (v?.getOrNull(r) ?: 1).coerceIn(1, REFRESH_MAX) }
+    val v0 = text?.split(',')?.map { it.trim().toIntOrNull() }
+    val v = if (v0 != null && v0.size in 4 until REFRESH_GROUPS.size) List<Int?>(REFRESH_GROUPS.size - v0.size) { 1 } + v0 else v0
+    return IntArray(REFRESH_GROUPS.size) { r -> (v?.getOrNull(r) ?: 1).coerceIn(1, REFRESH_MAX) }
 }
 
 fun refreshText(every: IntArray): String = every.joinToString(",")
 
-// ai: choose(rate, value): the code rate's index (0 the 6/7 to 3 the 1/2) and its delay
-fun rateRefreshSettings(every: IntArray, choose: (rate: Int, value: Int) -> Unit): List<Setting> =
-    REFRESH_GROUPS.mapIndexed { rate, title ->
-        val v = every[rate]
-        Slide(title, "$v", v.toFloat(), 1f..REFRESH_MAX.toFloat(), REFRESH_MAX - 2) { x ->
-            val n = x.roundToInt().coerceIn(1, REFRESH_MAX); if (n != v) choose(rate, n) }
-    }
+// ai: A sender's own shares (2026-11-27, the Band's hints): six thousandths of the slots (tenths of a percent), 8-PSK 4/5
+// ai: to 1/2, summing to 1000 at most (under it, read by the C as their proportions), kept as their percents "a,b,c,d,e,f" ("39.5"; whole percents as kept before read the
+// ai: same); null (none kept, or a text that is not six such) the default senders' layout. The sender takes them as
+// ai: they are (core/tx/sender.h TxFormat shares, lizard_tiers_shares).
+fun sharesOf(text: String?): IntArray? {
+    val v = text?.split(',')?.map { hintOf(it) ?: return null } ?: return null
+    return if (v.size == 6 && v.sum() in 1..1000) v.toIntArray() else null
+}
+fun sharesText(p: IntArray?): String = p?.joinToString(",") { hintText(it) }.orEmpty()
+// ai: a hint (thousandths) as its percent: whole, or one decimal ("39", "39.5")
+fun hintText(t: Int): String = if (t % 10 == 0) "${t / 10}" else "${t / 10}.${t % 10}"
+// ai: a percent typed (any decimals, a comma for the point, a "%" after it) to thousandths, kept to tenths (half up);
+// ai: null for no number from 0 to 100
+fun hintOf(text: String): Int? {
+    val d = text.trim().removeSuffix("%").trim().replace(',', '.').toDoubleOrNull() ?: return null
+    return if (d.isNaN() || d < 0.0 || d > 100.0) null else kotlin.math.floor(d * 10 + 0.5).toInt()
+}
 
 // ai: Receive's Focus (2026-11-16, both apps' Camera fold, after Zoom; the camera's "focus" control, the session's set
 // ai: and cameras.json): Auto first, the camera's own autofocus and the default (the session turns it on at each open
@@ -244,9 +273,8 @@ fun lockedRates(rates: List<Double>, locks: Boolean): List<Double> = if (locks) 
 fun Settings(items: List<Setting>) = Fields { for (s in items) SettingView(s) }
 
 @Composable
-private fun ColumnScope.SettingView(s: Setting) {
+internal fun ColumnScope.SettingView(s: Setting) {
     when (s) {
-        is Choice<*> -> ChoiceView(s)
         is ChipChoice<*> -> ChipsView(s)
         is Slide -> Field(s.title, s.label, s.enabled) { Bar(s.value, s.range, s.steps, s.done, s.enabled, s.choose) }
         is Typed -> Field(s.title, enabled = s.enabled) { TextInput(s.value, s.placeholder, s.enabled, s.done) }
@@ -257,15 +285,13 @@ private fun ColumnScope.SettingView(s: Setting) {
         is Code -> CodeBlock(s.text, s.size)
         is Press -> Btn(s.act.label, enabled = s.enabled, modifier = Modifier.fillMaxWidth()) { s.act.run() }
         is Colours -> ColoursView(s)
+        is Band -> BandView(s)
     }
 }
 
 @Composable
-private fun <T> ChoiceView(c: Choice<T>) =
-    Select(c.title, c.value, c.options, c.blank, c.enabled, c.enabledFor, c.onOpen, c.choose)
-
-@Composable
 private fun <T> ChipsView(c: ChipChoice<T>) = Field(c.title, enabled = c.enabled) {
+    LaunchedEffect(Unit) { c.onShow() }
     Chips { for ((k, label) in c.options) Chip(label, k == c.value, c.enabled && c.enabledFor(k)) { if (k != c.value) c.choose(k) } }
 }
 

@@ -59,7 +59,8 @@
 // ai:   LIZ_SPAN=<2 B> tx_check paint ...   the symbols in ring B (2026-10-10; 128, the 64 ring's, unset): 512 the 256 ring
 // ai:   LIZ_SPILL=<dir> tx_check ids|paint <file> ...   the transfer's spill there (2026-11-14, xfer_tx.h: no encoder kept,
 // ai:   its symbols in segments on disk), the apps' path: the ids and bytes the same
-// ai:   LIZ_REFRESH=<6/7>,<3/4>,<2/3>,<1/2> tx_check paint ...   Refresh (2026-11-17, Sender::setRefresh; Rate refresh's
+// ai:   LIZ_REFRESH=<8-PSK 4/5>,<8-PSK 2/3>,<6/7>,<3/4>,<2/3>,<1/2> tx_check paint ...   Refresh (2026-11-17, Sender::setRefresh
+// ai:       (four values the QPSK rates', the 8-PSK tiers' 1); Rate refresh's
 // ai:       1-to-4 holds of 2026-11-12 before) set before the first frame, each rate's delay, a whole number of pictures:
 // ai:       every read block's id held against the frame before's at its place, the same exactly where its delay holds
 // ai:       (core/tx/refresh.h refresh::due false: the count no multiple of it), a fault otherwise; the repeats a rate counted.
@@ -199,8 +200,9 @@ int main(int argc, char** argv) {
     const std::string decoder = kv.count("decoder") ? kv["decoder"] : "none";
     const int group = decoder == "none" ? 1 : std::max(1, int(num("batch", 32)));
     if (decoder != "none" && decoder != "gpu" && decoder != "cpu") { fprintf(stderr, "broadcast: decoder none, gpu or cpu\n"); return 2; }
+    // ai: the QPSK sender's layout (its four tiers the four arguments a key takes)
     lizard_tier_t tier[LIZARD_TIERS];
-    const int tiers = lizard_tiers_for(subch, tier);
+    const int tiers = lizard_tiers_for(subch, 0, tier);
     bool okArgs = four("refresh", 1, refresh) && four("tier", 0, tierLoss) && four("tierframe", 0, tierFrame) && tiers > 0 &&
                   pBlock >= 0 && pBlock < 1 && pFrame >= 0 && pFrame < 1 && burst >= 1 && join >= 0;
     for (int r = 0; r < 4; r++) okArgs = okArgs && refresh[r] >= 1 && refresh[r] <= refresh::MAX && tierLoss[r] >= 0 && tierLoss[r] <= 1 && tierFrame[r] >= 0 && tierFrame[r] <= 1;
@@ -630,8 +632,11 @@ int main(int argc, char** argv) {
     const char* pt = getenv("LIZ_PAINTER");
     f.painter = !pt ? 0 : std::string(pt) == "gpu" ? 1 : std::string(pt) == "auto" ? 2 : 0;
     f.assets = assets();
-    // ai: the blocks a frame carries: the format's rate profile's (src/lizard_phy.h lizard_blocks_for)
-    const int wantBlocks = lizard_blocks_for(subch), wantSubch = subch;
+    // ai: LIZ_PSK=<4/5>,<2/3>: the 8-PSK tiers' shares in thousandths (TxFormat psk45, psk23), the default senders' unless set
+    if (const char* pk = getenv("LIZ_PSK")) if (sscanf(pk, "%d,%d", &f.psk45, &f.psk23) != 2) { printf("FAIL LIZ_PSK=%s: <4/5>,<2/3> thousandths\n", pk); return 1; }
+    // ai: the blocks a frame carries: the format's layout at those shares (src/lizard_phy.h lizard_counts_share)
+    int shareCount[OB_TIERS];
+    const int wantBlocks = lizard_counts_share(subch, f.share45(), f.share23(), shareCount), wantSubch = subch;
     // ai: LIZ_REFRESH and LIZ_REFRESH_BLOCKS: whole delays, comma-separated
     const auto refreshes = [](const char* v) {
       std::vector<int> r;
@@ -643,9 +648,13 @@ int main(int argc, char** argv) {
       }
       return r;
     };
-    const std::vector<int> byRate = refreshes(getenv("LIZ_REFRESH")), byEntry = refreshes(getenv("LIZ_REFRESH_BLOCKS"));
-    const bool refresh = byRate.size() == 4 || !byEntry.empty();
-    if (byRate.size() == 4) s.setRefresh(byRate.data());
+    std::vector<int> byRate = refreshes(getenv("LIZ_REFRESH"));
+    const std::vector<int> byEntry = refreshes(getenv("LIZ_REFRESH_BLOCKS"));
+    // ai: a delay a tier (OB_TIERS, inner first); four, the QPSK rates', the 8-PSK tiers' 1 before them
+    if (byRate.size() == 4) byRate.insert(byRate.begin(), OB_TIERS - 4, 1);
+    if (!byRate.empty() && byRate.size() != OB_TIERS) { printf("FAIL: LIZ_REFRESH takes %d delays (or the four QPSK rates')\n", OB_TIERS); return 1; }
+    const bool refresh = !byRate.empty() || !byEntry.empty();
+    if (!byRate.empty()) s.setRefresh(byRate.data());
     const int repaint = getenv("LIZ_REPAINT") ? atoi(getenv("LIZ_REPAINT")) : -1;
     const std::string err = s.configure(f);
     if (!err.empty()) { printf("FAIL configure: %s\n", err.c_str()); return 1; }
@@ -660,7 +669,7 @@ int main(int argc, char** argv) {
     std::filesystem::create_directories(store);
     std::unique_ptr<XferRx> rx;
     if (!test) rx = std::make_unique<XferRx>(store);
-    cpu_dec_t* d = cpu_dec_new(1536);
+    cpu_dec_t* d = cpu_dec_new(LIZARD_N_MAX);
     const int top = cpu_dec_top(d), BB = cpu_dec_block_bytes(d);
     std::vector<uint8_t> rgba(static_cast<size_t>(FW) * W * 4), luma(static_cast<size_t>(W) * W), blocks(static_cast<size_t>(top) * BB), ok(top), want(XFER_PAYLOAD);
     int words = 0, faults = 0, clockWrong = 0;
@@ -668,14 +677,14 @@ int main(int argc, char** argv) {
     int wantDelay = 1;
     for (const int e : byEntry.empty() ? byRate : byEntry) wantDelay = std::max(wantDelay, std::min(e, 30));
     long verified = 0, total = 0;
-    // ai: LIZ_REFRESH: each block's code rate (0 6/7 ... 3 1/2) in the format's order, and the ids read a symbol before
+    // ai: LIZ_REFRESH: each block's tier (0 8-PSK 4/5 ... 5 1/2, refresh::rateIndex) in the format's order, and the ids read a symbol before
     std::vector<int> rateAt;
     std::vector<std::vector<int64_t>> before(static_cast<size_t>(codes));
-    long same[4] = {0, 0, 0, 0}, seen[4] = {0, 0, 0, 0};
+    long same[OB_TIERS] = {}, seen[OB_TIERS] = {};
     if (refresh) {
       lizard_t p{};
-      if (lizard_init(&p, s.n(), subch, f.span)) { printf("FAIL: the codec refused the format\n"); return 1; }
-      for (int t = 0; t < p.tiers; t++) rateAt.insert(rateAt.end(), static_cast<size_t>(p.tier[t].blocks), p.tier[t].rate == 6 ? 0 : p.tier[t].rate == 4 ? 1 : p.tier[t].rate == 3 ? 2 : 3);
+      if (lizard_init_share(&p, s.n(), subch, f.span, f.share45(), f.share23())) { printf("FAIL: the codec refused the format\n"); return 1; }
+      for (int t = 0; t < p.tiers; t++) rateAt.insert(rateAt.end(), static_cast<size_t>(p.tier[t].blocks), refresh::rateIndex(p.tier[t].rate));
       lizard_free(&p);
       if (byEntry.empty()) for (size_t b = 0; b < sched.size() && b < rateAt.size(); b++) sched[b] = byRate[static_cast<size_t>(rateAt[b])];
     }
@@ -740,9 +749,11 @@ int main(int argc, char** argv) {
     printf("paint: LIZARD-%d, %d sub-channels x %d n %d, %d x %d px (gap %d px), %d painters: %d frames, %ld of %ld blocks verified, words %d, %.1f frames a second taken\n",
            f.span / 2, wantSubch, codes, s.n(), FW, W, gap, threads, frames, verified, total, words, 1000.0 * frames / ms);
     printf("stats: %s\n", s.stats().c_str());
-    if (refresh) printf("refresh %s%s: repeated 6/7 %ld of %ld, 3/4 %ld of %ld, 2/3 %ld of %ld, 1/2 %ld of %ld\n", byEntry.empty() ? "by rate " : "by place ",
-                        byEntry.empty() ? getenv("LIZ_REFRESH") : getenv("LIZ_REFRESH_BLOCKS"),
-                        same[0], seen[0], same[1], seen[1], same[2], seen[2], same[3], seen[3]);
+    if (refresh) {
+      std::string per;
+      for (int r = 0; r < OB_TIERS; r++) per += std::string(r ? ", " : "") + OB_TIER_NAME[r] + " " + std::to_string(same[r]) + " of " + std::to_string(seen[r]);
+      printf("refresh %s%s: repeated %s\n", byEntry.empty() ? "by rate " : "by place ", byEntry.empty() ? getenv("LIZ_REFRESH") : getenv("LIZ_REFRESH_BLOCKS"), per.c_str());
+    }
     if (!test) {
       rx->drain();
       const XferProgress p = rx->progress();
@@ -773,7 +784,7 @@ int main(int argc, char** argv) {
         const std::string name = std::to_string(subch) + "_" + std::to_string(ring);
         const std::string ce = g->configure(subch, 2 * LIZARD_RING[ring], 60, frames, codes, GAP_MODULES, 0, 0, 0, false);
         if (!ce.empty()) { printf("FAIL %s: configure: %s\n", name.c_str(), ce.c_str()); bad++; done++; continue; }
-        const auto c = g->check(testBlocks(std::max(frames, g->frames()), subch / 8 * codes).data(), frames);
+        const auto c = g->check(testBlocks(std::max(frames, g->frames()), g->blocks() * codes).data(), frames);
         if (!c.ok) {
           printf("FAIL %s: border %ld pixels apart, the anchors %ld, the square %ld of %ld off the C (at most %d levels, RMS %.3f), read blind %ld of %ld blocks\n", name.c_str(),
                  c.borderDiff, c.anchorDiff, c.squareDiff, c.squarePx, c.squareMax, c.squareRms, c.readBlocks - c.readBad, c.readBlocks);
@@ -793,9 +804,12 @@ int main(int argc, char** argv) {
     std::unique_ptr<GpuPainter> g;
     try { g = GpuPainter::create(assets(), [](const std::string& m) { printf("%s\n", m.c_str()); }); }
     catch (const std::exception& e) { printf("FAIL no GPU painter: %s\n", e.what()); return 1; }
-    const std::string ce = g->configure(subch, 2 * LIZARD_RING[ring], 60, encode, codes, GAP_MODULES, 0, 0, 0, false);
+    // ai: LIZ_PSK=<4/5>,<2/3>: the 8-PSK tiers' shares in thousandths (lizard_tiers_share), the default senders' unless set
+    int s45 = LIZARD_TIER_845, s23 = LIZARD_TIER_823;
+    if (const char* pk = getenv("LIZ_PSK")) if (sscanf(pk, "%d,%d", &s45, &s23) != 2) { printf("FAIL LIZ_PSK=%s: <4/5>,<2/3> thousandths\n", pk); return 1; }
+    const std::string ce = g->configure(subch, 2 * LIZARD_RING[ring], 60, encode, codes, GAP_MODULES, 0, 0, 0, false, s45, s23);
     if (!ce.empty()) { printf("FAIL configure: %s\n", ce.c_str()); return 1; }
-    const int V = subch / 8 * codes, R = g->frames();
+    const int V = g->blocks() * codes, R = g->frames();   // ai: the configured format's blocks a frame
     const auto blocks = testBlocks(std::max(frames, R), V);
     const auto c = g->check(blocks.data(), frames);
     char an[160] = "";
@@ -852,7 +866,7 @@ int main(int argc, char** argv) {
     const int R = g->frames(), W = g->side(), FW = g->width(), nb = g->blocks(), gap = codes > 1 ? (FW - codes * W) / (codes - 1) : 0;
     const auto blocks = testBlocks(frames + R, nb * codes);
     const size_t per = static_cast<size_t>(nb) * XFER_BLOCK;
-    cpu_dec_t* d = cpu_dec_new(1536);
+    cpu_dec_t* d = cpu_dec_new(LIZARD_N_MAX);
     const int top = cpu_dec_top(d), BB = cpu_dec_block_bytes(d);
     std::vector<uint8_t> rb(static_cast<size_t>(top) * BB), ok(top), rgba(static_cast<size_t>(W) * W * 4), luma[2], noisy(static_cast<size_t>(W) * W);
     luma[0].resize(noisy.size()); luma[1].resize(noisy.size());
@@ -902,7 +916,7 @@ int main(int argc, char** argv) {
     FILE* in = fopen(argv[2], "rb");
     if (!in || fread(img.data(), 1, img.size(), in) != img.size()) { printf("FAIL: %s is not %d x %d bytes\n", argv[2], iw, ih); return 2; }
     fclose(in);
-    cpu_dec_t* d = cpu_dec_new(1536);
+    cpu_dec_t* d = cpu_dec_new(LIZARD_N_MAX);
     const int top = cpu_dec_top(d), BB = cpu_dec_block_bytes(d);
     std::vector<uint8_t> blocks(static_cast<size_t>(top) * BB), ok(top), want(XFER_PAYLOAD);
     cpu_frame_t fr{};
@@ -914,8 +928,9 @@ int main(int argc, char** argv) {
       stream_fill(xfer_id_get(blk), want.data(), XFER_PAYLOAD);
       if (!memcmp(want.data(), blk + XFER_ID_BYTES, XFER_PAYLOAD)) stream++;
     }
-    printf("decode: found %d, ring %d, n %d, word %d (version %d, %d sub-channels), %d blocks verified, %d of them the test stream's, pilots %d sub-channels r %.2f %.2f\n",
-           fr.found, fr.ring, fr.n, fr.word, fr.version, LIZARD_STEP * fr.version, got, stream, fr.pilot_subch, fr.pilot_r[0], fr.pilot_r[1]);
+    printf("decode: found %d, ring %d, n %d, word %d (version %d, %d sub-channels, %d blocks: %d %d %d %d %d %d), %d blocks verified, %d of them the test stream's, pilots %d sub-channels r %.2f %.2f\n",
+           fr.found, fr.ring, fr.n, fr.word, fr.version, LIZARD_STEP * fr.version, fr.total, fr.count[0], fr.count[1], fr.count[2], fr.count[3], fr.count[4], fr.count[5],
+           got, stream, fr.pilot_subch, fr.pilot_r[0], fr.pilot_r[1]);
     cpu_dec_free(d);
     return got > 0 ? 0 : 1;
   }

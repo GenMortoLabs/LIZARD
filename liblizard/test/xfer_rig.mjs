@@ -5,7 +5,7 @@
 // file and to its BLAKE3. Files of no bytes, one block, one source block, several, 41 small source blocks and 10 MB;
 // loss at random, by ring, in bursts, a late join, a corrupted block that passes its CRC (the file refused whole at
 // its root, or a source block of one refused at its solve); then a folder's transfer resumed by the next receiver, a
-// sender started again (its seed the same, or another), two senders of one file pooled, and a finished file's
+// sender started again (its seed the same, or another), two senders of one description pooled (another name another object), and a finished file's
 // release. Laps is the airtime from the join over one cycle of the file's blocks. About 10 s.
 //   node test/xfer_rig.mjs
 import { init as initOb, Sender, blake3, hex, PAYLOAD, BLOCK, ID_BYTES, isControlId, idSbn, idEsi, idGet } from "../sim/ob.mjs";
@@ -129,13 +129,20 @@ function feed(xs, rxs, n, B = 12, keep = () => true) {
   }
 }
 {
-  // ai: one file from two senders (another name and seed) is one transfer: half a cycle from each, pooled
-  const file = rand(3 * 2 ** 20 - 77, 13), root = hex(blake3(file)), x1 = new Sender(file, { name: "File A.bin", sbLog2: 20, seed: 31 }), x2 = new Sender(file, { name: "File A copy.bin", sbLog2: 20, seed: 32 }), cyc = x1.info.cycle;
+  // ai: one description from two senders (another seed and sender's name, which the TOI leaves out) is one transfer:
+  // ai: half a cycle from each, pooled; the same bytes
+  // ai: under another name are another object (the TOI the whole description's, src/xfer.h xfer_toi_of), so half a
+  // ai: cycle of each leaves both unfinished
+  const file = rand(3 * 2 ** 20 - 77, 13), root = hex(blake3(file)), x1 = new Sender(file, { name: "File A.bin", sbLog2: 20, seed: 31, sender: "Screen 1" }), x2 = new Sender(file, { name: "File A.bin", sbLog2: 20, seed: 32, sender: "Screen 2" }), cyc = x1.info.cycle;
   const r = receiver();
   feed(x1, [r], Math.ceil((0.6 * cyc) / 12));
   feed(x2, [r], Math.ceil((0.6 * cyc) / 12));
-  say(r.progress.done && r.root === root && r.name === "File A.bin", `two senders of one file pooled: whole from both's blocks in 1.2 cycles, under the first description's name (${r.name})`);
-  x1.free(); x2.free(); r.free();
+  say(r.progress.done && r.root === root && r.name === "File A.bin", `two senders of one file pooled, their sender's names apart: whole from both's blocks in 1.2 cycles (${r.name})`);
+  const y1 = new Sender(file, { name: "File A.bin", sbLog2: 20, seed: 33 }), y2 = new Sender(file, { name: "File A copy.bin", sbLog2: 20, seed: 34 }), r2 = receiver();
+  feed(y1, [r2], Math.ceil((0.6 * cyc) / 12));
+  feed(y2, [r2], Math.ceil((0.6 * cyc) / 12));
+  say(!r2.progress.done, `the same bytes under another name another object: neither whole from 0.6 of a cycle of each (${(100 * r2.progress.fraction).toFixed(0)}%), where one name's two senders are`);
+  x1.free(); x2.free(); r.free(); y1.free(); y2.free(); r2.free();
 }
 {
   // ai: a finished transfer's TOIs let go (the receive's release when the camera stops for a file in, lizard.h

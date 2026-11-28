@@ -21,12 +21,13 @@ extern "C" {
 namespace lizard::codes {
 
 // ai: the codes' names in OB_TIER_RATE's order
-inline const char* const NAMES[OB_TIERS] = {"6/7", "3/4", "2/3", "1/2"};
+inline const char* const* const NAMES = OB_TIER_NAME;
 
 // ai: A code (ldpc_tables: lay is lay_ptr [mb + 1], then (col, shift) a slot), from a format of one block of each, in
-// ai: OB_TIER_RATE's order; nt its sent bits (n - np), blockSlots its block's slots (lizard_block_slots)
+// ai: OB_TIER_RATE's order; nt its sent bits (n - np), blockSlots its block's slots (lizard_block_slots), bits its
+// ai: constellation's a coefficient (2 QPSK, 3 the 8-PSK tier: two slots a coefficient either way)
 struct Code {
-  int n = 0, k = 0, m = 0, z = 0, zp = 0, mb = 0, kb = 0, norm = 0, slotsMax = 0, slotsTotal = 0, slots = 0, np = 0, nt = 0, blockSlots = 0;
+  int n = 0, k = 0, m = 0, z = 0, zp = 0, mb = 0, kb = 0, norm = 0, slotsMax = 0, slotsTotal = 0, slots = 0, np = 0, nt = 0, blockSlots = 0, bits = 2;
   std::vector<int32_t> lay;
 };
 inline std::vector<Code> read() {
@@ -42,9 +43,10 @@ inline std::vector<Code> read() {
     c.n = d[0]; c.k = d[1]; c.m = d[2]; c.z = d[3]; c.zp = d[4]; c.mb = d[5]; c.kb = d[6]; c.norm = d[7]; c.slotsMax = d[8]; c.slotsTotal = d[9]; c.slots = d[10]; c.np = d[11];
     c.nt = c.n - c.np;
     c.blockSlots = lizard_block_slots(OB_TIER_RATE[t]);
-    if (c.nt > c.blockSlots || (c.blockSlots - c.nt) % 2) {
+    c.bits = ob_rate_bits(OB_TIER_RATE[t]);
+    if (c.bits == 3 ? c.blockSlots != 2 * ((c.nt + 2) / 3) : (c.nt > c.blockSlots || (c.blockSlots - c.nt) % 2)) {
       lizard_free(&f);
-      throw std::runtime_error(std::string("the ") + NAMES[t] + " code sends " + std::to_string(c.nt) + " bits, past its block's " + std::to_string(c.blockSlots) + " slots");
+      throw std::runtime_error(std::string("the ") + NAMES[t] + " code sends " + std::to_string(c.nt) + " bits, which its block's " + std::to_string(c.blockSlots) + " slots do not hold");
     }
     c.lay.resize(static_cast<size_t>(c.mb + 1 + 2 * c.slots));
     ldpc_tables(&f.code[t], d, c.lay.data());

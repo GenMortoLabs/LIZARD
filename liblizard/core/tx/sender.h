@@ -50,6 +50,30 @@ namespace lizard {
 // ai: presenter takes slots and sets it off).
 struct TxFormat {
   int subch = 0, span = 0, fps = 60, threads = 3, painter = 0, codes = 1, gap = GAP_MODULES;
+  bool qpsk = false;   // ai: the default senders' layout without its 8-PSK tiers (lizard_init_qpsk: the downgrade)
+  // ai: the 8-PSK 4/5 and 2/3 tiers' shares in thousandths of the slots (lizard_tiers_share), -1 the default senders'
+  // ai: (LIZARD_TIER_845, LIZARD_TIER_823)
+  int psk45 = -1, psk23 = -1;
+  int share45() const { return qpsk ? 0 : psk45 >= 0 ? psk45 : LIZARD_TIER_845; }
+  int share23() const { return qpsk ? 0 : psk23 >= 0 ? psk23 : LIZARD_TIER_823; }
+  // ai: a sender's own six shares, thousandths of the slots a tier (LIZARD_SHARE_ONE the frame), 8-PSK 4/5, 8-PSK 2/3, 6/7, 3/4, 2/3, 1/2 (2026-11-27,
+  // ai: the Band's drag: lizard_tiers_shares, each rounded to whole blocks, the 6/7 or the largest filling the rest);
+  // ai: shares[0] -1 none (psk45, psk23 and the default senders' QPSK shares then). qpsk zeroes their 8-PSK two.
+  int shares[6] = {-1, -1, -1, -1, -1, -1};
+  bool own() const { return shares[0] >= 0; }
+  // ai: the own shares as painted (qpsk's zeros in), into s; null where there are none
+  const int* ownShares(int s[6]) const {
+    if (!own()) return nullptr;
+    for (int i = 0; i < 6; i++) s[i] = shares[i];
+    if (qpsk) s[0] = s[1] = 0;
+    return s;
+  }
+  // ai: a codec of this format's layout at picture n: the own shares', else the 8-PSK shares' (lizard_init_share)
+  int init(lizard_t* f, int n) const {
+    int s[6];
+    const int* o = ownShares(s);
+    return o ? lizard_init_shares(f, n, subch, span, o) : lizard_init_share(f, n, subch, span, share45(), share23());
+  }
   std::string assets, device;
   double aheadSecs = 1.0;
   uint64_t aheadBytes = 128ull << 20;
@@ -63,7 +87,7 @@ struct TxFormat {
 struct StreamPlay {
   std::string path, meta, name, root;
   int compression = 0;
-  int blocks = 0, ring = 0, fps = 0, codes = 1, gap = 0, gapModules = 0, side = 0, pictures = 0, frameBlocks = 0;
+  int blocks = 0, ring = 0, fps = 0, codes = 1, gap = 0, gapModules = 0, side = 0, pictures = 0, frameBlocks = 0, qpsk = 0;
   uint64_t length = 0, cycle = 0;
   bool test = false;
 };
@@ -130,7 +154,7 @@ class Sender {
   // ai: ahead keep theirs).
   // ai: per code rate (0 6/7, 1 3/4, 2 2/3, 3 1/2; the format's tiers from the inside out): every block of the rate takes
   // ai: its rate's; kept across configures
-  void setRefresh(const int rate[4]);
+  void setRefresh(const int rate[OB_TIERS]);
   // ai: per block place of this format's symbol (every code alike); a configure to a format of another block count ends
   // ai: it, each place its rate's again. False where `place` is not this format's count.
   bool setRefreshBlocks(const std::vector<int>& place);
@@ -220,10 +244,10 @@ class Sender {
   TxFormat fmt_;
   int n_ = 0, side_ = 0, width_ = 0, gap_ = 0, blocks_ = 0, blockBytes_ = 0, gen_ = 0;
   std::string label_, error_, tiers_;   // ai: tiers_: the format's rate profile as text (the stats' tiers)
-  int byRate_[4] = {1, 1, 1, 1};    // ai: setRefresh's, under mu_
+  int byRate_[OB_TIERS] = {1, 1, 1, 1, 1, 1};   // ai: setRefresh's, under mu_
   std::vector<int> byPlace_;        // ai: setRefreshBlocks's (empty: each place its rate's), under mu_
   std::vector<int> scheduleLocked() const;   // ai: each block place's delay now (mu_ held)
-  std::vector<uint8_t> rateOf_;     // ai: a symbol's block b's code rate (0 6/7 ... 3 1/2), from the format's tiers
+  std::vector<uint8_t> rateOf_;     // ai: a symbol's block b's tier (0 8-PSK 4/5, 1 8-PSK 2/3, 2 6/7 ... 5 1/2), from the format's tiers
   std::mutex mu_;
   std::mutex xferMu_;               // ai: the transfer's state: the producer fills a frame under it, stats reads under it
   std::condition_variable cv_;

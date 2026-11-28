@@ -1,7 +1,7 @@
 // ai: ob_crc64, the block's BCH-derived CRC-64 (src/layout.c: carry-less multiplication where the processor has it,
 // ai: PCLMULQDQ or PMULL, else sliced by eight through src/crc64_tables.h) against the bit loop: 200,000 random buffers
 // ai: of 0 to 600 bytes and 20,000 of 600 to 4,000 at random offsets (every tail short of 16), every value compared, and
-// ai: the standard check value; then a 472-byte block's time each way. Exit 1 on any difference or a wrong check value.
+// ai: the standard check value; then a 376-byte block's time each way. Exit 1 on any difference or a wrong check value.
 // ai: (The format word's CRC-5 had its part here from 2026-11-22 to 11-23; the word has no CRC since.)
 // ai: Any platform; test/neon_kernels.sh runs it on a phone; on x86-64, from liblizard/ (-DOB_SCALAR the table path):
 // ai: gcc -O3 -ffp-contract=off -DNDEBUG -msse4.1 -Wall -Wextra -Isrc -o build/crc_check test/crc_check.c
@@ -29,9 +29,9 @@ int main(void) {
          (unsigned long long)check);
   double ta = 1e30, tb = 1e30; volatile uint64_t sink = 0;
   for (int r = 0; r < 50; r++) {
-    double t0 = now_ns(); for (int k = 0; k < 100; k++) sink += loop(buf, 472); double t = now_ns() - t0; if (t < ta) ta = t;
-    t0 = now_ns(); for (int k = 0; k < 100; k++) sink += ob_crc64(buf, 472); t = now_ns() - t0; if (t < tb) tb = t;
+    double t0 = now_ns(); for (int k = 0; k < 100; k++) sink += loop(buf, 376); double t = now_ns() - t0; if (t < ta) ta = t;
+    t0 = now_ns(); for (int k = 0; k < 100; k++) sink += ob_crc64(buf, 376); t = now_ns() - t0; if (t < tb) tb = t;
   }
-  printf("a 472-byte block: the bit loop %.0f ns, ob_crc64 %.0f ns (%.0fx)\n", ta / 100, tb / 100, ta / tb);
+  printf("a 376-byte block: the bit loop %.0f ns, ob_crc64 %.0f ns (%.0fx)\n", ta / 100, tb / 100, ta / tb);
   return bad != 0;
 }

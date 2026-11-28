@@ -46,7 +46,8 @@ class GpuPainter {
   // ai: Every picture with its 7 x 7 anchors as the C paints them (the border's bytes over their squares:
   // ai: send_tables.h anch, gpu/slang/src/send_rsh.slang).
   std::string configure(int subch, int span, int fps, int frames = 4, int codes = 1, int gap = GAP_MODULES,
-                        int aheadFrames = 0, uint64_t aheadBytes = 0, int margin = 0, bool ringOnly = false);
+                        int aheadFrames = 0, uint64_t aheadBytes = 0, int margin = 0, bool ringOnly = false, int share45 = LIZARD_TIER_845, int share23 = LIZARD_TIER_823,
+                        const int* shares = nullptr);   // ai: a sender's own six shares (TxFormat::ownShares), null none
   int frames() const { return frames_; }
   int depth() const { return depth_; }
   // ai: the ring: FRAME (grey, four pixels a u32; a frame frameWords() u32 from slot * frameWords(), its rows rowWords()

@@ -3623,42 +3623,94 @@ static void tr_steps(tctx_t *c) {
     c->step[code << 2 | ein] = e == -1 ? TR_STOP : e == -2 ? TR_SADDLE : c->dir[e];
   }
 }
-// ai: the chase from cell (x, y) entered across ein (0 top, 1 right, 2 bottom, 3 left): each step's cell (xy, y << 16 | x)
-// ai: and exit edge (eo), the box; 1 where it closed, 0 where it left the picture or ran out of room. The cell's index
-// ai: steps by the table (tr_steps), so a step waits on two loads; x and y follow beside it for the edge, tiles and box.
-static int tr_chase(tctx_t *c, int x, int y, int ein, uint32_t *xy, uint8_t *eo, int *n, int max, int *bx) {
-  const int x0 = x, y0 = y, e0 = ein, w = c->w, tw = c->tw;
-  const unsigned wm = (unsigned)(w - 1), hm = (unsigned)(c->h - 1);
-  const uint8_t *cc = c->cc, *tdone = c->tdone;
-  uint8_t *vis = c->vis;
-  int k = *n, b0 = bx[0], b1 = bx[1], b2 = bx[2], b3 = bx[3], closed = 0;
-  ptrdiff_t i = (ptrdiff_t)y * w + x;
-  for (int steps = 0; steps < max; steps++) {
-    if ((unsigned)x >= wm || (unsigned)y >= hm) break;
-    if (!tdone[(size_t)((unsigned)y / TR_TILE) * tw + (unsigned)x / TR_TILE]) tr_tile(c, x / TR_TILE, y / TR_TILE);
-    int32_t st = c->step[cc[i] << 2 | ein];
-    if (st == TR_STOP) break;
-    if (st == TR_SADDLE) {   // ai: a saddle: the centre's sign says which corners join
-      const float a = tr_f(c, x, y), b = tr_f(c, x + 1, y), cv = tr_f(c, x + 1, y + 1), d = tr_f(c, x, y + 1);
-      static const int PAIR_AC[4] = { 1, 0, 3, 2 }, PAIR_BD[4] = { 3, 2, 1, 0 };
-      st = c->dir[((a + b + cv + d) > 0) == (a > 0) ? PAIR_AC[ein] : PAIR_BD[ein]];
-    }
-    const int eout = st >> 2 & 3;
-    vis[i >> 3] |= (uint8_t)(1u << (i & 7));
-    if (k < max) { xy[k] = (uint32_t)y << 16 | (uint32_t)x; eo[k] = (uint8_t)eout; k++; }
-    b0 = x < b0 ? x : b0; b1 = x > b1 ? x : b1; b2 = y < b2 ? y : b2; b3 = y > b3 ? y : b3;
-    i += st >> 4; x += TR_DX[eout]; y += TR_DY[eout]; ein = st & 3;
-    if (x == x0 && y == y0 && ein == e0) { closed = 1; break; }
+// ai: A chase's place: the cell (x, y; its index i, the one before ip), the edge it entered across (ein: 0 top, 1 right,
+// ai: 2 bottom, 3 left) and its steps k; and what a step reads of the frame, held apart from tctx_t (a byte stored could
+// ai: be any of its fields, so the compiler would load them again every step).
+typedef struct { int x, y, ein, k; ptrdiff_t i, ip; } tchase_t;
+typedef struct { unsigned wm, hm; int tw; const uint8_t *cc, *tdone; uint8_t *vis; const int32_t *step; } tframe_t;
+// ai: One step: the cell's bit in vis set, the cell (y << 16 | x) and an edge recorded, the place moved on by the table
+// ai: (tr_steps: two dependent loads, x and y beside them for the edge and tiles); 1 where it stopped (the picture's
+// ai: edge, or no crossing). The forward chase (back 0) records at xy[k] its exit edge; the backward one (back 1) at
+// ai: xy[-1 - k] its entry edge, the exit of the same cell walked the other way, with 0x80 where the cell's bit was set
+// ai: already (tr_unchase's).
+static inline __attribute__((always_inline)) int tr_step(tctx_t *c, const tframe_t t, tchase_t *s, uint32_t *xy, uint8_t *eo, const int back) {
+  const int x = s->x, y = s->y, ein = s->ein;
+  if ((unsigned)x >= t.wm || (unsigned)y >= t.hm) return 1;
+  if (!t.tdone[(size_t)((unsigned)y / TR_TILE) * t.tw + (unsigned)x / TR_TILE]) tr_tile(c, x / TR_TILE, y / TR_TILE);
+  const ptrdiff_t i = s->i;
+  int32_t st = t.step[t.cc[i] << 2 | ein];
+  if (st == TR_STOP) return 1;
+  if (st == TR_SADDLE) {   // ai: a saddle: the centre's sign says which corners join (a pairing either way round)
+    const float a = tr_f(c, x, y), b = tr_f(c, x + 1, y), cv = tr_f(c, x + 1, y + 1), d = tr_f(c, x, y + 1);
+    static const int PAIR_AC[4] = { 1, 0, 3, 2 }, PAIR_BD[4] = { 3, 2, 1, 0 };
+    st = c->dir[((a + b + cv + d) > 0) == (a > 0) ? PAIR_AC[ein] : PAIR_BD[ein]];
   }
-  *n = k; bx[0] = b0; bx[1] = b1; bx[2] = b2; bx[3] = b3;
+  const int eout = st >> 2 & 3;
+  uint8_t *vb = t.vis + (i >> 3);
+  const unsigned v = *vb, bit = 1u << (i & 7);
+  *vb = (uint8_t)(v | bit);
+  if (back) { xy[-1 - s->k] = (uint32_t)y << 16 | (uint32_t)x; eo[-1 - s->k] = (uint8_t)(ein | (v & bit ? 0x80 : 0)); }
+  else { xy[s->k] = (uint32_t)y << 16 | (uint32_t)x; eo[s->k] = (uint8_t)eout; }
+  s->k++;
+  s->ip = i; s->i = i + (st >> 4); s->x = x + TR_DX[eout]; s->y = y + TR_DY[eout]; s->ein = st & 3;
+  return 0;
+}
+// ai: The backward chase's steps keep to bk taken back (the room the forward chase left it was less): a cell's bit
+// ai: cleared where that step found it clear, then every kept step's set again (a cell either chase came back to).
+static void tr_unchase(tctx_t *c, const uint32_t *xy, const uint8_t *eo, int fk, int bk, int keep) {
+  const size_t w = (size_t)c->w;
+  uint8_t *vis = c->vis;
+  for (int j = keep; j < bk; j++)
+    if (!(eo[-1 - j] & 0x80)) { const size_t i = (size_t)(xy[-1 - j] >> 16) * w + (xy[-1 - j] & 0xffff); vis[i >> 3] &= (uint8_t)~(1u << (i & 7)); }
+  for (int j = -keep; j < fk; j++) { const size_t i = (size_t)(xy[j] >> 16) * w + (xy[j] & 0xffff); vis[i >> 3] |= (uint8_t)(1u << (i & 7)); }
+}
+// ai: The contour through the start's crossing (the top edge of cell (x, y)): the forward chase from (x, y) entered from
+// ai: the top, and the backward one from (x, y - 1) entered from the bottom, stepped in turn so that each one's loads
+// ai: wait beside the other's (2026-11-27). The result is the one chase after the other's, step for step: the forward
+// ai: up to TR_MAXP steps, closed where it comes back to the start; where open, the backward up to the room left. The
+// ai: two meet on a closed contour where each crosses the edge the other just crossed (an edge has one crossing, so
+// ai: one contour), the forward's steps and the backward's together the forward's whole loop; on an open one each runs
+// ai: to its end. The forward's steps at xy[0, *na), the backward's at xy[-*nb, 0) (the last first). 1 where closed.
+static int tr_chase_pair(tctx_t *c, int x, int y, uint32_t *xy, uint8_t *eo, int *na, int *nb) {
+  const tframe_t t = { (unsigned)(c->w - 1), (unsigned)(c->h - 1), c->tw, c->cc, c->tdone, c->vis, c->step };
+  const ptrdiff_t i0 = (ptrdiff_t)y * c->w + x;
+  tchase_t f = { x, y, 0, 0, i0, i0 - c->w }, b = { x, y - 1, 2, 0, i0 - c->w, i0 };
+  int fa = 1, ba = y > 0, closed = 0;
+  // ai: in turn while both run and the pair's steps leave room (the forward's room is never less than the backward's;
+  // ai: the steps an even count at the top and TR_MAXP even, so the check covers both steps)
+  while (fa && ba && f.k + b.k < TR_MAXP) {
+    if (tr_step(c, t, &f, xy, eo, 0)) { fa = 0; break; }
+    if (f.ip == b.i && f.i == b.ip) { closed = 1; break; }
+    if (tr_step(c, t, &b, xy, eo, 1)) { ba = 0; break; }
+    if (f.ip == b.i && f.i == b.ip) { closed = 1; break; }
+  }
+  if (!closed) {
+    // ai: the forward on alone to its end or TR_MAXP (no meeting left within the room), then the backward within the
+    // ai: room the forward left: taken back past it, or on alone to it
+    while (fa && f.k < TR_MAXP && !tr_step(c, t, &f, xy, eo, 0)) {}
+    const int room = TR_MAXP - f.k;
+    if (b.k > room) { tr_unchase(c, xy, eo, f.k, b.k, room); b.k = room; }
+    else while (ba && b.k < room && !tr_step(c, t, &b, xy, eo, 1)) {}
+  }
+  *na = f.k; *nb = b.k;
   return closed;
 }
-// ai: a chased contour's crossing points (image coordinates, x and y apart), from f at each exit edge's two corners
+// ai: a contour's box (x0, x1, y0, y1) over its cells, from the start's
+static void tr_box(const uint32_t *xy, int n, int x, int y, int *bx) {
+  int b0 = x, b1 = x, b2 = y, b3 = y;
+  for (int k = 0; k < n; k++) {
+    const int px = (int)(xy[k] & 0xffff), py = (int)(xy[k] >> 16);
+    b0 = px < b0 ? px : b0; b1 = px > b1 ? px : b1; b2 = py < b2 ? py : b2; b3 = py > b3 ? py : b3;
+  }
+  bx[0] = b0; bx[1] = b1; bx[2] = b2; bx[3] = b3;
+}
+// ai: a chased contour's crossing points (image coordinates, x and y apart), from f at each exit edge's two corners (an
+// ai: edge eo's low two bits)
 static void tr_pts(const tctx_t *c, const uint32_t *xy, const uint8_t *eo, int n, float *qx, float *qy) {
   for (int k = 0; k < n; k++) {
     const int x = (int)(xy[k] & 0xffff), y = (int)(xy[k] >> 16);
     float px, py;
-    switch (eo[k]) {
+    switch (eo[k] & 3) {
       case 0: { const float a = tr_f(c, x, y), b = tr_f(c, x + 1, y); px = x + a / (a - b); py = (float)y; break; }
       case 1: { const float b = tr_f(c, x + 1, y), d = tr_f(c, x + 1, y + 1); px = (float)(x + 1); py = y + b / (b - d); break; }
       case 2: { const float d = tr_f(c, x, y + 1), e = tr_f(c, x + 1, y + 1); px = x + d / (d - e); py = (float)(y + 1); break; }
@@ -3870,16 +3922,19 @@ static int trace_quads(fctx_t *f, int min_con, tquad_t *out, int maxq) {
   const size_t nvis = ((size_t)w * h + 7) / 8;
   uint8_t *cc = frame_buf(f->fb, OB_FB_CODES, (size_t)w * h);
   uint8_t *aux = frame_buf(f->fb, OB_FB_TRACE, (size_t)h * lw1 * sizeof(float) + (size_t)(w + h) * (sizeof(int32_t) + sizeof(float)) + (size_t)tw * th + nvis);
-  // ai: a chase's cells and exits; its points (x, y), the unrolled copy (TR_MAXP + 1 each) and the fits' u; keep and the stack
-  uint32_t *cidx = malloc((size_t)TR_MAXP * (sizeof(uint32_t) + 1 + 5 * sizeof(float) + 1 + 2 * sizeof(int)) + 128);
+  // ai: a chase's cells and edges (the backward's below the middle, the forward's from it: 2 TR_MAXP each); its points
+  // ai: (x, y), the unrolled copy (TR_MAXP + 1 each) and the fits' u; keep and the stack
+  uint32_t *cidx = malloc((size_t)TR_MAXP * (2 * sizeof(uint32_t) + 2 + 5 * sizeof(float) + 1 + 2 * sizeof(int)) + 128);
   int nq = 0;
   if (!cc || !aux || !cidx) goto done;
   {
     float *LyAll = (float *)aux, *ax = LyAll + (size_t)h * lw1, *ay = ax + w;
     int32_t *xi = (int32_t *)(ay + h), *yi = xi + w;
     uint8_t *tdone = (uint8_t *)(yi + h), *vis = tdone + (size_t)tw * th;
-    uint8_t *ceo = (uint8_t *)(cidx + TR_MAXP);
-    float *ptx = (float *)(((uintptr_t)(ceo + TR_MAXP) + 15) & ~(uintptr_t)15), *pty = ptx + TR_MAXP, *rx = pty + TR_MAXP, *ry = rx + TR_MAXP + 1, *uf = ry + TR_MAXP + 1;
+    uint8_t *ceo = (uint8_t *)(cidx + 2 * TR_MAXP);
+    uint32_t *cmid = cidx + TR_MAXP;
+    uint8_t *emid = ceo + TR_MAXP;
+    float *ptx = (float *)(((uintptr_t)(ceo + 2 * TR_MAXP) + 15) & ~(uintptr_t)15), *pty = ptx + TR_MAXP, *rx = pty + TR_MAXP, *ry = rx + TR_MAXP + 1, *uf = ry + TR_MAXP + 1;
     uint8_t *keep = (uint8_t *)(uf + TR_MAXP);
     int *st = (int *)(((uintptr_t)(keep + TR_MAXP + 1) + 7) & ~(uintptr_t)7);
     tctx_t c = { f->pyr[0], w, h, lv, lw, lh, ls, xi, ax, yi, ay, LyAll, lw1, cc, tdone, tw, vis, { 0 }, { 0 } };
@@ -3944,29 +3999,16 @@ static int trace_quads(fctx_t *f, int min_con, tquad_t *out, int maxq) {
         const int x = wd * 64 + __builtin_ctzll(bits);
         const size_t vi = (size_t)y * w + x;
         if (vis[vi >> 3] >> (vi & 7) & 1) continue;
-        // ai: chase forward, then (open) backward from the cell above, the backward run reversed in front; points only for
-        // ai: a contour the size of a symbol
-        int n = 0, bx[4] = { x, x, y, y };
-        const int closed = tr_chase(&c, x, y, 0, cidx, ceo, &n, TR_MAXP, bx);
-        if (!closed && y > 0) {
-          int nb2 = 0;
-          uint32_t *bi = cidx + n;
-          uint8_t *be = ceo + n;
-          tr_chase(&c, x, y - 1, 2, bi, be, &nb2, TR_MAXP - n, bx);
-          if (nb2) {
-            // ai: the backward steps reversed, each its entry edge (the step before's exit, flipped) as its exit
-            uint32_t *ti = malloc((size_t)(n + nb2) * sizeof(uint32_t));
-            uint8_t *te = malloc((size_t)(n + nb2));
-            if (!ti || !te) { free(ti); free(te); continue; }
-            for (int k = 0; k < nb2; k++) { ti[k] = bi[nb2 - 1 - k]; te[k] = k + 1 < nb2 ? (uint8_t)((be[nb2 - 2 - k] + 2) & 3) : 2; }
-            memcpy(ti + nb2, cidx, (size_t)n * sizeof(uint32_t)); memcpy(te + nb2, ceo, (size_t)n);
-            memcpy(cidx, ti, (size_t)(n + nb2) * sizeof(uint32_t)); memcpy(ceo, te, (size_t)(n + nb2));
-            free(ti); free(te);
-            n += nb2;
-          }
-        }
-        if (n < 64 || bx[1] - bx[0] < TR_MIN * w || bx[3] - bx[2] < TR_MIN * h) continue;
-        tr_pts(&c, cidx, ceo, n, ptx, pty);
+        // ai: the contour through the crossing (tr_chase_pair); points only for a contour the size of a symbol, in its
+        // ai: order: a closed one from the start (the forward steps, then the backward's reversed), an open one from its
+        // ai: far end (the backward steps reversed, then the forward's)
+        int na = 0, nb = 0, bx[4];
+        const int closed = tr_chase_pair(&c, x, y, cmid, emid, &na, &nb), n = na + nb;
+        if (n < 64) continue;
+        tr_box(cmid - nb, n, x, y, bx);
+        if (bx[1] - bx[0] < TR_MIN * w || bx[3] - bx[2] < TR_MIN * h) continue;
+        if (closed) { tr_pts(&c, cmid, emid, na, ptx, pty); tr_pts(&c, cmid - nb, emid - nb, nb, ptx + na, pty + na); }
+        else tr_pts(&c, cmid - nb, emid - nb, n, ptx, pty);
         if (tr_segs(ptx, pty, n, closed, w, h, &out[nq], keep, st, rx, ry, uf)) nq++;
       }
     }

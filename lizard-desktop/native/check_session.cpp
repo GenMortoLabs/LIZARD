@@ -736,10 +736,12 @@ bool partialCase(Run& r) {
 // ai: the receiver made again for 2:1 (where the one centred code is in neither half: nothing read) and back: the new
 // ai: receivers go on with the transfer in hand, its part kept through 2:1 in the stats (one session header read, no resume),
 // ai: and the file comes whole once, byte-equal in kept/. Then, the file in (the camera stopped for it, which lets its
-// ai: TOIs go: the same file is received again, as a second download of it is) and the camera started again, made
-// ai: again for 2:1 and back: a new transfer of it in the stats after each, not verified, the one take in kept/; back on
-// ai: 1:1 with the code in view the file comes whole a second time, byte-equal, its own take (two session headers, two
-// ai: "verified" lines), and the camera stops for it as for the first.
+// ai: TOIs go, and the description held for it: the same file is received again, as a second download of it is) and
+// ai: the camera started again, made again for 2:1 (nothing read): no transfer opened without a session header from
+// ai: the light, the stats the first take, verified, the one take in kept/ (2026-11-28: a new transfer of it opened from
+// ai: the held description alone until then, which under a sender gone on to another file never finished: the 100%
+// ai: hang); back on 1:1 with the code in view the file comes whole a second time, byte-equal, its own take (two session
+// ai: headers, two "verified" lines), and the camera stops for it as for the first.
 bool reconfigureCase(Run& r) {
   const char* c = "reconfigure";
   const fs::path src = randomFile(r.dir, "payload-1m.bin", 1'000'000, 2);
@@ -776,15 +778,18 @@ bool reconfigureCase(Run& r) {
   if (log.count(HEADER) != 1 || !log.find("xfer: resumed").empty())
     return r.fail(c, "the file came, but its transfer began again: " + std::to_string(log.count(HEADER)) + " header lines, " +
                          (log.find("xfer: resumed").empty() ? std::string("no resume") : "\"" + log.find("xfer: resumed") + "\""), &log);
-  // ai: the file in (the camera stopped for it, its TOIs let go): started again, made again for 2:1 and back, a new
-  // ai: transfer of it each time (not verified, the one take), then the file whole again on 1:1, its own take
+  // ai: the file in (the camera stopped for it, its TOIs and description let go): started again and made again for
+  // ai: 2:1, where nothing reads: no transfer opened, the stats the first take (verified, the one take); then back on
+  // ai: 1:1 the file whole again from the light, its own take
   if (!begin(*s, spec, fw, fh, why)) return r.fail(c, "the file in, a start again: " + why, &log);
-  for (const char* lay : {"2:1", "1:1"}) {
-    if (!done(s->reconfigure("cpu", lay), why)) return r.fail(c, std::string("the file in, to ") + lay + ": " + why, &log);
+  if (!done(s->reconfigure("cpu", "2:1"), why)) return r.fail(c, std::string("the file in, to 2:1: ") + why, &log);
+  {
     const json f = sub(statsOf(*s), "file");
-    if (f.value("verified", false) || keptCount(data) != 1)
-      return r.fail(c, std::string("the file in, after the reconfigure to ") + lay + ": " + std::to_string(keptCount(data)) + " takes in kept/ (one: the second not yet whole), the stats' file " + f.dump() + " (a new transfer, not verified)", &log);
+    if (!f.value("verified", false) || keptCount(data) != 1 || log.count(HEADER) != 1)
+      return r.fail(c, "the file in, started again and made again for 2:1 (nothing read): " + std::to_string(keptCount(data)) + " takes in kept/, " +
+                           std::to_string(log.count(HEADER)) + " header lines, the stats' file " + f.dump() + " (want the first take, verified: no transfer opened without a header from the light)", &log);
   }
+  if (!done(s->reconfigure("cpu", "1:1"), why)) return r.fail(c, std::string("the file in, to 1:1: ") + why, &log);
   const auto t2 = Clock::now();
   while (since(t2) < 60 && keptCount(data) < 2) sleepMs(100);
   const double again = since(t2);

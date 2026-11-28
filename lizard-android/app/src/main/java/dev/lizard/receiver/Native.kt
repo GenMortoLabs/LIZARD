@@ -30,10 +30,10 @@ object Native {
     @JvmStatic external fun txColours(h: Long, ink: Int, paper: Int)
     @JvmStatic external fun txError(): String
     @JvmStatic external fun txBytes(h: Long): Long
-    @JvmStatic external fun txConfigure(h: Long, subch: Int, span: Int, fps: Int, threads: Int, painter: Int, assets: String, codes: Int, gap: Int, vsynced: Boolean, vsync: Boolean): String
+    @JvmStatic external fun txConfigure(h: Long, subch: Int, span: Int, fps: Int, threads: Int, painter: Int, assets: String, codes: Int, gap: Int, vsynced: Boolean, vsync: Boolean, shares: IntArray?): String
     @JvmStatic external fun txPrepare(h: Long, assets: String): String
     // ai: Refresh: a new block of the rates 6/7, 3/4, 2/3, 1/2 every a, b, c, d frames (1 to REFRESH_MAX, 30), from the next frame
-    @JvmStatic external fun txRefresh(h: Long, a: Int, b: Int, c: Int, d: Int)
+    @JvmStatic external fun txRefresh(h: Long, e: Int, g: Int, a: Int, b: Int, c: Int, d: Int)
     @JvmStatic external fun txSeed(h: Long, seed: Int): Boolean
     // ai: the blocks a frame of subch sub-channels carries (the default senders' layout, src/lizard_phy.h lizard_blocks_for)
     @JvmStatic external fun blocksFor(subch: Int): Int

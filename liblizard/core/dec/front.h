@@ -7,6 +7,7 @@
 #pragma once
 #include "setup.h"
 extern "C" {
+#include "fmt.h"
 #include "xfer.h"
 }
 #include "develop.h"
@@ -127,9 +128,9 @@ struct FrameOut {
   int config = 0;   // ai: the configuration's first word decoded at (version << 24 | the 6/7 count << 16 | the 3/4 << 8 | the 2/3), 0 none
   struct { float found = 0, ring = -1; std::array<float, 8> corners{}; } finder;
   bool hasWord = false;
-  // ai: the frame's own word (src/fmt.h): its version and count, its 6/7, 3/4, 2/3 and 1/2 blocks, and the sender's clock
+  // ai: the frame's own word (src/fmt.h): its version and count, its 8-PSK 3/4, 6/7, 3/4, 2/3 and 1/2 blocks, and the sender's clock
   // ai: (fps 0 to 240, 0 a still; delay 1 to 30, its places' largest)
-  struct { int version = 0, count[4] = {0, 0, 0, 0}, fps = 0, delay = 0; } word;
+  struct { int version = 0, count[OB_TIERS] = {}, fps = 0, delay = 0; } word;
   int anchors = 0;   // ai: result word 31: the anchors ANCH_FIT found on the frame (0: the frame not found)
   std::vector<uint32_t> counts;       // ai: COUNTERS a frame
   std::vector<uint32_t> backCounts;   // ai: the back half's COUNTS a frame
@@ -204,7 +205,8 @@ class FrontHalf {
  public:
   // ai: variant: from variantsFor(); B auto always (the receiver's); budget: device memory the decoder may hold
   // ai: (the web's is maxBufferSize; here a share of the device's own memory, Decoder chooses).
-  static std::unique_ptr<FrontHalf> create(wg::Device& d, ReadFile read, const std::string& variant, double budget, std::function<void(const std::string&)> log = nullptr);
+  // ai: smart: the LDPC's learned stops (Smart decoding, Setup::load), else every code's decodes to the cap
+  static std::unique_ptr<FrontHalf> create(wg::Device& d, ReadFile read, const std::string& variant, double budget, std::function<void(const std::string&)> log = nullptr, bool smart = true);
 
   wg::Device& dev;
   std::unique_ptr<Setup> S;

@@ -3,18 +3,18 @@
 // its code's systematic codeword (the data bits, zeros past the 480 B where the code holds more (the 6/7 code's last
 // 128), then the m parity bits: the IRA accumulator, a prefix XOR over the checks in check order, a lane ceil(m / 128) of
 // them), its data slots (slot i the codeword bit its code's bit map names, XOR the whitening at its frame coefficient's
-// slot), and into SD each data coefficient's two bits (the QPSK's signs: 1 for -a), data coefficient dc's at bits 2 (dc
-// mod 16) of word dc / 16 from the symbol's r dims.y: a block's data coefficients start on a word and fill whole words
-// (every code's slots a block a multiple of 32), so each word has one writer. IROWS makes the disc's coefficients from
+// slot), and into SD each data coefficient's four bits (its point's signs and magnitudes, below), data coefficient
+// dc's at bits 4 (dc mod 8) of word dc / 8 from the symbol's r dims.y: a QPSK tier's blocks fill whole words; an 8-PSK
+// block's 1,707 coefficients do not, so a word two blocks share is ORed in. IROWS makes the disc's coefficients from
 // them (../send_irows.slang: the pilots and the padding there too), so no coefficient is scattered onto the disc (on the
 // S26 the disc's scattered stores were 0.5 of the paint's 0.67 ms a frame at two codes of 1,024 sub-channels,
 // 2026-11-24). A block's
-// code and first data slot come from its tier (src/lizard_phy.h lizard_tiers_for: 6/7 blocks of 4480 slots, 3/4 of
-// 5120, 2/3 of 5760, 1/2 of 7680, packed from the frame's first data slot, the lowest frequencies, out), the codes'
+// code and first data slot come from its tier (src/lizard_phy.h lizard_tiers_for: 8-PSK 3/4 blocks of 3414 slots, 6/7 of
+// 4480, 3/4 of 5120, 2/3 of 5760, 1/2 of 7680, packed from the frame's first data slot, the lowest frequencies, out), the codes'
 // shapes and tables from TAB, so the shader holds no code of its own.
 // Bindings: BLOCKS (ro, 120 words a block, block b of symbol r at (r blocks + b) 120), TAB (ro, core/tx/send_tables.cpp
 // SendConsts: word 0 the whitening's offset, then 16 words a code at 16 + 16 c, (n, k, m, z, mb, rows, lay, perm, slots,
-// nt): its block's slots, its block rows' first entries, its entries (col | shift << 16), its bit map two slots a word;
+// nt, bits): its block's slots, its block rows' first entries, its entries (col | shift << 16), its bit map two slots a word;
 // the whitening a bit a frame slot), SD (rw, the data coefficients' bits), P (uniform, core/tx/send_plan.h P_SIZES .. P_WORDS):
 // sizes[0] = (blocks, 0, the data slots the blocks take, the coefficients the frame holds, 320 a sub-channel), sizes[1
 // + c] = (first block, first data slot, blocks, 0) of code c in CODES' order (0 blocks: a code the format has none of),
@@ -31,12 +31,13 @@
 // CRC64_CHUNKS (lib/crc64.slang).
 [[vk::binding(0, 0)]] StructuredBuffer<uint> BLOCKS;
 [[vk::binding(1, 0)]] StructuredBuffer<uint> TAB;
-[[vk::binding(2, 0)]] RWStructuredBuffer<uint> SD;
+[[vk::binding(2, 0)]] RWStructuredBuffer<Atomic<uint>> SD;
 struct ParamsBlock { uint4 sizes[SLOT_COUNT]; uint4 dims; uint4 pw[PW_VECS]; };
 [[vk::binding(3, 0)]] ConstantBuffer<ParamsBlock> P;
 static const uint KNOWN = PAINT_KNOWN;
 static const uint TH = 128u;
-groupshared uint packw[120];
+static const uint BLOCK_WORDS = CRC64_CHUNKS + 2u;
+groupshared uint packw[BLOCK_WORDS];
 groupshared Atomic<uint> crcw[2];
 groupshared Atomic<uint> cw[CW_WORDS];
 groupshared uint scan[128];
@@ -88,7 +89,7 @@ uint cwBit(uint j) { return (cw[j >> 5u].load() >> (j & 31u)) & 1u; }
 uint white(uint s) { return (TAB[TAB[0] + (s >> 5u)] >> (s & 31u)) & 1u; }
 // data coefficient dc's coefficient in the frame: past each sub-channel's count pilot (0) and reference (PB_REF)
 // (src/lizard_phy.c pb_fcoef)
-uint fcoef(uint dc) { uint j = dc / DCOEF; uint r = dc - DCOEF * j; return 320u * j + (r < PB_REF - 1u ? 1u + r : 2u + r); }
+uint fcoef(uint dc) { uint j = dc / DCOEF; uint r = dc - DCOEF * j; return SUBC * j + (r < PB_REF - 1u ? 1u + r : 2u + r); }
 #define CRC_PW P.pw
 #include "lib/crc64.slang"
 [numthreads(128, 1, 1)]
@@ -116,9 +117,9 @@ void main(uint3 wg : SV_GroupID, uint i : SV_GroupIndex) {
   uint slots = TAB[h + 8u];
   uint slot0 = tt.y + (b - tt.x) * slots;
   uint cpl = (m + TH - 1u) / TH;
-  // The payload from BLOCKS: bytes 0 to 471 in words 0 to 117; its CRC-64 big-endian in words 118 and 119 (bytes 472
-  // to 479).
-  uint base = (r * P.sizes[0].x + b) * 120u;
+  // The payload from BLOCKS: bytes 0 to 375 in words 0 to 93 (CRC64_CHUNKS); its CRC-64 big-endian in words 94 and 95
+  // (bytes 376 to 383).
+  uint base = (r * P.sizes[0].x + b) * BLOCK_WORDS;
   if ((P.dims.w >> 31u) != 0u) {
     // the test stream: the payload made here from the id BLOCKS holds packed (three words a block, the block's 12-byte
     // id), the block's words the id's three, then the stream's from word 3 (word w: stream bytes 4 w - 12 to 4 w - 9)
@@ -191,18 +192,51 @@ void main(uint3 wg : SV_GroupID, uint i : SV_GroupIndex) {
     }
   }
   GroupMemoryBarrierWithGroupSync();
-  // The block's data coefficients' bits, a word of 16 a lane: data slots 2 cc and 2 cc + 1 of data coefficient cc (one
-  // bit map word the pair, each entry a codeword bit, the never-sent ones already skipped: core/dec/codes.h
-  // sentBit), each XOR the whitening at its frame coefficient's slots.
-  uint sdBase = r * P.dims.y + slot0 / 32u;
-  for (uint w = i; w < slots / 32u; w = w + TH) {
+  // The block's data coefficients, a word of 8 a lane, 4 bits each (bit 0 the real part's sign, 1 the imaginary's, 1
+  // for -; bits 2 and 3 the point's magnitudes: 1 QPSK's (a, a), 0 (1, 0), 2 (0, 1)), each sign XOR the whitening at its
+  // frame coefficient's slots. A QPSK coefficient cc: the bit map's codeword bits at its slots 2 cc and 2 cc + 1 (the
+  // never-sent ones already skipped: core/dec/codes.h sentBit). An 8-PSK coefficient s (the code's bits 3, TAB h + 10):
+  // its slots 3 s to 3 s + 2's bits as a Gray label, MSB first (0 past nt), its point k (the label's inverse Gray code)
+  // at angle 2 pi k / 8 (src/lizard_phy.c psk8_out). A word the block fills whole is stored; one it shares with the
+  // block beside it (an 8-PSK tier's coefficients no multiple of 8) is ORed in (SD cleared before: gpu_painter.cpp).
+  uint bits3 = TAB[h + 10u];
+  uint nt = TAB[h + 9u];
+  uint c0 = slot0 / 2u;
+  uint nc = slots / 2u;
+  uint w0 = c0 / 8u;
+  uint w1 = (c0 + nc + 7u) / 8u;
+  uint sdBase = r * P.dims.y;
+  for (uint w = w0 + i; w < w1; w = w + TH) {
     uint word = 0u;
-    for (uint t = 0u; t < 16u; t = t + 1u) {
-      uint cc = 16u * w + t;
-      uint pe = TAB[permAt + cc];
-      uint fc = fcoef(slot0 / 2u + cc);
-      word = word | ((cwBit(pe & 0xffffu) ^ white(2u * fc)) << (2u * t)) | ((cwBit(pe >> 16u) ^ white(2u * fc + 1u)) << (2u * t + 1u));
+    for (uint t = 0u; t < 8u; t = t + 1u) {
+      uint dc = 8u * w + t;
+      if (dc < c0 || dc >= c0 + nc) { continue; }
+      uint cc = dc - c0;
+      uint fc = fcoef(dc);
+      uint sr = 0u;
+      uint si = 0u;
+      uint mag = 1u;
+      if (bits3 == 3u) {
+        uint lab = 0u;
+        for (uint j = 0u; j < 3u; j = j + 1u) {
+          uint q = 3u * cc + j;
+          uint pe = q < nt ? (TAB[permAt + (q >> 1u)] >> (16u * (q & 1u))) & 0xffffu : 0u;
+          lab = (lab << 1u) | (q < nt ? cwBit(pe) : 0u);
+        }
+        uint kk = lab ^ (lab >> 1u) ^ (lab >> 2u);
+        mag = (kk & 3u) == 0u ? 0u : ((kk & 3u) == 2u ? 2u : 1u);
+        sr = (kk >= 3u && kk <= 5u) ? 1u : 0u;
+        si = kk >= 5u ? 1u : 0u;
+      } else {
+        uint pe = TAB[permAt + cc];
+        sr = cwBit(pe & 0xffffu);
+        si = cwBit(pe >> 16u);
+      }
+      sr = sr ^ white(2u * fc);
+      si = si ^ white(2u * fc + 1u);
+      word = word | ((sr | (si << 1u) | (mag << 2u)) << (4u * t));
     }
-    SD[sdBase + w] = word;
+    if (8u * w >= c0 && 8u * w + 8u <= c0 + nc) { SD[sdBase + w].store(word); }
+    else { SD[sdBase + w].or(word); }
   }
 }

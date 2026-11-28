@@ -81,7 +81,7 @@ for (const codes of [1, 2]) for (const every of [[1, 2, 3, 4], [2, 3, 4, 4]]) fo
 // ai: blocks holds nothing
 {
   const r = new Refresh(), take = (m) => new Float64Array(m);
-  r.setEvery([4, 4, 4, 4]); r.setFormat(480, blocksFor(480));
+  r.setEvery([4, 4, 4, 4, 4, 4]); r.setFormat(480, blocksFor(480));
   const T = blocksFor(480);
   r.next(0, T, take);
   check(r.next(1, T, take).m === 0, "every 4: the frame after the first all held");
@@ -96,9 +96,9 @@ for (const codes of [1, 2]) for (const every of [[1, 2, 3, 4], [2, 3, 4, 4]]) fo
 }
 
 // ai: 5. bounds and the real layouts
-check(REFRESH_MAX === 30 && everyOf([0, REFRESH_MAX + 7, "3", NaN]).join() === `1,${REFRESH_MAX},3,1` && everyOf([30, 13, 1, 2]).join() === "30,13,1,2" && everyOf(undefined).join() === "1,1,1,1", `everyOf ${everyOf([0, REFRESH_MAX + 7, "3", NaN]).join()}, REFRESH_MAX ${REFRESH_MAX}`);
+check(REFRESH_MAX === 30 && everyOf([0, REFRESH_MAX + 7, "3", NaN]).join() === `1,${REFRESH_MAX},3,1,1,1` && everyOf([30, 13, 1, 2, 4, 5]).join() === "30,13,1,2,4,5" && everyOf(undefined).join() === "1,1,1,1,1,1", `everyOf ${everyOf([0, REFRESH_MAX + 7, "3", NaN]).join()}, REFRESH_MAX ${REFRESH_MAX}`);
 {
-  const every = [2, 3, 5, 7], byRate = { 6: 2, 4: 3, 3: 5, 2: 7 };
+  const every = [2, 3, 5, 7, 11, 13], byRate = { 15: 2, 13: 3, 6: 5, 4: 7, 3: 11, 2: 13 };
   let bad = 0, n = 0;
   for (let i = 0; i < VERSIONS.length; i += 5) {
     const subch = VERSIONS[i], tiers = tiersFor(subch), places = refreshPlaces(subch, blocksFor(subch), every);
@@ -108,7 +108,7 @@ check(REFRESH_MAX === 30 && everyOf([0, REFRESH_MAX + 7, "3", NaN]).join() === `
     const want = tiers.map(([rate, k]) => [byRate[rate], k]);
     if (!places || runs.join() !== want.join()) { bad++; console.log(`     ${subch} sub-channels: ${runs.join(" ")} against ${want.join(" ")}`); }
   }
-  check(bad === 0, `refreshPlaces over ${n} formats, every fifth from ${VERSIONS[0]} sub-channels: each place its tier's delay, the tiers' counts in order from 6/7 out (${bad} wrong)`);
+  check(bad === 0, `refreshPlaces over ${n} formats, every fifth from ${VERSIONS[0]} sub-channels: each place its tier's delay, the tiers' counts in order from the 8-PSK 4/5 out (${bad} wrong)`);
   check(refreshPlaces(480, blocksFor(480) + 1, every) === null && refreshPlaces(17, 4, every) === null, "refreshPlaces refuses a count its layout does not lay and a count that is no format");
 }
 

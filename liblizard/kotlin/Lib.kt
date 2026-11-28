@@ -17,6 +17,7 @@ import java.io.OutputStream
 internal object LibNative {
     @JvmStatic external fun loaded(): Boolean
     @JvmStatic external fun consts(): IntArray
+    @JvmStatic external fun tiers(blocks: Int, qpsk: Boolean, share: IntArray?): IntArray?
     @JvmStatic external fun bundleMake(paths: Array<String>, dirs: BooleanArray, sizes: LongArray, mtimes: DoubleArray, now: Double, info: LongArray): Long
     @JvmStatic external fun bundleName(h: Long): String
     @JvmStatic external fun bundleEntry(h: Long, e: Int, out: LongArray): ByteArray
@@ -28,8 +29,8 @@ internal object LibNative {
     @JvmStatic external fun untarEntry(h: Long, out: LongArray): String
 }
 
-// ai: The format's numbers (lizard.h, read from the C once): a size (a version) is 1 to 67 of 16 sub-channels each
-// ai: (16 to 1,072 sub-channels), the senders' size unless one is chosen 30 (480 sub-channels); a block carries 460 bytes; the rings are
+// ai: The format's numbers (lizard.h, read from the C once): a size (a version) is 1 to 72 of 16 sub-channels each
+// ai: (16 to 1,152 sub-channels), the senders' size unless one is chosen 30 (480 sub-channels); a block carries 364 bytes; the rings are
 // ai: indices into RINGS (their cells a side: 64, 128, 256), RING_DEFAULT the senders' (the 128); QUIET the margin the
 // ai: codec paints round a symbol, modules; span(r) the picture's modules a side (2 x the ring's cells), modules(r) the
 // ai: symbol's (the span and the border), its margin not counted.
@@ -47,6 +48,14 @@ object Ladder {
     fun span(ring: Int = RING_DEFAULT) = 2 * RINGS[ring]
     fun modules(ring: Int = RING_DEFAULT) = c[9 + c[7] + ring]
     internal val TAR_END get() = c[9 + 2 * c[7]]   // ai: the archive's end, its two zero blocks' bytes
+    // ai: the default senders' shares, six thousandths of the slots (liz_tiers_default: the targets liz_tiers_for rounds)
+    val SHARES_DEFAULT: IntArray by lazy { c.copyOfRange(10 + 2 * c[7], 16 + 2 * c[7]) }
+    // ai: the layout of a size by tier, from the inside out (8-PSK 4/5, 8-PSK 2/3, 6/7, 3/4, 2/3, 1/2): the default
+    // ai: senders' (lizard.h liz_tiers_for), or at a sender's own shares (`share`, six thousandths of the slots:
+    // ai: liz_tiers_share); each tier's blocks and the slots a block of it takes; null for what the C refuses
+    class Tiers(val counts: IntArray, val slots: IntArray) { val blocks get() = counts.sum() }
+    fun tiersFor(blocks: Int, qpsk: Boolean = false, share: IntArray? = null): Tiers? =
+        LibNative.tiers(blocks, qpsk, share)?.let { Tiers(it.copyOfRange(0, 6), it.copyOfRange(6, 12)) }
 }
 
 // ai: a bundle (several files or a folder sent as one tar, Bundle's <name>.tar) told by its name: the description carries

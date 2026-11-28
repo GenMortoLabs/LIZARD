@@ -22,12 +22,12 @@ extern "C" {
 namespace lizard {
 
 namespace {
-constexpr uint32_t T = XFER_PAYLOAD, SB = 480;
+constexpr uint32_t T = XFER_PAYLOAD, SB = send::BLOCK_BYTES;
 // ai: the upload slots: a source block's symbols each, the workers waiting for one while the recording thread copies
 constexpr uint32_t SLOTS = 4;
 // ai: TAB's layout (send_plan.h)
 constexpr uint32_t TAB_DEG = send::TAB_DEG, TAB_PLANS = send::TAB_PLANS, TAB_PLAN = send::TAB_PLAN;
-// ai: the self-test's source block (K 218 at 460 B) and its ESIs past the first source symbols
+// ai: the self-test's source block (K 275 at 364 B) and its ESIs past the first source symbols
 constexpr size_t SELF_BYTES = 100000;
 std::string mb(uint64_t b) { return std::to_string((b + (1u << 19)) >> 20); }
 // ai: TAB: RFC 6330's tables and each plan's K, K', J, W, P, P1
@@ -45,7 +45,7 @@ std::vector<uint32_t> tabOf(const std::vector<rq_par_t>& plans) {
   }
   return tab;
 }
-// ai: a solved source block's symbols at SYM's stride (480 B, the 460 zero padded)
+// ai: a solved source block's symbols at SYM's stride (384 B, the 364 zero padded)
 void spread(const uint8_t* C, uint32_t L, uint8_t* out) {
   for (uint32_t i = 0; i < L; i++) {
     std::memcpy(out + size_t{i} * SB, C + size_t{i} * T, T);

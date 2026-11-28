@@ -37,8 +37,8 @@ static int send(const char *assets, const char *painter, const char *device) {
   }
   /* ai: Refresh's bounds: 0 and LIZ_REFRESH_MAX + 1 refused, a delay a place for another count of places refused; every
    * ai: picture (1, the default) taken by rate and by place */
-  const int zero[4] = {1, 1, 1, 0}, past[4] = {1, 1, 1, LIZ_REFRESH_MAX + 1}, plain[4] = {1, 1, 1, 1};
-  const int places = liz_blocks_for(f.blocks);
+  const int zero[LIZ_TIERS] = {1, 1, 1, 1, 1, 0}, past[LIZ_TIERS] = {1, 1, 1, 1, 1, LIZ_REFRESH_MAX + 1}, plain[LIZ_TIERS] = {1, 1, 1, 1, 1, 1};
+  const int places = liz_blocks_for(f.blocks, f.qpsk);
   int *each = malloc(((size_t)places + 1) * sizeof(int));
   for (int b = 0; b <= places; b++) each[b] = 1;
   if (liz_sender_refresh(snd, zero) == LIZ_OK || liz_sender_refresh(snd, past) == LIZ_OK || liz_sender_refresh(snd, plain) != LIZ_OK ||
@@ -46,11 +46,12 @@ static int send(const char *assets, const char *painter, const char *device) {
     printf("FAIL refresh: %s\n", liz_last_error()); return 1;
   }
   free(each);
-  /* ai: the block places: the first a 6/7 block at slot 0, the places packed in order, every one inside the format */
+  /* ai: the block places: the first an 8-PSK 2/3 block at slot 0 (the default senders' put no 8-PSK 4/5 block, tier 0),
+   * ai: the places packed in order, the last a 1/2 block, every one inside the format */
   liz_block_place p0, pl;
-  if (liz_block_place_of(f.blocks, 0, &p0) != LIZ_OK || p0.rate != 0 || p0.first_slot != 0 || p0.first_subch != 0 ||
-      liz_block_place_of(f.blocks, places - 1, &pl) != LIZ_OK || pl.rate != 3 || pl.last_subch >= 16 * f.blocks ||
-      liz_block_place_of(f.blocks, places, &pl) == LIZ_OK) { printf("FAIL block place: %s\n", liz_last_error()); return 1; }
+  if (liz_block_place_of(f.blocks, f.qpsk, 0, &p0) != LIZ_OK || p0.rate != 1 || p0.first_slot != 0 || p0.first_subch != 0 ||
+      liz_block_place_of(f.blocks, f.qpsk, places - 1, &pl) != LIZ_OK || pl.rate != LIZ_TIERS - 1 || pl.last_subch >= 16 * f.blocks ||
+      liz_block_place_of(f.blocks, f.qpsk, places, &pl) == LIZ_OK) { printf("FAIL block place: %s\n", liz_last_error()); return 1; }
   liz_geometry g;
   liz_sender_geometry(snd, &g);
   liz_decoder *d = liz_decoder_new(0);

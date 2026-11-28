@@ -1,7 +1,7 @@
 /* ai: liblizard: the LIZARD code as a library (2026-10-03): the C (NEON on arm64) and the GPU through Vulkan (Metal on macOS) behind one
  * ai: portable API, with no UI. A luminance-only animated barcode: a frame is a grey picture whose FFT
- * ai: coefficients carry blocks of 472 bytes (a 12-byte id: its source block and symbol in 40 bits, then its object's
- * ai: 48-bit TOI and a reserved byte; and 460 of payload, each block under a CRC-64), inside a
+ * ai: coefficients carry blocks of 376 bytes (a 12-byte id: its source block and symbol in 40 bits, then its object's
+ * ai: 48-bit TOI and a reserved byte; and 364 of payload, each block under a CRC-64), inside a
  * ai: border that says what is inside; a file goes as a fountain-coded transfer verified by its BLAKE3 root.
  * ai:
  * ai: Layers, each usable alone:
@@ -61,18 +61,19 @@ enum {
 };
 
 enum {
-  LIZ_BLOCK = 472,         /* ai: a block: the id and the payload (the codec adds its CRC-64, 8 bytes) */
+  LIZ_BLOCK = 376,         /* ai: a block: the id and the payload (the codec adds its CRC-64, 8 bytes) */
   LIZ_ID_BYTES = 12,       /* ai: the id, 96 bits: bytes 0 to 4 its 16-bit source block over its 24-bit symbol, 5 to 10 the
                             * ai: object's 48-bit TOI, both little-endian, byte 11 reserved (0) (src/xfer.h) */
-  LIZ_PAYLOAD = 460,
+  LIZ_PAYLOAD = 364,
   LIZ_MIN_BLOCKS = 1,      /* ai: the smallest format's size (16 sub-channels, two blocks a symbol) */
-  LIZ_MAX_BLOCKS = 67,     /* ai: the largest size (1,072 sub-channels), the word's last version (src/fmt.h OB_FMT_VERSION_MAX) */
+  LIZ_MAX_BLOCKS = 72,     /* ai: the largest size (1,152 sub-channels), the word's last version (src/fmt.h OB_FMT_VERSION_MAX) */
   LIZ_RINGS = 3,           /* ai: the borders: rings of 64, 128 or 256 cells a side */
   LIZ_RING_DEFAULT = -1,   /* ai: the senders' default ring, the 128 */
   LIZ_GAP_MODULES = 12,    /* ai: two codes side by side are this many modules apart */
   LIZ_QUIET = 2,           /* ai: the margin painted round a symbol, in modules */
   LIZ_STEP = 16,           /* ai: the sub-channels a size: a symbol of b blocks has 16 b sub-channels, its word's version b */
-  LIZ_BLOCKS_DEFAULT = 30  /* ai: the senders' size unless one is chosen (480 sub-channels) */
+  LIZ_BLOCKS_DEFAULT = 30, /* ai: the senders' size unless one is chosen (480 sub-channels) */
+  LIZ_TIERS = 6            /* ai: the code rates a frame's blocks take, inner first: 8-PSK 4/5, 8-PSK 2/3, then QPSK 6/7, 3/4, 2/3, 1/2 */
 };
 
 typedef enum {
@@ -84,16 +85,18 @@ typedef enum {
 
 /* ---- 1. format arithmetic ---------------------------------------------------------------------------------------- */
 
-/* ai: blocks: the format's size, 1 to 67 (16 to 1,072 sub-channels: 16 x blocks), the version its word
- * ai: names; a symbol of it carries liz_blocks_for(blocks) blocks, the code's rate following the frequency (6/7 on its
- * ai: lowest frequencies, then 3/4 and 2/3, 1/2 on its highest: 52 at 432 sub-channels); ring: 0 to LIZ_RINGS - 1 (the 64,
+/* ai: blocks: the format's size, 1 to 72 (16 to 1,152 sub-channels: 16 x blocks), the version its word
+ * ai: names; a symbol of it carries liz_blocks_for(blocks, qpsk) blocks, the code's rate following the frequency (8-PSK
+ * ai: 4/5 and 2/3 on its lowest frequencies, then QPSK 6/7, 3/4 and 2/3, 1/2 on its highest); ring: 0 to LIZ_RINGS - 1 (the 64,
  * ai: 128 and 256 rings, the code's name: LIZARD-64, -128, -256) or LIZ_RING_DEFAULT;
  * ai: fps: 1 to 240, the pictures a second the sender paints, which every frame's word states with its places' largest
  * ai: Refresh delay (src/fmt.h);
  * ai: codes: 1, or 2 symbols side by side (one format, one
- * ai: word, the frame's blocks split between them, the first code the first ones). */
+ * ai: word, the frame's blocks split between them, the first code the first ones);
+ * ai: qpsk: 0 (the default) the default senders' layout with its 8-PSK tiers, 1 QPSK alone (a sender's downgrade: fewer
+ * ai: blocks, a cheaper decode); every receiver reads either from the frame's word. */
 typedef struct {
-  int blocks, ring, fps, codes;
+  int blocks, ring, fps, codes, qpsk;
 } liz_format;
 
 /* ai: What a format paints. n: the picture's samples a side; span: the picture's modules a side (2 x the ring's
@@ -119,20 +122,36 @@ LIZ_API double liz_room_for(int blocks, int ring);
  * ai: of range. */
 LIZ_API double liz_radius_for(int blocks);
 LIZ_API double liz_camera_for(int blocks, int ring);
-/* ai: The blocks a symbol of a format's size (blocks, 1 to 67) carries: the default senders' layout's count; 0 outside. */
-LIZ_API int liz_blocks_for(int blocks);
-/* ai: Where block b (0 to liz_blocks_for(blocks) - 1) of a symbol of a format's size lies: its code rate (0 6/7, 1 3/4,
- * ai: 2 2/3, 3 1/2), its first data slot and its slots (636 data slots a sub-channel, its other two coefficients the
+/* ai: The blocks a symbol of a format's size (blocks, 1 to 72) carries: the default senders' layout's count (qpsk as
+ * ai: liz_format's); 0 outside. */
+LIZ_API int liz_blocks_for(int blocks, int qpsk);
+/* ai: The default senders' layout of a format's size (blocks, 1 to 72; qpsk as liz_format's) by tier, from the inside
+ * ai: out (8-PSK 4/5, 8-PSK 2/3, 6/7, 3/4, 2/3, 1/2): counts[t] its blocks, slots[t] the slots a block of it takes (the
+ * ai: symbol's slots 640 a sub-channel, filled exactly: the counts times the slots sum to 640 x 16 x blocks); the blocks
+ * ai: a symbol carries (liz_blocks_for), or LIZ_E_ARG. */
+LIZ_API int liz_tiers_for(int blocks, int qpsk, int counts[6], int slots[6]);
+/* ai: The same at a sender's own shares: share[t] thousandths of the slots a tier (the same order; each 0 to
+ * ai: LIZ_SHARE_ONE, a tier at 0 none where the others fill the frame; shares summing under LIZ_SHARE_ONE read as
+ * ai: their proportions, as if scaled to it), each rounded to whole blocks and the rest filled by the 6/7 where it has a share, else by the
+ * ai: largest (an exact fill: the word states the counts, no receiver derives them). LIZ_E_ARG for a size or a share out
+ * ai: of range. */
+LIZ_API int liz_tiers_share(int blocks, const int share[6], int counts[6], int slots[6]);
+enum { LIZ_SHARE_ONE = 1000 };   /* ai: a share's whole: liz_tiers_share's and liz_tiers_default's are thousandths of the slots */
+/* ai: The default senders' shares, the targets liz_tiers_for rounds (share[t] thousandths of the slots a tier, the same
+ * ai: order, thousandths summing to LIZ_SHARE_ONE: the 6/7 the rest); liz_tiers_share at these gives liz_tiers_for's layout at every size. */
+LIZ_API void liz_tiers_default(int share[6]);
+/* ai: Where block b (0 to liz_blocks_for(blocks, qpsk) - 1) of a symbol of a format's size lies: its code rate's tier
+ * ai: (0 8-PSK 4/5, 1 8-PSK 2/3, 2 6/7, 3 3/4, 4 2/3, 5 1/2), its first data slot and its slots (640 data slots a sub-channel, its other two coefficients the
  * ai: pilots; the lowest frequencies first, the blocks packed from data slot 0 inner rates first), and the first and last
  * ai: sub-channel it spans. A block changes whole or not at all (one codeword), so a schedule is a block's, not a
  * ai: sub-channel's. */
 typedef struct {
   int rate, first_slot, slots, first_subch, last_subch;
 } liz_block_place;
-LIZ_API int liz_block_place_of(int blocks, int b, liz_block_place *out);
+LIZ_API int liz_block_place_of(int blocks, int qpsk, int b, liz_block_place *out);
 /* ai: The largest size (blocks) a symbol may have, at most top_blocks, for codes symbols in a room of w x h display
  * ai: pixels (the web sender's pickVersion: each symbol's room is the width over codes and the gaps, against the
- * ai: height); at least LIZ_MIN_BLOCKS; top_blocks 1 to 67. */
+ * ai: height); at least LIZ_MIN_BLOCKS; top_blocks 1 to 72. */
 LIZ_API int liz_pick(double w, double h, int codes, int ring, int top_blocks);
 
 /* ---- 2. the per-frame codec -------------------------------------------------------------------------------------- */
@@ -193,7 +212,7 @@ enum { LIZ_TX_COPY = 1, LIZ_TX_ZSTD = 2 };
 /* ai: A file: its bytes and its name as the session header carries it (a name past 255 bytes cut in its stem, its extension
  * ai: kept: src/xfer.h xfer_name_cut). Returns once the file is hashed; its source blocks are made by threads of
  * ai: its own behind it, the first frames carrying the session header alone until every source block is made (natively), so every
- * ai: source block starts the schedule level. The file's TOI is its content's (src/xfer.h xfer_toi_of); the session
+ * ai: source block starts the schedule level. The file's TOI is its description's (src/xfer.h xfer_toi_of); the session
  * ai: header's is drawn from the send's seed. */
 LIZ_API liz_tx *liz_tx_new(const uint8_t *data, size_t length, const char *name, int flags);
 /* ai: liz_tx_new in source blocks of 2^sb_log2 bytes (10 to 24) in place of xfer_sb_log2_for's for the length (16 MiB
@@ -220,6 +239,11 @@ LIZ_API void liz_tx_free(liz_tx *t);
  * ai: before the first frame (LIZ_E_STATE after), as liz_sender_seed. The test stream's TOI is drawn from it the same
  * ai: way as a session header's, so a seeded test stream paints the same blocks every time. */
 LIZ_API int liz_tx_seed(liz_tx *t, uint32_t seed);
+/* ai: The sender's name a send's description carries (UTF-8; at most 52 bytes, a longer one cut at a character's start;
+ * ai: NULL or "" none): what a receiver may show of who sends, no part of the file's TOI, so one file from senders of
+ * ai: other names is one transfer. Before the first frame (LIZ_E_STATE after); the test stream has no description
+ * ai: (LIZ_E_ARG). */
+LIZ_API int liz_tx_sender(liz_tx *t, const char *sender);
 /* ai: The next frame's n blocks (n x LIZ_BLOCK bytes): a frame asked for twice is two frames. Returns how many of
  * ai: them carry the file's data (the others its session header); LIZ_E_TOOBIG where a source block could
  * ai: not be made. */
@@ -422,17 +446,18 @@ LIZ_API const char *liz_sender_stats(liz_sender *s);
  * ai: every picture as ever, whatever each place's delay: no format change, a repeated block one a receiver has. From the
  * ai: next frame made. */
 enum { LIZ_REFRESH_MAX = 30 };
-/* ai: per code rate r (0 6/7, 1 3/4, 2 2/3, 3 1/2; liz_block_place's rate): every block of the rate; kept across
- * ai: configures */
-LIZ_API int liz_sender_refresh(liz_sender *s, const int every[4]);
+/* ai: per code rate's tier r (0 8-PSK 4/5, 1 8-PSK 2/3, 2 6/7, 3 3/4, 4 2/3, 5 1/2; liz_block_place's rate): every block of the
+ * ai: rate; kept across configures */
+LIZ_API int liz_sender_refresh(liz_sender *s, const int every[LIZ_TIERS]);
 /* ai: per block place b of the configured format's symbol, n = liz_blocks_for(the format's blocks), every code alike
  * ai: (LIZ_E_ARG for another count); a configure to a format of another block count ends it, each place its rate's again */
 LIZ_API int liz_sender_refresh_blocks(liz_sender *s, const int *every, int n);
 /* ai: The rule itself, for a sender of its own (the web's: liz_tx's ids, its own paint), the native sender's
- * ai: (core/tx/refresh.h). The places' delays of a format's `blocks` places from the four rates' (`every`: 6/7, 3/4, 2/3,
- * ai: 1/2, each held to 1 .. LIZ_REFRESH_MAX), laid by the default senders' layout (lizard_tiers_for: the tiers from the
- * ai: inside out): place[p] place p's. LIZ_E_ARG where subch is no format's or its layout lays other than `blocks`. */
-LIZ_API int liz_refresh_places(int subch, int blocks, const int every[4], int *place);
+ * ai: (core/tx/refresh.h). The places' delays of a format's `blocks` places from the six rates' (`every`: 8-PSK 4/5,
+ * ai: 8-PSK 2/3, 6/7, 3/4, 2/3, 1/2, each held to 1 .. LIZ_REFRESH_MAX), laid by the default senders' layout (lizard_tiers_for, qpsk
+ * ai: as liz_format's: the tiers from the inside out): place[p] place p's. LIZ_E_ARG where subch is no format's or its
+ * ai: layout lays other than `blocks`. */
+LIZ_API int liz_refresh_places(int subch, int qpsk, int blocks, const int every[LIZ_TIERS], int *place);
 /* ai: The frame painted seq-th of `total` blocks (codes x a symbol's `blocks` places, place[] their delays): held[t] 1
  * ai: where block t repeats the frame before's at its place (`before` nonzero: there is a frame before of the same
  * ai: blocks; the place's delay past 1 and seq no multiple of it), 0 where it takes a new block. The new blocks' count. */
@@ -526,6 +551,10 @@ LIZ_API void liz_session_batch_cap(liz_session *s, int frames);
  * ai: runs the lock and at most 60 captures a second (a faster mode runs at the fastest of its size and format at or under
  * ai: 60); off, every mode the camera lists runs as asked. */
 LIZ_API void liz_session_phase_lock(liz_session *s, int on);
+/* ai: Smart decoding, on (the default) or off: on, the LDPC's learned stop gives up on a block that will not clear; off,
+ * ai: the classical decode (the GPU's every block to its cap, the C's stall rule). A receiver in hand is made again at the
+ * ai: new setting (as liz_session_reconfigure), its transfer kept. A decoder's choice, nothing the format states. */
+LIZ_API void liz_session_smart_decoding(liz_session *s, int on);
 
 /* ai: The receiver's stats and the session's: phase ("idle", "starting", "loading", "on", "error") and why, the camera,
  * ai: live, asked, autoRan, kept {taken, root, error}, replays, the platform's fields (session.h stats). Never waits. */

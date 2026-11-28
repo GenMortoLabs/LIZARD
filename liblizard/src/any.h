@@ -22,12 +22,15 @@ typedef struct {
   int n;                   // the picture it was finished at, 0 none
   int builds;              // pictures built since the init (a caller timing its first frames)
   const lizard_t *last;     // the codec that finished it
+  int classic;             // ai: each codec's LDPC stop (lizard_t classic): set by lizard_any_classic, kept for codecs built later
 } lizard_any_t;
 
 // ai: a: zeroed, or a receiver to set up again. nmax: the largest picture it decodes (1536, the ladder's top, in every
 // ai: receiver since 2026-09-29; 1024 before). Returns the block bytes (472), or -1.
 int lizard_any_init(lizard_any_t *a, int nmax);
 void lizard_any_free(lizard_any_t *a);
+// ai: Smart decoding off (on 0): every codec's LDPC the classical stall rule (lizard_t classic), now and built later.
+void lizard_any_classic(lizard_any_t *a, int on);
 // ai: One frame. blocks and ok hold lizard_any_top(a) blocks. Returns the blocks decoded; a->which and a->n say what
 // ai: happened, res what the registration found.
 int lizard_any_frame(lizard_any_t *a, const uint8_t *img, int iw, int ih, float gamma, uint8_t *blocks, uint8_t *ok, ob_result_t *res);

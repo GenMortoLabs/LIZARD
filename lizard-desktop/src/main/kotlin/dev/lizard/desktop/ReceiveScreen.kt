@@ -18,7 +18,6 @@ import dev.lizard.ui.Access
 import dev.lizard.ui.Act
 import dev.lizard.ui.ChipChoice
 import dev.lizard.ui.focusSetting
-import dev.lizard.ui.Choice
 import dev.lizard.ui.Code
 import dev.lizard.ui.ColumnWidth
 import dev.lizard.ui.FoldKey
@@ -75,14 +74,13 @@ class DesktopFolds(private val app: App) : Folds {
 }
 
 // ai: The column's width on the desktop (2026-10-31: dragged as the phone's): the web's 20rem until its edge is dragged,
-// ai: kept in Prefs (sideDp), one width for Receive and Send; its rows of buttons never wider than the default's (2026-11-01).
+// ai: kept in Prefs (sideDp), one width for Receive and Send.
 // ai: One floor for both too (columnFloor, 2026-11-07), counting Send's Fullscreen (fullscreen).
 // ai: Its edge a sash (2026-11-01): pulled under half the floor it closes to the rail, out from the rail it opens; no
 // ai: collapse button.
 class DesktopColumn : ColumnWidth {
     override var dp by mutableStateOf(Prefs.sideDp)
     override var dragging by mutableStateOf(false)
-    override val stretch = false
     override val sash = true
     override val fullscreen = true
     override fun default(screen: Dp) = 320.dp
@@ -95,6 +93,8 @@ class DesktopColumn : ColumnWidth {
 // ai: Show in folder
 class DesktopReceive(private val app: App) : ReceiveHost {
     private val r get() = app.recv
+    // ai: Resolution's thumb while it is dragged (its index in the camera's sizes), the mode asked for at the release
+    private var resAt by mutableStateOf<Int?>(null)
     override val folds = app.folds
     override val width = app.column
     override val canPortrait = false
@@ -108,7 +108,7 @@ class DesktopReceive(private val app: App) : ReceiveHost {
     override val areaModifier get() = edgeModifier(app.full)
     override val line get() = r.line
     override val showStats get() = r.showStats
-    override val heat: Warn? = null
+    override val heat: Warn? get() = r.testHeat   // ai: none of the desktop's own (the hook's stand-in alone)
     override val note get() = r.driverNote.ifEmpty { r.fileNote }
     override fun clearNote() { if (r.driverNote.isNotEmpty()) r.driverNote = "" else r.fileNote = "" }
     override val running get() = r.running
@@ -156,8 +156,11 @@ class DesktopReceive(private val app: App) : ReceiveHost {
         // ai: GPU acceleration (2026-11-16; Decoder, GPU and CPU, before): On the GPU decoder, Off the C; with neither chosen the
         // ai: decoder is auto's and the one it runs on is shown
         decoder += ChipChoice("GPU acceleration", if (r.decoder == "auto") r.autoRan.ifEmpty { "GPU" }.lowercase() else r.decoder, listOf("gpu" to "On", "cpu" to "Off")) { r.chooseDecoder(it) }
-        // ai: the file camera's field says File (its files are the camera area's, ReceiveState.picks)
-        camera += Choice("Camera", r.driverFor?.id ?: if (r.fileCamera) "file:" else r.camera.ifEmpty { r.cameras.firstOrNull()?.id ?: "" }, r.cameraOptions, blank = "Camera", onOpen = { r.refreshCameras() }) { r.chooseCameraOption(it) }
+        // ai: the cameras as chips (2026-11-27, a menu before), the list read as they first
+        // ai: show (the menu read it as it opened); the file camera's chip File (its files are the camera area's,
+        // ai: ReceiveState.picks)
+        camera += ChipChoice("Camera", r.driverFor?.id ?: if (r.fileCamera) "file:" else r.camera.ifEmpty { r.cameras.firstOrNull()?.id ?: "" }, r.cameraOptions,
+            onShow = { r.refreshCameras() }) { r.chooseCameraOption(it) }
         if (r.usb?.installed == true) camera += Press(Act("Remove USB driver") { r.removeDriver() }, enabled = !r.driverBusy)
         // ai: a phone by its address (ReceiveState.askAddress): asked for, or the camera already one
         if (r.askAddress || r.typedPhone != null)
@@ -167,8 +170,15 @@ class DesktopReceive(private val app: App) : ReceiveHost {
         // ai: (cam/phone.cpp, upload.cpp), not a UVC device's modes, and for a file, whose one mode is its frames' size
         if (ci != null && m != null) {
             val own = !r.fixed && !r.played
+            // ai: Resolution a slider over the camera's sizes, smallest to largest (2026-11-27, a menu before: a spectrum is a
+            // ai: slider), its value the size under the thumb while it moves, the mode asked for at the release alone
+            // ai: (resAt: a camera's mode is a reopen, not a step a drag passes through)
             val sizes = ci.modes.distinctBy { it.size }.sortedBy { it.w.toLong() * it.h }
-            camera += greyedUnless(own, Choice("Resolution", m.size, sizes.map { it.size to "${it.w} x ${it.h}" }) { r.chooseRes(it) })
+            val at = resAt ?: sizes.indexOfFirst { it.size == m.size }.coerceAtLeast(0)
+            camera += greyedUnless(own && sizes.size > 1, Slide("Resolution", sizes.getOrNull(at)?.let { "${it.w} \u00d7 ${it.h}" } ?: "", at.toFloat(),
+                0f..maxOf(1, sizes.size - 1).toFloat(), maxOf(0, sizes.size - 2), done = {
+                    resAt?.let { i -> sizes.getOrNull(i)?.let { if (it.size != m.size) r.chooseRes(it.size) } }; resAt = null
+                }) { v -> resAt = v.roundToInt().coerceIn(0, sizes.size - 1) })
             // ai: the pixel formats at this size, greyed where there is no choice (a webcam's uncompressed one against its
             // ai: Motion-JPEG is one)
             val formats = ci.modes.filter { it.size == m.size }.map { it.format }.distinct()
@@ -194,10 +204,12 @@ class DesktopReceive(private val app: App) : ReceiveHost {
         ci?.control("exposure")?.let { camera += greyedUnless(!r.fixed, exposure(it)) }
         ci?.control("gain")?.let { camera += greyedUnless(!r.fixed, gain(it)) }
         // ai: the most frames a GPU launch takes: greyed for the C, which decodes a frame at a time
+        // ai: Smart decoding (2026-11-27): the LDPC's learned stop on either decoder, or off the classical decode
+        decoder += ChipChoice("Smart decoding", if (r.smartOn) "on" else "off", listOf("on" to "On", "off" to "Off")) { r.chooseSmart(it == "on") }
         decoder += greyedUnless(!r.cpu, Slide("Batch size", "${r.batch}", r.batch.toFloat(), 1f..32f, 30, done = { r.commitBatch() }) { r.chooseBatch(it.roundToInt()) })
-        // ai: Largest file (2026-11-15, the Files fold)
-        val files = listOf(fileLimitSetting(r.fileGb) { r.chooseFileGb(it) })
-        return mapOf(FoldKey.RecvCamera to camera, FoldKey.RecvPerformance to decoder, FoldKey.RecvFiles to files)
+        // ai: Largest file (2026-11-15), Performance's last since 2026-11-28 (a Files fold of its own before)
+        decoder += fileLimitSetting(r.fileGb) { r.chooseFileGb(it) }
+        return mapOf(FoldKey.RecvCamera to camera, FoldKey.RecvPerformance to decoder)
     }
 
     // ai: Zoom (UVC zoom_absolute), live: shown as a ratio of its least ("1.5x") where it starts above 0

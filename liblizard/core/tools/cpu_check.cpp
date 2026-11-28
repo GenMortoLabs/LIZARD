@@ -19,10 +19,13 @@
 // ai: XferJudge), then u32 0xFFFFFFFF and the records' count after each group: the print lab's in-process decode
 // ai: (research/build/print-2026-11-18).
 // ai: info runs on its own; replay reads a recording, the lab's research/ (LIZ_BARCODE), which is not published.
-// ai: Env: LIZ_BARCODE (../research), LIZ_PASSES (1: timing passes over the frames), LIZ_NMAX (1536: every picture of the ladder, as the receiver's pool).
+// ai: Env: LIZ_BARCODE (../research), LIZ_PASSES (1: timing passes over the frames), LIZ_NMAX (LIZARD_N_MAX, 1536: every picture of the ladder, as the receiver's pool).
 // ai: LIZ_PERFRAME=1 (replay): a line a frame after the run (below).
 #include "codec.h"
 #include "json.hpp"
+extern "C" {
+#include "lizard_phy.h"
+}
 #include "axes.h"
 #include "recording.h"
 #include "xfer_rx_core.h"
@@ -38,6 +41,13 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+// ai: Smart decoding (ReceiverConfig::smart): on unless LIZ_LDPC_STOP=off (the lab's switch: the classical stall rule at
+// ai: 30 in place of the learned stop at 60, codec.h cpu_dec_classic)
+static bool smartOf() {
+  const char* s = getenv("LIZ_LDPC_STOP");
+  return !(s && std::string(s) == "off");
+}
 
 static double nowMs() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 static std::string envOr(const char* k, const char* d) { const char* v = getenv(k); return v ? v : d; }
@@ -90,7 +100,7 @@ static int replay(const std::string& run, int want, int threads, std::string mod
   if ((mode == "seq" || mode == "time") && threads != 1) { fprintf(stderr, "%s runs on one thread\n", mode.c_str()); return 2; }
   const bool hashing = threads == 1 && mode != "time";
   const auto axes = replayAxes(mj, dims);
-  const int passes = std::max(1, atoi(envOr("LIZ_PASSES", "1").c_str())), nmax = atoi(envOr("LIZ_NMAX", "1536").c_str());
+  const int passes = std::max(1, atoi(envOr("LIZ_PASSES", "1").c_str())), nmax = atoi(envOr("LIZ_NMAX", std::to_string(LIZARD_N_MAX).c_str()).c_str());
   std::vector<FrameResult> res(frames);
   std::vector<double> passMs;
   std::vector<double> prof(CPU_PROF_N, 0.0);
@@ -100,6 +110,7 @@ static int replay(const std::string& run, int want, int threads, std::string mod
     std::vector<std::thread> th;
     for (int t = 0; t < threads; t++) th.emplace_back([&, t] {
       cpu_dec_t* d = cpu_dec_new(nmax);
+      if (d && !smartOf()) cpu_dec_classic(d, 1);
       if (!d) { failed = true; return; }
       const int bb = cpu_dec_block_bytes(d), top = cpu_dec_top(d);
       std::vector<uint8_t> blocks((size_t)top * bb), ok(top);
@@ -148,8 +159,8 @@ static int replay(const std::string& run, int want, int threads, std::string mod
   if (envOr("LIZ_PERFRAME", "") == "1")
     for (int i = 0; i < frames; i++) {
       const auto& r = res[(size_t)i];
-      printf("frame %d found %d ring %d version %d blocks %d word %d r %g sd %g r2 %g sd2 %g psubch %d count %d %d %d %d\n", i, r.fr.found != 0, r.fr.ring, r.fr.version, r.got,
-             r.fr.word ? r.fr.version : 0, r.fr.pilot_r[0], r.fr.pilot_sd[0], r.fr.pilot_r[1], r.fr.pilot_sd[1], r.fr.pilot_subch, r.fr.count[0], r.fr.count[1], r.fr.count[2], r.fr.count[3]);
+      printf("frame %d found %d ring %d version %d blocks %d word %d r %g sd %g r2 %g sd2 %g psubch %d count %d %d %d %d %d %d\n", i, r.fr.found != 0, r.fr.ring, r.fr.version, r.got,
+             r.fr.word ? r.fr.version : 0, r.fr.pilot_r[0], r.fr.pilot_sd[0], r.fr.pilot_r[1], r.fr.pilot_sd[1], r.fr.pilot_subch, r.fr.count[0], r.fr.count[1], r.fr.count[2], r.fr.count[3], r.fr.count[4], r.fr.count[5]);
     }
   std::sort(ms.begin(), ms.end());
   std::sort(passMs.begin(), passMs.end());
@@ -172,10 +183,11 @@ static int replay(const std::string& run, int want, int threads, std::string mod
 }
 
 static int blocksFromStdin(int threads) {
-  const int nmax = atoi(envOr("LIZ_NMAX", "1536").c_str());
+  const int nmax = atoi(envOr("LIZ_NMAX", std::to_string(LIZARD_N_MAX).c_str()).c_str());
   std::vector<cpu_dec_t*> decs;
   for (int t = 0; t < threads; t++) {
     decs.push_back(cpu_dec_new(nmax));
+    if (decs.back() && !smartOf()) cpu_dec_classic(decs.back(), 1);
     if (!decs.back()) { fprintf(stderr, "the codec refused a decoder\n"); return 1; }
   }
   const int bb = cpu_dec_block_bytes(decs[0]), top = cpu_dec_top(decs[0]);
@@ -227,6 +239,7 @@ int main(int argc, char** argv) {
   const std::string cmd = argc > 1 ? argv[1] : "info";
   if (cmd == "info") {
     cpu_dec_t* d = cpu_dec_new(1024);
+    if (d && !smartOf()) cpu_dec_classic(d, 1);
     if (!d) { printf("the codec refused a decoder\n"); return 1; }
     printf("C decoder: blocks of %d bytes, %d a frame at most to n = 1024, %s paths, %u cores\n", cpu_dec_block_bytes(d), cpu_dec_top(d), cpu_simd() ? "vector" : "scalar", std::thread::hardware_concurrency());
     cpu_dec_free(d);

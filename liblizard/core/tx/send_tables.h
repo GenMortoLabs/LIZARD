@@ -35,7 +35,8 @@ struct SendConsts {
 
 struct SendTables {
   int n = 0, subch = 0, blocks = 0, blockBytes = 0, npos = 0, Vr = 0;   // ai: Vr: the disc's rows (the web's tb.V)
-  int sdWords = 0;              // ai: paint's data bits a symbol: 16 data coefficients (LIZARD_SUB - 2 a sub-channel) a word
+  int sdWords = 0;              // ai: paint's data bits a symbol: 8 data coefficients (LIZARD_SUB - 2 a sub-channel) a word, 4 bits each
+  bool psk8 = false;            // ai: the layout holds 8-PSK blocks (whose coefficients fill no whole words: SD cleared, ORed into)
   int q = 0, sq = 0, W = 0, FW = 0, RW = 0, FS = 0;                       // ai: the square, a symbol's side, the frame
   int codes = 1, gap = 0;       // ai: symbols a frame side by side, and the pixels between them (gpu/encoder.mjs shape)
   bool copy = false;            // ai: every tap the C's on-sample copy: ipic's frame form and rsh's border form, no PIC

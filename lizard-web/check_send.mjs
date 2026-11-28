@@ -268,10 +268,11 @@ for (const c of [{ subch: 96 }, { subch: 64 }, { subch: 496 }, { subch: 96, file
   const { g, r } = out, v = versionOf(subch), wordOk = r.fmt?.version === v && r.fmt?.fps === +FPS && r.fmt?.delay === 1, blocksOk = r.seen > 0 && r.bad === 0;
   // ai: a file's header is the file's, or its packed stream's where packing pays (core/tx/pack.h): random bytes do not shrink
   // ai: its figures kept whole by no-break spaces (send.mjs sizeText, 2026-10-23), read as spaces here
-  // ai: the block (2026-11-07; "Sending <name>, <sizes>" before): the file's name, its Size, a bundle's Files; the test
+  // ai: the block (2026-11-07; "Sending <name>, <sizes>" before): the file's name with its size at the line's end (a Size
+  // ai: row until 2026-11-28), a bundle's Files; the test
   // ai: stream its name and Speed; no spinner once it paints, no error line
   const rows = g.dt?.rows ?? {}, wantName = bun ? bun.made.name : c.big ? "check-big.bin" : c.prose ? "check-prose.txt" : c.file ? "check-send.bin" : "Test stream";
-  const stateOk = g.state === "" && g.dt?.name === wantName && !g.dt.spin && (c.file ? !!rows.Size && (!bun || rows.Files === String(bun.made.files)) && (bun || c.big || c.prose || /^50\sKB$/.test(rows.Size)) : Object.keys(rows).join() === "Speed");
+  const stateOk = g.state === "" && g.dt?.name === wantName && !g.dt.spin && (c.file ? !!g.dt.end && (!bun || rows.Files === String(bun.made.files)) && (bun || c.big || c.prose || /^50\sKB$/.test(g.dt.end)) : Object.keys(rows).join() === "Speed");
   const want = bun ? { name: bun.made.name, bytes: bun.bytes } : c.big ? { name: "check-big.bin", bytes: bigBytes } : c.prose ? { name: "check-prose.txt", bytes: proseBytes } : { name: "check-send.bin", bytes: fileBytes };
   // ai: the prose packed by the page (the C's pack, core/tx/pack.h): its header the packed stream's (<name>.zst), the
   // ai: stream received whole (one block) and unpacked by the C to the prose; any other file its own header

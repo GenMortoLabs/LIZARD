@@ -17,16 +17,16 @@ await liz.init(undefined, { build: BUILD });
 
 test("version and vector paths", () => {
   assert.match(liz.version(), /^\d+\.\d+\.\d+$/);
-  // ai: size 0 and past MAX_BLOCKS (67, 1,072 sub-channels) are no format (size 1, 16 sub-channels, the smallest), and a
+  // ai: size 0 and past MAX_BLOCKS (72, 1,152 sub-channels) are no format (size 1, 16 sub-channels, the smallest), and a
   // ai: ring past the three is none
   assert.throws(() => liz.geometry({ blocks: 0 }));
   assert.throws(() => new liz.Encoder({ blocks: liz.MAX_BLOCKS + 1 }));
   assert.throws(() => liz.geometry({ blocks: 4, ring: liz.RINGS }));
   assert.equal(liz.blocksFor(0), 0);
   assert.equal(liz.blocksFor(liz.MAX_BLOCKS + 1), 0);
-  assert.equal(liz.blocksFor(1), 2);
-  assert.equal(liz.blocksFor(3), 5);   // ai: 48 sub-channels: 6/7 x 1, 3/4 x 2, 2/3 x 1, 1/2 x 1 (lizard_tiers_for since 2026-11-23)
-  assert.equal(liz.blocksFor(4), 7);
+  assert.equal(liz.blocksFor(1), 2);   // ai: 16 sub-channels: 3/4 x 1, 1/2 x 1
+  assert.equal(liz.blocksFor(3), 7);   // ai: 48 sub-channels: 6/7 x 2, 3/4 x 2, 2/3 x 2, 1/2 x 1 (lizard_tiers_for: the default senders QPSK alone since 2026-11-27 evening)
+  assert.equal(liz.blocksFor(4), 10);
   assert.equal(liz.simd(), BUILD !== "mvp", BUILD === "mvp" ? "the MVP build's scalar paths" : "the codec's vector paths in the wasm build");
 });
 

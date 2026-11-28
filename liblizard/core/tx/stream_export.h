@@ -18,7 +18,7 @@ class Sender;
 struct StreamInfo {
   std::string name;
   int compression = 0;
-  int blocks = 0, ring = 0, fps = 0, codes = 1, frameBlocks = 0;
+  int blocks = 0, ring = 0, fps = 0, codes = 1, frameBlocks = 0, qpsk = 0;
 };
 
 // ai: The sender's frames as a stream file at path (Sender::exportStart with no screen: from the first frame made once

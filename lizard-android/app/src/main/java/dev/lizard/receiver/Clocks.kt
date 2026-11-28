@@ -33,10 +33,15 @@ object Clocks {
 // ai: the clock itself only in the statistics' heat line (2026-11-03: the GPU named nowhere else); where the GPU's
 // ai: clock cannot be read, from Android's moderate thermal status (2) up. Since 2026-10-07, first of all, when the
 // ai: camera's rate has fallen from its peak (ReceiveState.cameraSlow): its value "camera 53 of 60 fps", the loss that
-// ai: costs the rate most. heatText is the warning, null while nothing throttles.
+// ai: costs the rate most. heatText is the warning, null while nothing throttles. Its words since 2026-11-27 evening
+// ai: (the warning a popup over the camera then, lizard-ui WarnPopup): HEAT_TEXT, no figure (the camera's rate the
+// ai: statistics' line); its second sentence, HEAT_MORE, the card over the camera's alone (2026-11-28), the column's row
+// ai: and the rails' triangle the first.
+const val HEAT_TEXT = "Device overheating"
+const val HEAT_MORE = "Performance may suffer."
 fun heatText(status: Int, clocks: Clocks.Read?, camera: ReceiveState.CameraSlow? = null): Warn? = when {
-    camera != null -> Warn("Throttling", "camera ${camera.now} of ${camera.max} fps")
-    clocks != null -> if (clocks.throttled) Warn("Throttling") else null
-    status >= android.os.PowerManager.THERMAL_STATUS_MODERATE -> Warn("Throttling")
+    camera != null -> Warn(HEAT_TEXT, more = HEAT_MORE)
+    clocks != null -> if (clocks.throttled) Warn(HEAT_TEXT, more = HEAT_MORE) else null
+    status >= android.os.PowerManager.THERMAL_STATUS_MODERATE -> Warn(HEAT_TEXT, more = HEAT_MORE)
     else -> null
 }

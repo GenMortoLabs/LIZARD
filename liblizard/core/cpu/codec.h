@@ -10,7 +10,8 @@ extern "C" {
 typedef struct cpu_dec cpu_dec_t;
 
 // ai: What a frame's decode found. ring: the ring that registered (an index into src/lizard_phy.h LIZARD_RING), -1 none. n: the picture it was finished
-// ai: at, 0 not finished. word: the frame's own word read (version = sub-channels / 16, count its 6/7, 3/4, 2/3 and 1/2 blocks; fps
+// ai: at, 0 not finished. word: the frame's own word read (version = sub-channels / 16, count its six tiers' blocks: 8-PSK 4/5, 8-PSK 2/3,
+// ai: 6/7, 3/4, 2/3, 1/2, src/fmt.h's order (five until 2026-11-27, the 1/2 then dropped); fps
 // ai: and delay the sender's clock, src/fmt.h). total: the blocks
 // ai: of the layout it was finished at (ok[] and blocks[] hold that many; cpu_dec_top the most). quad: the symbol's corners in the image, TL
 // ai: TR BR BL. pilot_*: what the pilots read (liblizard/src/any.h lizard_any_pilot: r of the even sub-channels and of
@@ -20,12 +21,14 @@ typedef struct {
   float quad[8];
   int pilot_subch;
   float pilot_r[2], pilot_sd[2];
-  int count[4];
+  int count[6];
   int fps, delay;
 } cpu_frame_t;
 
 // ai: nmax: the largest picture decoded (1536 for every format; smaller saves memory). NULL where the codec refuses.
 cpu_dec_t *cpu_dec_new(int nmax);
+// ai: Smart decoding off (on 0): the classical LDPC stall rule at 30 in place of the learned stop at 60 (any.h)
+void cpu_dec_classic(cpu_dec_t *d, int on);
 void cpu_dec_free(cpu_dec_t *d);
 // ai: The most blocks a frame can carry (the size of ok[], and of blocks[] in cpu_dec_block_bytes each).
 int cpu_dec_top(const cpu_dec_t *d);

@@ -175,13 +175,13 @@ LIZ_API int liz_sender_configure(liz_sender* s, const liz_format* fIn, int paint
     // ai: a stream's format is its own (liz_sender_play): fIn may be NULL, and is not read
     liz_format fs{};
     const lizard::StreamPlay* p = s ? s->s->playing() : nullptr;
-    if (p) fs = {p->blocks, p->ring, p->fps, p->codes};
+    if (p) fs = {p->blocks, p->ring, p->fps, p->codes, p->qpsk};
     const liz_format* f = p ? &fs : fIn;
     need(s && f, "a sender and a format");
     need(painter >= LIZ_PAINTER_CPU && painter <= LIZ_PAINTER_AUTO, "painter is a LIZ_PAINTER_* value");
     const liz_geometry g = geometryOf(*f);
     lizard::TxFormat t;
-    t.subch = LIZARD_STEP * f->blocks; t.span = g.span; t.fps = f->fps; t.codes = f->codes;
+    t.subch = LIZARD_STEP * f->blocks; t.span = g.span; t.fps = f->fps; t.codes = f->codes; t.qpsk = f->qpsk != 0;
     t.threads = threads > 0 ? threads : 3;
     t.assets = assets ? assets : "";
     t.device = device ? device : "";
@@ -250,7 +250,7 @@ LIZ_API int liz_sender_export(liz_sender* s, const char* path, int frames, int l
     if (!s->g.width) throw Error(LIZ_E_STATE, "not configured");
     lizard::StreamInfo info;
     info.name = s->name; info.compression = s->compression;
-    info.blocks = s->fmt.blocks; info.ring = s->fmt.ring; info.fps = s->fmt.fps; info.codes = s->fmt.codes; info.frameBlocks = s->g.frame_blocks;
+    info.blocks = s->fmt.blocks; info.ring = s->fmt.ring; info.fps = s->fmt.fps; info.codes = s->fmt.codes; info.frameBlocks = s->g.frame_blocks; info.qpsk = s->fmt.qpsk;
     bool stopped = false;
     std::string why;
     const int64_t n = lizard::exportStream(*s->s, info, path, frames, [&](int done, int all) {
@@ -263,10 +263,10 @@ LIZ_API int liz_sender_export(liz_sender* s, const char* path, int frames, int l
 }
 
 static_assert(LIZ_REFRESH_MAX == lizard::refresh::MAX, "lizard.h's refresh bound is the senders' (core/tx/refresh.h)");
-LIZ_API int liz_sender_refresh(liz_sender* s, const int every[4]) {
+LIZ_API int liz_sender_refresh(liz_sender* s, const int every[LIZ_TIERS]) {
   return guard([&] {
-    need(s && every, "a sender and four refreshes");
-    for (int r = 0; r < 4; r++) need(every[r] >= 1 && every[r] <= LIZ_REFRESH_MAX, "a refresh is 1 to LIZ_REFRESH_MAX pictures");
+    need(s && every, "a sender and five refreshes");
+    for (int r = 0; r < LIZ_TIERS; r++) need(every[r] >= 1 && every[r] <= LIZ_REFRESH_MAX, "a refresh is 1 to LIZ_REFRESH_MAX pictures");
     s->s->setRefresh(every);
     return LIZ_OK;
   });

@@ -10,15 +10,16 @@ import dev.lizard.ui.*
 // ai: default (the kept ones neither read nor written: Prefs.forget), the ones named applied; sending starts once the
 // ai: code area has a size, and after secs (8 unless named) of presenting the last presenter and sender stats are
 // ai: printed to stdout as one JSON line {"present": {...}, "sender": {...}} and the app exits 0. Any failure prints
-// ai: "FAIL <why>" and exits 1. Keys: secs; codes 1 or 2; enc auto, gpu or cpu; blocks 1 to 67 (Ladder.VERSION_MIN to VERSION_MAX); fps 1 to
+// ai: "FAIL <why>" and exits 1. Keys: secs; codes 1 or 2; enc auto, gpu or cpu; blocks 1 to 96 (Ladder.VERSION_MIN to VERSION_MAX); fps 1 to
 // ai: 60; size 25 to 100 (%); spacing 4 to 68 and margin 2 to 34 (modules); ring auto, 64, 128 or 256; full 0 or 1 (the
 // ai: window manager's full screen); vsync 0 or 1 (1 unless named); file=<path>[:<path>...] (files or folders in place
 // ai: of the test stream, as a pick or a drop gives them: one file as itself, else one tar, 2026-10-16; the paths split
 // ai: on the platform's separator, ';' on Windows); steps (2026-10-04, the app's own controls, which only a hand had
 // ai: moved): comma separated <seconds>:<action>, from when the presenter first presents, each as the control does it:
-// ai: full (Fullscreen, F11), max (the window maximized), pause, resume, stop, start, size=N, spacing=N, margin=N,
+// ai: full (Fullscreen, F11), max (the window maximized), stop, start, size=N, spacing=N, margin=N,
 // ai: codes=N, blocks=N (1 to 67) (each a slider's release), fps=N (any 1 to 60, a chip's or the
-// ai: slider's), vsync=0|1, enc=auto|gpu|cpu, rail, over (in full screen the column over the code, 2026-11-13), and the
+// ai: slider's), vsync=0|1, enc=auto|gpu|cpu, rail, over (in full screen the column over the code, 2026-11-13),
+// ai: pointer=<x>/<y> (the pointer moved there from the window's corner, AWT's Robot; screen=<x>/<y> from the screen's: full screen's edge strip as a hand shows it), and the
 // ai: selection's (2026-10-23):
 // ai: add=<path>[:<path>...] (as a pick adds; ';' on Windows), remove=<an item's name> (its Remove), clear (Clear),
 // ai: list (the items and what goes on stderr as "list: <name> | ... | <choice>, <n> files, <bytes> B", "reading" while the pick is walked); a change stops the run, as
@@ -31,7 +32,7 @@ import dev.lizard.ui.*
 // ai: export state (null none).
 class SenderTest private constructor(private val secs: Double, private val kv: Map<String, String>) {
     companion object {
-        private val KEYS = setOf("secs", "codes", "enc", "blocks", "fps", "vsync", "size", "spacing", "margin", "ring", "full", "file", "steps", "refresh", "colours", "scaling",
+        private val KEYS = setOf("secs", "codes", "enc", "blocks", "fps", "vsync", "size", "spacing", "margin", "ring", "full", "file", "steps", "refresh", "colours", "scaling", "qpsk", "psk45", "psk23", "shares",
             "stream", "export", "laps", "hide")
         // ai: how long the presenter may take to start (the canvas shown, the GPU painter made) before the check fails
         private const val START_SECS = 60.0
@@ -86,12 +87,20 @@ class SenderTest private constructor(private val secs: Double, private val kv: M
         int("spacing", Room.SPACING_MIN..Room.SPACING_MAX)?.let { s.spacing = it }
         int("margin", Ladder.QUIET..Room.MARGIN_MAX)?.let { s.margin = it }
         kv["ring"]?.let { v -> s.ring = if (v == "auto") -1 else Ladder.RINGS.indexOf(v.toIntOrNull() ?: 0).takeIf { it >= 0 } ?: fail("LIZ_SENDER_TEST: ring=$v") }
-        // ai: Refresh's delays (2026-11-17; Rate refresh 2026-11-12): four values 1 to REFRESH_MAX, 6/7 to 1/2, as the setting
-        // ai: keeps them ("4,4,4,1")
+        // ai: Refresh's delays (2026-11-17; Rate refresh 2026-11-12): six values 1 to REFRESH_MAX, 8-PSK 4/5 to 1/2, as the
+        // ai: setting keeps them ("1,1,4,4,4,1"; four, the QPSK rates', or five, the 8-PSK 4/5's 1 before them)
         kv["refresh"]?.let { v ->
-            if (v.split(',').let { e -> e.size != 4 || e.any { it.trim().toIntOrNull() !in 1..dev.lizard.ui.REFRESH_MAX } }) fail("LIZ_SENDER_TEST: refresh=$v")
+            if (v.split(',').let { e -> e.size !in 4..6 || e.any { it.trim().toIntOrNull() !in 1..dev.lizard.ui.REFRESH_MAX } }) fail("LIZ_SENDER_TEST: refresh=$v")
             s.refresh = dev.lizard.ui.refreshOf(v)
         }
+        // ai: qpsk=1: the default senders' layout without its 8-PSK tiers (the downgrade), qpsk=0 with them (the default)
+        kv["qpsk"]?.let { v -> val x = when (v) { "1" -> 0; "0" -> -1; else -> fail("LIZ_SENDER_TEST: qpsk=$v") }; s.psk45 = x; s.psk23 = x }
+        // ai: psk45=, psk23=<0 to 999>: the 8-PSK 4/5 and 2/3 tiers' shares in thousandths of the slots (0 none)
+        int("psk45", 0..999)?.let { s.psk45 = it }
+        int("psk23", 0..999)?.let { s.psk23 = it }
+        // ai: shares=<a>/<b>/<c>/<d>/<e>/<f>: the Band's own hints, six percents (tenths kept) summing to 100 (lizard-ui sharesOf; a
+        // ai: step's commas are the steps'), set as the Band's drag sets them, saved (Prefs.shares)
+        kv["shares"]?.let { v -> sharesOf(v.replace('/', ','))?.let { s.chooseShares(it) } ?: fail("LIZ_SENDER_TEST: shares=$v is not six percents summing to 100") }
         // ai: Code's Colours (2026-11-16): <ink>/<paper>, each RRGGBB (a step's commas are the steps'), not saved
         kv["scaling"]?.let { v -> if (v in SendState.SCALINGS) s.scaling = v else fail("LIZ_SENDER_TEST: scaling=$v is not bilinear, lanczos or none") }
         kv["colours"]?.let { v -> colours(v)?.let { (i, p) -> s.ink = i; s.paper = p } ?: fail("LIZ_SENDER_TEST: colours=$v is not <ink>/<paper>") }
@@ -159,9 +168,9 @@ class SenderTest private constructor(private val secs: Double, private val kv: M
             if (stopped && s.presenting) stopped = false
             // ai: an export that ended the run (its codes hidden at its end): the line printed as at secs
             if (s.exportNow?.flag("done") == true && !s.sending) break
-            // ai: paused in the window there is no presenter (a still), and a Resume makes one a few frames on; nor with
-            // ai: an export's codes hidden (hide=1 mid-run)
-            if (s.presenting || stopped || s.paused || s.blind || s.phase == SendState.Phase.Preparing) missing = 0L
+            // ai: during a resize's still there is no presenter, and its end makes one a few frames on; nor with an
+            // ai: export's codes hidden (hide=1 mid-run)
+            if (s.presenting || stopped || s.still || s.blind || s.phase == SendState.Phase.Preparing) missing = 0L
             else if (missing == 0L) missing = System.nanoTime()
             else if (System.nanoTime() - missing > 3_000_000_000L) fail("the presenter stopped")
             // ai: each second's presenter stats as they come (the poll's), on stderr: a cadence is read from all of them
@@ -199,17 +208,26 @@ class SenderTest private constructor(private val secs: Double, private val kv: M
             // ai: Display as their chips set them
             "fold" -> s.folds?.toggle(runCatching { dev.lizard.ui.FoldKey.valueOf(v) }.getOrNull() ?: fail("LIZ_SENDER_TEST: step $act"))
             "shot" -> s.frame?.let { f ->
+                // ai: in full screen the window's monitor, as a person sees it (the edge strip and the column are windows of their own)
                 val at = f.locationOnScreen
-                javax.imageio.ImageIO.write(java.awt.Robot().createScreenCapture(java.awt.Rectangle(at.x, at.y, f.width, f.height)), "png", java.io.File(v))
+                val r = if (s.full.on) f.graphicsConfiguration.bounds else java.awt.Rectangle(at.x, at.y, f.width, f.height)
+                javax.imageio.ImageIO.write(java.awt.Robot().createScreenCapture(r), "png", java.io.File(v))
             } ?: fail("LIZ_SENDER_TEST: step $act: no window")
             "source" -> s.chooseSource(v)
             "test" -> { s.test = n(0..1) == 1 }
             "export" -> s.chooseExport(n(0..1) == 1)
             "hide" -> s.chooseHideCodes(n(0..1) == 1)
             "rail" -> s.toggleRail()
+            // ai: the pointer moved to x,y on the screen (AWT's Robot): the edge strip shown as a hand's pointer does
+            // ai: screen=<x>/<y>: the pointer at the screen's own x, y (a window manager's full screen has the window there)
+            "screen" -> v.split('/').mapNotNull { it.trim().toIntOrNull() }.takeIf { it.size == 2 }?.let { java.awt.Robot().mouseMove(it[0], it[1]) }
+                ?: fail("LIZ_SENDER_TEST: step $act")
+            "pointer" -> v.split('/').mapNotNull { it.trim().toIntOrNull() }.takeIf { it.size == 2 }?.let { xy ->
+                val at = s.frame?.locationOnScreen ?: java.awt.Point(0, 0)   // ai: x, y from the window's corner
+                java.awt.Robot().mouseMove(at.x + xy[0], at.y + xy[1])
+            }
+                ?: fail("LIZ_SENDER_TEST: step $act")
             "over" -> s.full.sideOver = true   // ai: in full screen the column over the code, as the edge strip's collapser opens it
-            "pause" -> s.pause(true)
-            "resume" -> s.pause(false)
             "stop" -> { s.stop(); return true }
             "start" -> { s.start(); return stopped }
             "size" -> { s.chooseSize(n(25..100)); s.commitSize() }

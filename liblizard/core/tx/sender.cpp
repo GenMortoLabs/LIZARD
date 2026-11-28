@@ -120,7 +120,7 @@ std::unique_ptr<Sender> Sender::play(const std::string& path, std::string& why) 
     const auto m = nlohmann::json::parse(p->meta);
     const auto& fm = m.at("format");
     p->blocks = fm.at("blocks").get<int>(); p->ring = fm.at("ring").get<int>(); p->codes = fm.at("codes").get<int>();
-    p->frameBlocks = fm.value("frame_blocks", 0);
+    p->frameBlocks = fm.value("frame_blocks", 0); p->qpsk = fm.value("qpsk", 0);
     p->fps = m.at("fps").get<int>(); p->gap = m.value("gap", 0); p->pictures = m.value("pictures", int(r->frames().size()) / std::max(1, p->codes)); p->side = m.at("h").get<int>();
     p->test = m.value("test", false);
     if (m.contains("file")) {
@@ -135,7 +135,7 @@ std::unique_ptr<Sender> Sender::play(const std::string& path, std::string& why) 
   // ai: gap whole modules
   lizard_t probe{};
   const int subch = LIZARD_STEP * p->blocks, span = 2 * LIZARD_RING[p->ring];
-  if (lizard_init(&probe, lizard_n_for(subch), subch, span)) { why = path + ": " + named(subch, span) + " is no format"; return nullptr; }
+  if (lizard_init_qpsk(&probe, lizard_n_for(subch), subch, span, p->qpsk)) { why = path + ": " + named(subch, span) + " is no format"; return nullptr; }
   const int side = probe.px + 2 * LIZARD_QUIET * probe.pxm, pxm = probe.pxm;
   lizard_free(&probe);
   p->gapModules = p->codes > 1 ? p->gap / pxm : 0;
@@ -157,7 +157,8 @@ std::string Sender::configure(const TxFormat& fIn) {
   {
     std::unique_lock<std::mutex> l(mu_);
     if (sink_ && !keepSink_) {
-      const bool same = fIn.subch == asked_.subch && fIn.span == asked_.span && fIn.fps == asked_.fps && fIn.codes == asked_.codes &&
+      const bool same = fIn.subch == asked_.subch && fIn.span == asked_.span && fIn.fps == asked_.fps && fIn.codes == asked_.codes && fIn.share45() == asked_.share45() && fIn.share23() == asked_.share23() &&
+                        std::equal(fIn.shares, fIn.shares + 6, asked_.shares) &&
                         (fIn.codes < 2 || fIn.gap == asked_.gap) && fIn.painter == asked_.painter;
       if (same && !sink_->done && !sink_->stop) sinkSettle(l);
       else sinkEnd(l, "the format changed");
@@ -167,8 +168,9 @@ std::string Sender::configure(const TxFormat& fIn) {
   // ai: a stream's format is its own (play): unpacked on the CPU into the ring
   TxFormat f = fIn;
   if (play_) {
-    f.subch = LIZARD_STEP * play_->blocks; f.span = 2 * LIZARD_RING[play_->ring]; f.fps = play_->fps; f.codes = play_->codes;
+    f.subch = LIZARD_STEP * play_->blocks; f.span = 2 * LIZARD_RING[play_->ring]; f.fps = play_->fps; f.codes = play_->codes; f.qpsk = play_->qpsk != 0;
     f.gap = play_->codes > 1 ? play_->gapModules : f.gap; f.painter = 0;
+    f.shares[0] = -1;   // ai: its pictures are its own; the probe takes the default senders' layout, as its meta states it
   }
   if (f.codes < 1 || f.codes > 2) return "codes are 1 or 2, not " + std::to_string(f.codes);
   if (f.gap < 0 || f.gap > 64) return "the gap is 0 to 64 modules, not " + std::to_string(f.gap);
@@ -176,7 +178,7 @@ std::string Sender::configure(const TxFormat& fIn) {
   // ai: the format's picture (src/lizard_phy.h lizard_n_for: a receiver takes it from the word's version)
   lizard_t probe{};
   const int n = lizard_n_for(f.subch);
-  if (lizard_init(&probe, n, f.subch, f.span)) return "the codec refused " + named(f.subch, f.span);
+  if (f.init(&probe, n)) return "the codec refused " + named(f.subch, f.span);
   // ai: The device and the painter are made here where no prepare did: the frame ring lives in the painter whatever
   // ai: paints (2026-10-07), so a sender needs a Vulkan device. The GPU paints where asked (or auto); auto keeps it only
   // ai: where two frames of the test stream's blocks come out as the C paints them (gpu/encoder.mjs checkNow's rule), so
@@ -205,7 +207,8 @@ std::string Sender::configure(const TxFormat& fIn) {
   // ai: cannot hold them).
   if (f.painter != 0) {
     try {
-      gpuWhy_ = gpu_->configure(f.subch, f.span, f.fps, TX_GPU_FRAMES, f.codes, f.gap, aheadFrames, aheadBytes, f.margin, false);
+      int own[6];
+      gpuWhy_ = gpu_->configure(f.subch, f.span, f.fps, TX_GPU_FRAMES, f.codes, f.gap, aheadFrames, aheadBytes, f.margin, false, f.share45(), f.share23(), f.ownShares(own));
       if (gpuWhy_.empty() && f.painter == 2) {
         const int k = std::min(2, gpu_->frames()), T = probe.blocks * f.codes, B = probe.block_bytes;
         std::vector<uint8_t> blocks(static_cast<size_t>(k) * T * B);
@@ -224,7 +227,8 @@ std::string Sender::configure(const TxFormat& fIn) {
   }
   if (!gpu) {
     std::string e;
-    try { e = gpu_->configure(f.subch, f.span, f.fps, 1, f.codes, f.gap, aheadFrames, aheadBytes, f.margin, true); }
+    int own[6];
+    try { e = gpu_->configure(f.subch, f.span, f.fps, 1, f.codes, f.gap, aheadFrames, aheadBytes, f.margin, true, f.share45(), f.share23(), f.ownShares(own)); }
     catch (const std::exception& x) { e = x.what(); }
     if (!e.empty()) { lizard_free(&probe); return "no frame ring on the device: " + e; }
   }
@@ -274,16 +278,16 @@ std::string Sender::configure(const TxFormat& fIn) {
   side_ = probe.px + 2 * LIZARD_QUIET * probe.pxm;
   gap_ = f.codes > 1 ? f.gap * probe.pxm : 0;
   width_ = f.codes * side_ + (f.codes - 1) * gap_;
-  // ai: the profile as text: "6/7 x 34, 3/4 x 18, 2/3 x 10, 1/2 x 10" at 592 sub-channels (the stats' tiers), read before
+  // ai: the profile as text: "8-PSK 3/4 x 20, 6/7 x 17, 3/4 x 18, 2/3 x 10, 1/2 x 10" (the stats' tiers), read before
   // ai: the probe is freed
   tiers_.clear();
   rateOf_.clear();
   for (int t = 0; t < probe.tiers; t++) {
     const int r = refresh::rateIndex(probe.tier[t].rate);
-    tiers_ += (t ? ", " : "") + std::string(r == 0 ? "6/7" : r == 1 ? "3/4" : r == 2 ? "2/3" : "1/2") + " x " + std::to_string(probe.tier[t].blocks);
+    tiers_ += (t ? ", " : "") + std::string(OB_TIER_NAME[r]) + " x " + std::to_string(probe.tier[t].blocks);
     rateOf_.insert(rateOf_.end(), static_cast<size_t>(probe.tier[t].blocks), static_cast<uint8_t>(r));
   }
-  rateOf_.resize(static_cast<size_t>(probe.blocks), 3);   // ai: (the tiers lay every block: a guard, not a case)
+  rateOf_.resize(static_cast<size_t>(probe.blocks), OB_TIERS - 1);   // ai: (the tiers lay every block: a guard, not a case)
   lizard_free(&probe);
   label_ = named(f.subch, f.span) + (f.codes > 1 ? " x " + std::to_string(f.codes) : "");
   // ai: an export with no screen on the GPU: its frames packed there too (gpu_zstd.h), straight from the ring, where the
@@ -502,7 +506,7 @@ void Sender::paint(int) {
     rowBytes = 4ull * gpu_->rowWords();
     bytes = 4ull * gpu_->frameWords();
   }
-  if (lizard_init(&f, n, fm.subch, fm.span)) {
+  if (fm.init(&f, n)) {
     std::lock_guard<std::mutex> l(mu_);
     error_ = "a painter's codec failed";
     return;
@@ -1255,9 +1259,9 @@ uint32_t Sender::ringFrameWords() const { return gpu_ ? gpu_->frameWords() : 0; 
 uint32_t Sender::ringRowWords() const { return gpu_ ? gpu_->rowWords() : 0; }
 
 // ai: Refresh (sender.h setRefresh, setRefreshBlocks), each delay held to 1 .. refresh::MAX
-void Sender::setRefresh(const int rate[4]) {
+void Sender::setRefresh(const int rate[OB_TIERS]) {
   std::lock_guard<std::mutex> l(mu_);
-  for (int r = 0; r < 4; r++) byRate_[r] = refresh::clampDelay(rate[r]);
+  for (int r = 0; r < OB_TIERS; r++) byRate_[r] = refresh::clampDelay(rate[r]);
 }
 bool Sender::setRefreshBlocks(const std::vector<int>& place) {
   std::lock_guard<std::mutex> l(mu_);
@@ -1269,7 +1273,7 @@ bool Sender::setRefreshBlocks(const std::vector<int>& place) {
 std::vector<int> Sender::scheduleLocked() const {
   if (byPlace_.size() == static_cast<size_t>(blocks_)) return byPlace_;
   std::vector<int> s(static_cast<size_t>(blocks_));
-  for (size_t b = 0; b < s.size(); b++) s[b] = byRate_[b < rateOf_.size() ? rateOf_[b] : 3];
+  for (size_t b = 0; b < s.size(); b++) s[b] = byRate_[b < rateOf_.size() ? rateOf_[b] : OB_TIERS - 1];
   return s;
 }
 
@@ -1310,7 +1314,9 @@ std::string Sender::stats() {
     << ",\"painters\":" << fmt_.threads << ",\"painter\":\"" << (onGpu_ ? "gpu" : "cpu") << "\",\"device\":\"" << esc(gpuDevice_)
     << "\",\"gpuWhy\":\"" << esc(gpuWhy_) << "\",\"ahead\":" << ready_.size() << ",\"depth\":" << depth_ << ",\"side\":" << side_ << ",\"width\":" << width_
     << ",\"codes\":" << fmt_.codes << ",\"shown\":" << shown_ << ",\"blocks\":" << blocks_ << ",\"tiers\":\"" << tiers_ << "\""
-    << ",\"refresh\":\"" << byRate_[0] << "," << byRate_[1] << "," << byRate_[2] << "," << byRate_[3] << "\""
+    << ",\"refresh\":\"";
+  for (int r = 0; r < OB_TIERS; r++) o << (r ? "," : "") << byRate_[r];   // ai: every tier's delay, 8-PSK 4/5 first, as setRefresh takes them
+  o << "\""
     << ",\"refreshPlaces\":" << (byPlace_.size() == static_cast<size_t>(blocks_) && blocks_ ? "true" : "false")
     << ",\"test\":" << (play_ ? (play_->test ? "true" : "false") : xfer_ ? "false" : "true");
   double fresh = 0;

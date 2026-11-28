@@ -62,12 +62,9 @@ interface SendHost : ToolHost {
     override val kind: ToolKind get() = SEND
     val busy: Boolean                  // ai: a send runs or is being prepared
     val on: Boolean                    // ai: a send runs
-    val paused: Boolean
     val canStart: Boolean
     fun start()
     fun stop()
-    fun pause(on: Boolean)
-    val pauseShown: Boolean            // ai: Pause or Resume beside Stop (the desktop's while sending; the phone's paused)
     // ai: what goes, from Start until Stop (null otherwise): the file's or the test stream's block (Details: the name, a
     // ai: spinner while it is prepared, a row a fact), its rows the same from Start, so nothing moves as figures arrive
     val details: Details?
@@ -84,7 +81,9 @@ interface SendHost : ToolHost {
     // ai: and begun anew (2026-11-02, every full-screen switch); the phone's CodeAlone otherwise
     val codeAloneInPlace: Boolean get() = false
     val edgeTap: Boolean               // ai: a tap near the left edge shows the rail over the code alone (the phone's)
-    fun leaveCodeAlone()               // ai: the rail's collapser over the code alone (the phone's; the desktop's edge strip opens SideOver)
+    // ai: the rail's opener over the code alone (the phone's, 2026-11-28, as Receive's, above Pause): the
+    // ai: column shown beside the code, the send going on; null, none
+    val leaveCodeAlone: (() -> Unit)? get() = null
     val codePadding: Dp                // ai: the light round the code area in the page (the phone's 16 dp; the desktop's canvas fills)
     val codeFill: Color get() = Bg     // ai: the code area's fill at its left edge, which the column's margin beside it takes
     val edgeRoom: Dp get() = EdgeRoom  // ai: the column's margin past its edge (ToolLandscape's `room`; the desktop's the edge's whole strip)
@@ -93,10 +92,12 @@ interface SendHost : ToolHost {
     @Composable fun CodeArea(modifier: Modifier)
 }
 
-// ai: Send (the web's send.html; both apps' since 2026-10-31): a column (Start, or Stop and Pause or Resume while sending,
-// ai: beside Fullscreen where the platform has one; what goes, as a block (Details); the heat warning; the settings
-// ai: folds, Experimental and Developer Tools) and the code area; an error a popup. Landscape: the column on the left,
-// ai: its edge dragged, the code area on the right; collapsed, the rail (play or pause, the capacity, Home at its foot).
+// ai: Send (the web's send.html; both apps' since 2026-10-31): a column (Start, or Stop while sending, beside
+// ai: Fullscreen where the platform has one; what goes, as a block (Details); the heat warning; the settings folds,
+// ai: Experimental and Developer Tools) and the code area; an error a popup. No Pause (2026-11-27: the broadcast is
+// ai: orderless, its schedule drawn at each Start, so a pause holds nothing a Stop and a Start do not give back).
+// ai: Landscape: the column on the left, its edge dragged, the code area on the right; collapsed, the rail (Start or
+// ai: Stop, the capacity, Home at its foot).
 // ai: Portrait (a phone): the bar over one column, the code at its top. The code alone: the code area the whole screen.
 @Composable
 fun SendScreen(h: SendHost) = Box(Modifier.fillMaxSize().then(h.rootModifier)) {
@@ -113,7 +114,7 @@ fun SendScreen(h: SendHost) = Box(Modifier.fillMaxSize().then(h.rootModifier)) {
             SendSide(h)
         } else ToolLandscape(h.kind.title, h.folds.open(FoldKey.Collapsed), { h.folds.toggle(FoldKey.Collapsed) }, { h.goHome() },
             if (h.swapInColumn) ({ ToolSwap(h) }) else null, h.width,
-            columnFloor(h.width),
+            columnFloor(),
             mainPadding = h.codePadding, room = h.edgeRoom, roomFill = h.codeFill, bare = h.alone, mainModifier = h.areaModifier,
             rail = { SendRail(h) }, side = { SendSide(h, home = true) }) {
             val size = h.codeSize(maxWidth, maxHeight, false)
@@ -129,8 +130,8 @@ fun SendScreen(h: SendHost) = Box(Modifier.fillMaxSize().then(h.rootModifier)) {
 // ai: The code alone (2026-10-26 on the phone, as the desktop's full screen): on the code's paper (codeFill; the page's
 // ai: white before 2026-11-16), as large as the screen
 // ai: allows, clear of a display's cutout; where the platform taps (the phone), a tap within EDGE of the left edge shows
-// ai: the collapsed column over the code (its collapser, Pause or Resume, the rate, Home), a tap elsewhere or RAIL_MS
-// ai: untouched hides it
+// ai: the rail over the code (the opener where the host has one, as Receive's rail, then Pause, the rate, Home), a tap
+// ai: elsewhere or RAIL_MS untouched hides it
 @Composable
 private fun CodeAlone(h: SendHost, code: @Composable (Modifier) -> Unit) {
     var rail by remember { mutableStateOf(false) }
@@ -142,7 +143,7 @@ private fun CodeAlone(h: SendHost, code: @Composable (Modifier) -> Unit) {
         val size = h.codeSize(maxWidth, maxHeight, false)
         code(if (size != null) Modifier.size(size.width, size.height) else Modifier.fillMaxSize())
         if (rail) Row(Modifier.align(Alignment.CenterStart).fillMaxHeight().background(Bg).pointerInput(Unit) { detectTapGestures { touched++ } }) {
-            Rail(onClick = { rail = false; h.leaveCodeAlone() }, foot = { Square { IconBtn(Icons.back, "Home") { h.goHome() } } }) { SendRail(h) }
+            Rail(onClick = h.leaveCodeAlone?.let { f -> { rail = false; f() } }, foot = { Square { IconBtn(Icons.back, "Home") { h.goHome() } } }) { SendRail(h) }
             VerticalDivider(color = Line)
         }
     }
@@ -152,14 +153,13 @@ private fun CodeAlone(h: SendHost, code: @Composable (Modifier) -> Unit) {
 private val EDGE = 72.dp
 private const val RAIL_MS = 4000L
 
-// ai: The rail's squares: the heat's red triangle while the phone throttles, play to start (or to resume), pause while
-// ai: sending, and the code's capacity
+// ai: The rail's squares: the heat's red triangle while the phone throttles, play to start, Stop's square while sending
+// ai: (Pause's bars until 2026-11-27), and the code's capacity
 @Composable
 fun SendRail(h: SendHost) {
     h.heat?.let { AlertSquare(it.text) }
     Square {
-        IconBtn(if (h.on && !h.paused) Icons.pause else Icons.play, if (!h.on) "Start" else if (h.paused) "Resume" else "Pause",
-            enabled = h.on || h.canStart) { if (h.on) h.pause(!h.paused) else h.start() }
+        IconBtn(if (h.busy) Icons.pause else Icons.play, if (h.busy) "Pause" else "Start", enabled = h.busy || h.canStart) { if (h.busy) h.stop() else h.start() }
     }
     RateSquare(h.railCapacity)
 }
@@ -167,25 +167,21 @@ fun SendRail(h: SendHost) {
 @Composable
 internal fun SendSide(h: SendHost, home: Boolean = false) {
     Spacer(Modifier.height(12.dp))
-    val fill = LocalButtonsFill.current
-    Row(if (fill) Modifier.fillMaxWidth() else Modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val grow = if (fill) Modifier.weight(1f) else Modifier
-        if (!h.busy) Btn("Start", Kind.Primary, enabled = h.canStart, modifier = grow) { h.start() }
-        else {
-            Btn("Stop", modifier = grow, pad = 16.dp) { h.stop() }
-            if (h.pauseShown) {
-                if (h.paused) Btn("Resume", Kind.Primary, pad = 16.dp) { h.pause(false) }
-                else Btn("Pause", enabled = h.on, pad = 16.dp) { h.pause(true) }
-            }
-        }
+    // ai: the warning at the left, the buttons at the right (ToolTopRow, 2026-11-28); icons since that day (labels
+    // ai: before): Start the play triangle, solid, or Stop a square on the soft
+    // ai: fill, then Fullscreen
+    ToolTopRow(h.heat) {
+        if (!h.busy) IconAction(Icons.play, "Start", Kind.Primary, enabled = h.canStart) { h.start() }
+        else IconAction(Icons.pause, "Pause", Kind.Tonal) { h.stop() }
         FullscreenBtn(h)
     }
-    // ai: what goes as elements (2026-11-07, Details; "Sending x, 2.4 GB (4.4 GB raw)" over "1.69 MB/s, pass 2" before);
-    // ai: an error a popup (SendScreen), never the column's. A pick being read is its tile's on the upload's card
-    // ai: (2026-11-16; a spinner here before, the one sign, with no way to stop it)
+    // ai: what goes as elements (2026-11-07, Details; "Sending x, 2.4 GB (4.4 GB raw)" over "1.69 MB/s, pass 2" before),
+    // ai: under the buttons, its line over it (2026-11-28; the block over the buttons
+    // ai: for an hour that morning); an error a popup (SendScreen), never the column's. A pick
+    // ai: being read is its tile's on the upload's card (2026-11-16; a spinner here before, the one sign, with no way to
+    // ai: stop it)
     val d = h.details
     if (d != null) DetailsBlock(d, Modifier.padding(top = 12.dp))
-    h.heat?.let { WarnRow(it, Modifier.padding(top = 8.dp)) }
     Spacer(Modifier.height(16.dp))
     ToolFolds(h, home)
 }
@@ -261,15 +257,11 @@ fun Upload(tiles: List<Act>, items: List<UploadItem>, enabled: Boolean, row: Boo
     }
 }
 
-// ai: the test stream's note where the file upload would be (both apps): the file icon and "Test stream" on the soft fill
+// ai: the code area while the test stream is chosen and idle, where the file upload would be (both apps): the soft fill
+// ai: alone since 2026-11-27 (the file icon and "Test stream" before; Developer Tools' Test stream
+// ai: says it)
 @Composable
-fun TestStreamNote() {
-    Column(Modifier.fillMaxSize().background(Soft), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.file, contentDescription = null, Modifier.size(24.dp), tint = Muted)
-        Text("Test stream", style = MaterialTheme.typography.bodyMedium, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 16.dp))
-    }
-}
+fun TestStreamNote() = Box(Modifier.fillMaxSize().background(Soft))
 
 // ai: the code area while an export runs with its codes hidden (2026-11-18, Send's Hide codes): one line centred on
 // ai: the soft fill

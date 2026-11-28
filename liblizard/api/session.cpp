@@ -92,6 +92,7 @@ LIZ_API void liz_session_reconfigure(liz_session* s, const char* decoder, const 
   });
 }
 LIZ_API void liz_session_batch_cap(liz_session* s, int frames) { guard([&] { need(s, "a session"); s->s->batchCap(frames); return LIZ_OK; }); }
+LIZ_API void liz_session_smart_decoding(liz_session* s, int on) { guard([&] { need(s, "a session"); s->s->smartDecoding(on != 0); return LIZ_OK; }); }
 LIZ_API void liz_session_phase_lock(liz_session* s, int on) { guard([&] { need(s, "a session"); s->s->phaseLock(on != 0); return LIZ_OK; }); }
 
 LIZ_API size_t liz_session_stats(liz_session* s, char* json, size_t cap) {

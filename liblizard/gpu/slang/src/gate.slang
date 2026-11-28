@@ -42,8 +42,8 @@ void main(uint lix : SV_GroupIndex) {
     lists[HEAD + 3u * B + f] = 0u;
     lists[HEAD + 4u * B + f] = 0u;
     lists[HEAD + 6u * B + f] = 0u;
-    // F8's configuration (sel.y = 1 + its first word, the version << 24 | the 6/7, 3/4 and 2/3 counts, sel.w its
-    // 1/2 count; lib/cfg.slang, src/fmt.h), the frame's layout
+    // F8's configuration (sel.y = 1 + its first word, the version << 24 | the 3/4, 2/3 and 1/2 counts, sel.w the
+    // 8-PSK 4/5, 8-PSK 2/3 and 6/7 counts, 9 bits each; lib/cfg.slang, src/fmt.h), the frame's layout
     if (frames[f].valid == 0u || sel[f].y < 2u) { continue; }
     uint2 g = uint2(sel[f].y - 1u, sel[f].w);
     uint s = sel[f].z;
@@ -62,11 +62,7 @@ void main(uint lix : SV_GroupIndex) {
     args[s * ARGS_WORDS + 9u] = max(args[s * ARGS_WORDS + 9u], CHUNKS * k);
     lists[HEAD + 5u * B + m] = f;
     m = m + 1u;
-    uint4 cc = cfgCounts(g);
-    args[LDPC] = max(args[LDPC], cc.x);
-    args[LDPC + 3u] = max(args[LDPC + 3u], cc.y);
-    args[LDPC + 6u] = max(args[LDPC + 6u], cc.z);
-    args[LDPC + 9u] = max(args[LDPC + 9u], cc.w);
+    for (uint q = 0u; q < NC; q++) { args[LDPC + 3u * q] = max(args[LDPC + 3u * q], cfgCount(g, q)); }
   }
   for (uint c = 0u; c < NC; c++) { args[LDPC + 3u * c + 1u] = m; args[LDPC + 3u * c + 2u] = 1u; }
   for (uint s = 0u; s < SLOTS; s++) {

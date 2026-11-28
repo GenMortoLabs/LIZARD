@@ -1,4 +1,4 @@
-// The format word (src/fmt.c) at each ring's code: RS(16,5), RS(32,5), RS(64,5) over every word cell of the 64, 128
+// The format word (src/fmt.c) at each ring's code: RS(16,6), RS(32,6), RS(64,6) over every word cell of the 64, 128
 // and 256 ring, under the mask (ob_fmt_mask; RS(n, 6) with the magic 0x4C from 2026-11-22 to 11-26). Lengths from the
 // layout, the configuration's index against every configuration counted, the SPEC test vectors, round trips through the
 // soft values, whole sides lost, errors with and without the least confident bytes erased, the acceptance checks (an
@@ -16,6 +16,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+// ai: the most 8-PSK 4/5 blocks version v holds alone (the smallest block, the innermost tier's)
+static int g8_max(int v) { return (int)((long long)v * OB_FMT_SLOTS / ob_block_slots(OB_TIER_RATE[OB_TIER_845])); }
 static uint64_t st = 0x9E3779B97F4A7C15ull;
 static uint32_t rnd(void) { st ^= st << 13; st ^= st >> 7; st ^= st << 17; return (uint32_t)(st >> 32); }
 static float uni(void) { return (float)(rnd() >> 8) / 16777216.0f; }
@@ -47,18 +49,22 @@ static void any_counts(int v, int count[OB_TIERS]) {
 // vectors` prints them. A change here is a change to the format. ai: (2026-11-22, the index and the clock: the default
 // senders' counts at 32, 64, 36, 4 and 16, a layout set at 67; a still, the clock's ends; version 1 at 30 a second,
 // delay 2, since 2026-11-22; made again 2026-11-23, the clock enumerated as 7,201 values, a still's one; and again that
-// day, every layout of the four counts, the 40 bits the index alone: the default senders' the 6/7 on the rest, the last
-// row version 67's most blocks, 152 6/7; and again 2026-11-26, no magic, RS(n, 5) under the mask)
+// day, every layout of the four counts, the 40 bits the index alone; and again 2026-11-26, no magic, under the mask, and
+// that day six data bytes for the fifth tier; and 2026-11-27, the 8-PSK tier at the 2/3 code, then the 644-slot
+// sub-channel, exact fills alone, RS(n, 5); and that day the 24-column block's six tiers, RS(n, 6): the default senders'
+// at versions 32, 64 and 36 QPSK alone, at 4 and 16 with 8-PSK 2/3 at 300, version 72's 6/7 and 1/2 alone and its still
+// of 288 8-PSK 4/5 blocks (the last layout), version 1's 8-PSK 4/5, 6/7 and 3/4; versions to 72 since that evening, the
+// vectors to 67 unchanged by it)
 static const struct { int a; ob_fmt_t f; const char *hex; } VEC[] = {
-  { 0, { .version = 32, .count = { 29, 17, 8, 8 }, .fps = 60, .delay = 1 }, "063a063d771f893fd0184d63d6f6584c" },
-  { 0, { .version = 64, .count = { 56, 33, 17, 17 }, .fps = 60, .delay = 1 }, "b1d64a0c6bf494d0ca075ce109c5c489" },
-  { 0, { .version = 36, .count = { 30, 19, 10, 10 }, .fps = 60, .delay = 4 }, "0ae6f79caa97b679a8c8feead63335da" },
-  { 0, { .version = 4, .count = { 3, 2, 1, 1 }, .fps = 60, .delay = 1 }, "000015fa74eddb642efdd96883d8eb10" },
-  { 1, { .version = 4, .count = { 3, 2, 1, 1 }, .fps = 60, .delay = 1 }, "000015fa74c20040fc69b81c3fd3d365595837f348227aca90ab7476d48e1db3" },
-  { 2, { .version = 16, .count = { 15, 8, 4, 4 }, .fps = 30, .delay = 2 }, "003dc60ead3ab54087df55af349316edc5af5fc598d48a6f14cb46d56003932dca9070bb7bb200e8d4034b43a9f36a5ba471ec219a036de91ae46e72c438ba30" },
-  { 0, { .version = 67, .count = { 90, 0, 0, 30 }, .fps = 240, .delay = 30 }, "e04b04a62f4d9abc763deb37a59a7896" },
-  { 0, { .version = 1, .count = { 1, 1, 0, 0 }, .fps = 30, .delay = 2 }, "00003e9002c061a37b93f6c38a5f5ef3" },
-  { 1, { .version = 67, .count = { 152, 0, 0, 0 }, .fps = 0, .delay = 1 }, "e0c810edda81b1912e56a307bc13b33ea69275002331b32782315942697754d5" },
+  { 0, { .version = 32, .count = { 0, 0, 32, 22, 12, 11 }, .fps = 60, .delay = 1 }, "0031de15e5474b53e4f360385840978b" },
+  { 0, { .version = 64, .count = { 0, 0, 73, 41, 21, 21 }, .fps = 60, .delay = 1 }, "0bbbd2ed196789b68f22bcab54982b98" },
+  { 0, { .version = 36, .count = { 0, 0, 43, 22, 11, 12 }, .fps = 60, .delay = 4 }, "0063fb2dcd7da14ecd296727814634b6" },
+  { 0, { .version = 4, .count = { 0, 5, 2, 3, 0, 1 }, .fps = 60, .delay = 1 }, "00003e23b32ca41cca1a6607fb4d3e08" },
+  { 1, { .version = 4, .count = { 0, 5, 2, 3, 0, 1 }, .fps = 60, .delay = 1 }, "00003e23b32c88b6f730056a49e557229238abf9d89751213a1c7d56c2f1f86c" },
+  { 2, { .version = 16, .count = { 0, 17, 6, 10, 4, 5 }, .fps = 30, .delay = 2 }, "0000db289504f36bb294daad5addf2190b1fdd5d948c7cd6964b09ec84697dfbde97da3b4110131379a40da7e30fd4663ff4a9d298043a3b8a2a0cef83ec7522" },
+  { 0, { .version = 72, .count = { 0, 0, 120, 0, 0, 50 }, .fps = 240, .delay = 30 }, "17a077a7d6a89323eb409cffeaf1d9a8" },
+  { 0, { .version = 1, .count = { 1, 0, 1, 1, 0, 0 }, .fps = 30, .delay = 2 }, "00003e005837c7e06d912f82efc9fbf1" },
+  { 1, { .version = 72, .count = { 288, 0, 0, 0, 0, 0 }, .fps = 0, .delay = 1 }, "19a52f110b8a390d9dd8b662d66ec2efebf53ab1e4ca17e94938ebd3b9cce208" },
 };
 
 // Soft values as the reader lays them out, q[side * cells + i]: +mag for a dark cell, -mag for a light one.
@@ -87,18 +93,18 @@ static ob_fmt_t any_word(void) {
   any_counts(f.version, f.count);
   return f;
 }
-// ai: a word's painted codeword from its 40 bits as given, for words the encoder refuses: the five data bytes, RS, then
+// ai: a word's painted codeword from its 48 bits as given, for words the encoder refuses: the six data bytes, RS, then
 // ai: the mask (src/fmt.c ob_fmt_encode), or another mask where `other` is set (its complement: another format's word)
 static void raw_word(uint8_t *c, uint64_t x, int nroots, int other) {
   uint8_t m[OB_FMT_BYTES_MAX];
   memset(c, 0, OB_FMT_BYTES_MAX);
-  for (int i = 0; i < OB_FMT_DATA; i++) c[i] = (uint8_t)(x >> (32 - 8 * i));
+  for (int i = 0; i < OB_FMT_DATA; i++) c[i] = (uint8_t)(x >> (8 * (OB_FMT_DATA - 1 - i)));
   rs_encode(c, OB_FMT_DATA, nroots);
   ob_fmt_mask(m, OB_FMT_DATA + nroots);
   for (int k = 0; k < OB_FMT_DATA + nroots; k++) c[k] ^= other ? (uint8_t)~m[k] : m[k];
 }
-// ai: a word's 40 bits from a configuration's index as given and a clock: the index alone (src/fmt.c ob_fmt_pack)
-static uint64_t bits_of(long index, int fps, int delay) {
+// ai: a word's 48 bits from a configuration's index as given and a clock: the index alone (src/fmt.c ob_fmt_pack)
+static uint64_t bits_of(int64_t index, int fps, int delay) {
   return (uint64_t)index * OB_FMT_CLOCKS + (fps ? 1 + (uint64_t)(fps - 1) * OB_FMT_DELAY_MAX + (uint64_t)(delay - 1) : 0);
 }
 static void hexof(const uint8_t *b, int n, char *hex) { for (int k = 0; k < n; k++) sprintf(hex + 2 * k, "%02x", b[k]); }
@@ -145,11 +151,12 @@ int main(int argc, char **argv) {
     soften(cw, BS[a], WS[a], 0.4f, q);
     CHECK(read_word(q, WS[a], BS[a], &VEC[v].f) == 1, "vector %zu read back", v);
   }
-  { const ob_fmt_t f = { .version = 4, .count = { 3, 2, 1, 1 }, .fps = 60, .delay = 1 }, v3 = { .version = 3, .count = { 3, 2, 1, 1 }, .fps = 60, .delay = 1 };
-    const ob_fmt_t v67 = { .version = 67, .count = { 60, 18, 18, 18 }, .fps = 60, .delay = 1 }, v68 = { .version = 68, .count = { 60, 18, 18, 18 }, .fps = 60, .delay = 1 };
-    const ob_fmt_t full = { .version = 4, .count = { 10, 0, 0, 0 }, .fps = 60, .delay = 1 }, neg = { .version = 4, .count = { 0, 0, -1, 2 }, .fps = 60, .delay = 1 };
-    const ob_fmt_t big = { .version = 67, .count = { 153, 0, 0, 0 }, .fps = 60, .delay = 1 }, most = { .version = 67, .count = { 152, 0, 0, 0 }, .fps = 60, .delay = 1 };
-    const ob_fmt_t none = { .version = 1, .count = { 0, 0, 0, 0 }, .fps = 60, .delay = 1 }, half = { .version = 1, .count = { 0, 0, 0, 1 }, .fps = 60, .delay = 1 };
+  { const ob_fmt_t f = { .version = 4, .count = { 0, 5, 2, 3, 0, 1 }, .fps = 60, .delay = 1 }, v3 = { .version = 3, .count = { 0, 5, 2, 3, 0, 1 }, .fps = 60, .delay = 1 };
+    const ob_fmt_t v67 = { .version = 67, .count = { 0, 67, 19, 44, 21, 22 }, .fps = 60, .delay = 1 }, v73 = { .version = 73, .count = { 0, 67, 19, 44, 21, 22 }, .fps = 60, .delay = 1 },
+                  v72 = { .version = 72, .count = { g8_max(72), 0, 0, 0, 0, 0 }, .fps = 60, .delay = 1 }, v72x = { .version = 72, .count = { g8_max(72) + 1, 0, 0, 0, 0, 0 }, .fps = 60, .delay = 1 };
+    const ob_fmt_t full = { .version = 4, .count = { 0, 0, 12, 0, 0, 0 }, .fps = 60, .delay = 1 }, neg = { .version = 4, .count = { 0, 0, 0, 0, -1, 2 }, .fps = 60, .delay = 1 };
+    const ob_fmt_t big = { .version = 72, .count = { 0, 0, 205, 0, 0, 0 }, .fps = 60, .delay = 1 }, most = { .version = 72, .count = { 1, 0, 205, 0, 0, 0 }, .fps = 60, .delay = 1 };
+    const ob_fmt_t none = { .version = 1, .count = { 0, 0, 0, 0, 0, 0 }, .fps = 60, .delay = 1 }, half = { .version = 1, .count = { 0, 0, 0, 0, 0, 1 }, .fps = 60, .delay = 1 };
     CHECK(ob_fmt_encode(&f, cw, 16) == 0 && ob_fmt_encode(&f, cw, 15) < 0 && ob_fmt_encode(&f, cw, OB_FMT_BYTES_MAX + 1) < 0, "encode lengths");
     // ai: the clock: 0 (a still) to 240 pictures a second, a delay of 1 to 30
     { ob_fmt_t g = f;
@@ -160,67 +167,113 @@ int main(int argc, char **argv) {
         CHECK(ob_fmt_encode(&s1, c1, 16) == 0 && ob_fmt_encode(&s7, c7, 16) == 0 && !memcmp(c1, c7, 16), "a still's delay not stated");
         soften(c7, 16, OB_FMT_SIDE_CELLS, 0.4f, qs);
         CHECK(ob_fmt_decode(qs, OB_FMT_SIDE_CELLS, 16, &r) == 0 && r.fps == 0 && r.delay == 1, "a still reads back fps 0, delay 1"); }
-      g.fps = 240; g.delay = 30; CHECK(ob_fmt_encode(&g, cw, 16) == 0, "fps 240, delay 30");
+      g.fps = 240; g.delay = OB_FMT_DELAY_MAX; CHECK(ob_fmt_encode(&g, cw, 16) == 0, "fps 240, delay %d", OB_FMT_DELAY_MAX);
       g.fps = 241; CHECK(ob_fmt_encode(&g, cw, 16) < 0, "fps 241 refused");
       g.fps = -1; CHECK(ob_fmt_encode(&g, cw, 16) < 0, "fps -1 refused");
-      g.fps = 60; g.delay = 31; CHECK(ob_fmt_encode(&g, cw, 16) < 0, "delay 31 refused");
+      g.fps = 60; g.delay = OB_FMT_DELAY_MAX + 1; CHECK(ob_fmt_encode(&g, cw, 16) < 0, "delay %d refused", OB_FMT_DELAY_MAX + 1);
       g.delay = 0; CHECK(ob_fmt_encode(&g, cw, 16) < 0, "delay 0 refused"); }
-    CHECK(ob_fmt_encode(&v67, cw, 16) == 0 && ob_fmt_encode(&v3, cw, 16) < 0 && ob_fmt_encode(&v68, cw, 16) < 0, "encode version 67, refuse 68 and counts version 3 cannot hold");
-    // ai: any counts that fit, the rest padding: ten 6/7 blocks pass version 4's 40,704 data slots (44,800), 153 version
-    // ai: 67's, a count below 0 is none; 152 6/7 blocks the most version 67 holds, a frame of no blocks and one of a lone
-    // ai: 1/2 block (7,680 of version 1's 10,176) frames
+    CHECK(ob_fmt_encode(&v67, cw, 16) == 0 && ob_fmt_encode(&v3, cw, 16) < 0 && ob_fmt_encode(&v73, cw, 16) < 0, "encode version 67, refuse 73 and counts version 3 cannot hold");
+    CHECK(ob_fmt_encode(&v72, cw, 16) == 0 && ob_fmt_encode(&v72x, cw, 16) < 0, "%d 8-PSK 4/5 blocks at version 72, the last version, not %d", g8_max(72), g8_max(72) + 1);
+    // ai: exact fills alone (units of 512 slots: 5, 6, 7, 8, 9, 12 a block, 20 a version): twelve 6/7 blocks pass version
+    // ai: 4's 80 units (84), 205 fall five short of version 72's 1,440, a count below 0 is none; 205 6/7 blocks and an
+    // ai: 8-PSK 4/5 fill version 72; no blocks and a lone 1/2 block fill nothing
     CHECK(ob_fmt_encode(&full, cw, 16) < 0 && ob_fmt_encode(&big, cw, 16) < 0 && ob_fmt_encode(&neg, cw, 16) < 0, "encode counts that are no frame");
-    CHECK(ob_fmt_encode(&most, cw, 16) == 0 && ob_fmt_encode(&none, cw, 16) == 0 && ob_fmt_encode(&half, cw, 16) == 0, "152 6/7 blocks at version 67, no blocks, a lone 1/2 block");
-    { const int two[OB_TIERS] = { 0, 0, 1, 1 }, exact[OB_TIERS] = { 2, 0, 0, 0 };
-      CHECK(!ob_fmt_layout(1, two), "version 1 refuses a 2/3 and a 1/2 block (13,440 slots)");
-      CHECK(ob_fmt_layout(1, exact), "version 1 holds two 6/7 blocks (8,960 slots)"); }
-    // ai: the default senders' at 656 sub-channels (36, 21, 11, 11, 576 slots padded)
-    const int c41[OB_TIERS] = { 36, 21, 11, 11 };
+    CHECK(ob_fmt_encode(&most, cw, 16) == 0 && ob_fmt_encode(&none, cw, 16) < 0 && ob_fmt_encode(&half, cw, 16) < 0, "205 6/7 blocks and an 8-PSK 4/5 at version 72; no blocks and a lone 1/2 block refused");
+    { const int g222[OB_TIERS] = { 0, 222, 0, 1, 0, 0 }, g223[OB_TIERS] = { 0, 223, 0, 0, 0, 0 }, g240[OB_TIERS] = { 0, 240, 0, 0, 0, 0 };
+      CHECK(ob_fmt_layout(67, g222) && !ob_fmt_layout(67, g223) && ob_fmt_layout(72, g240), "222 8-PSK 2/3 blocks and a 3/4 fill version 67, 223 alone (1,338 of 1,340 units) do not; 240 fill version 72"); }
+    { const int one[6][OB_TIERS] = { { 0, 0, 0, 1, 0, 1 }, { 0, 1, 2, 0, 0, 0 }, { 0, 2, 0, 1, 0, 0 }, { 1, 0, 1, 1, 0, 0 }, { 1, 1, 0, 0, 1, 0 }, { 4, 0, 0, 0, 0, 0 } };
+      const int two[OB_TIERS] = { 0, 0, 0, 0, 1, 1 }, a[OB_TIERS] = { 0, 0, 2, 0, 0, 0 };
+      int all = 1;
+      for (int k = 0; k < 6; k++) all = all && ob_fmt_layout(1, one[k]) && ob_fmt_index(1, one[k]) == k;
+      CHECK(!ob_fmt_layout(1, two) && !ob_fmt_layout(1, a), "version 1 refuses a 2/3 and a 1/2 block (21 units) and two 6/7 (14)");
+      CHECK(all && ob_fmt_before(2) == 6, "version 1's six layouts in index order"); }
+    // ai: the default senders' at 656 sub-channels (src/lizard_phy.c lizard_tiers_for: 8-PSK 2/3 at 300)
+    const int c41[OB_TIERS] = { 0, 40, 10, 27, 14, 14 };
     CHECK(ob_fmt_layout(41, c41) && ob_fmt_layout(4, f.count), "the default senders' layouts at versions 41 and 4"); }
 
-  // ai: The index: every layout counted in index order (the version, then the 6/7, 3/4, 2/3 and 1/2 counts ascending,
-  // ai: src/fmt.c), by the slots themselves (ob_block_slots, not the tables' units): the 1/2 counts of each (a, b, t) at
-  // ai: once, the count OB_FMT_CONFIGS; each version's first layout, every 997th (a, b, t)'s first and last and every
-  // ai: version's last taken both ways (ob_fmt_index, ob_fmt_config); an index past the last refused.
-  { long n = 0, both = 0, firsts = 0, triples = 0;
-    const long s7 = ob_block_slots(OB_TIER_RATE[OB_TIER_67]), s3 = ob_block_slots(OB_TIER_RATE[OB_TIER_34]), s2 = ob_block_slots(OB_TIER_RATE[OB_TIER_23]),
-               s1 = ob_block_slots(OB_TIER_RATE[OB_TIER_12]);
-    for (int v = OB_FMT_VERSION_MIN; v <= OB_FMT_VERSION_MAX; v++) {
-      const long all = (long)v * OB_FMT_SLOTS;
-      int first = 1;
-      for (int x = 0; x * s7 <= all; x++) for (int y = 0; x * s7 + y * s3 <= all; y++) for (int z = 0; x * s7 + y * s3 + z * s2 <= all; z++) {
-        const long k = (all - x * s7 - y * s3 - z * s2) / s1 + 1;
-        if (first || triples % 997 == 0) {
-          for (int e = 0; e < 2; e++) {
-            const int kk[OB_TIERS] = { x, y, z, e ? (int)k - 1 : 0 };
-            const long want = n + (e ? k - 1 : 0);
-            int gv = 0, gk[OB_TIERS] = { -1, -1, -1, -1 };
-            const int ok = ob_fmt_index(v, kk) == want && !ob_fmt_config(want, &gv, gk) && gv == v && !memcmp(gk, kk, sizeof kk);
-            CHECK(ok, "index %ld: version %d counts %d %d %d %d", want, v, kk[0], kk[1], kk[2], kk[3]);
-            both += ok;
-          }
-          firsts += first;
-          first = 0;
-        }
-        n += k; triples++;
-      }
-      // ai: the version's last layout: its largest 6/7 count alone
-      const int kl[OB_TIERS] = { (int)(all / s7), 0, 0, 0 };
-      CHECK(ob_fmt_index(v, kl) == n - 1, "version %d's last layout at %ld", v, n - 1);
+  // ai: The index against every layout counted from the slots themselves (ob_block_slots, not the tables' units): the
+  // ai: layouts of the last k tiers filling r slots exactly, D[k][r], by a sum over the counts, in steps of the slots'
+  // ai: own gcd; each version's layouts D[6][v x OB_FMT_SLOTS], their sum OB_FMT_CONFIGS; a layout's rank in index order
+  // ai: (the version, then each count from the innermost ascending) the versions before plus, tier by tier, the layouts
+  // ai: of the rest under each smaller count: held to ob_fmt_index on 200,000 layouts at random and on each version's
+  // ai: first and last, each taken back by ob_fmt_config; 200,000 indices at random taken to a layout and back, each
+  // ai: one's layout before the next index's in that order; an index past the last refused.
+  { long sl[OB_TIERS], g = 0;
+    for (int q = 0; q < OB_TIERS; q++) { sl[q] = ob_block_slots(OB_TIER_RATE[q]); long x = g, y = sl[q]; while (y) { const long t = x % y; x = y; y = t; } g = x; }
+    const int RMAX = (int)((long)OB_FMT_VERSION_MAX * OB_FMT_SLOTS / g);
+    int u[OB_TIERS];
+    for (int q = 0; q < OB_TIERS; q++) u[q] = (int)(sl[q] / g);
+    CHECK((long)OB_FMT_SLOTS % g == 0, "a version's slots a whole number of the blocks' gcd (%ld)", g);
+    // ai: D[k] the last k tiers, D[0] the empty layout
+    uint64_t *D[OB_TIERS + 1];
+    for (int k = 0; k <= OB_TIERS; k++) D[k] = calloc((size_t)RMAX + 1, sizeof(uint64_t));
+    D[0][0] = 1;
+    for (int k = 1; k <= OB_TIERS; k++) {
+      const int uq = u[OB_TIERS - k];
+      for (int r = 0; r <= RMAX; r++) { uint64_t n = 0; for (int x = 0; x * uq <= r; x++) n += D[k - 1][r - x * uq]; D[k][r] = n; }
     }
-    CHECK(n == OB_FMT_CONFIGS, "configurations %ld, OB_FMT_CONFIGS %d", n, (int)OB_FMT_CONFIGS);
-    { int gv, gk[OB_TIERS]; CHECK(ob_fmt_config(OB_FMT_CONFIGS, &gv, gk) < 0 && ob_fmt_config(-1, &gv, gk) < 0, "an index past the last refused"); }
-    { const int k[OB_TIERS] = { 10, 0, 0, 0 }; CHECK(ob_fmt_index(4, k) < 0, "no index for counts that are no frame"); }
-    printf("configurations: %ld (2^%.2f) over %ld (6/7, 3/4, 2/3) triples, %ld taken both ways, %ld versions' first\n", n, log2((double)n), triples, both, firsts); }
+    const int per = (int)(OB_FMT_SLOTS / g);
+    uint64_t before[OB_FMT_VERSION_MAX + 2] = { 0 };
+    int vok = 1;
+    for (int v = OB_FMT_VERSION_MIN; v <= OB_FMT_VERSION_MAX; v++) {
+      before[v + 1] = before[v] + D[OB_TIERS][v * per];
+      vok = vok && ob_fmt_before(v) == before[v];
+    }
+    CHECK(vok, "every version's layouts before it as counted");
+    CHECK(before[OB_FMT_VERSION_MAX + 1] == OB_FMT_CONFIGS && ob_fmt_before(OB_FMT_VERSION_MAX + 1) == OB_FMT_CONFIGS, "configurations %llu, OB_FMT_CONFIGS %llu", (unsigned long long)before[OB_FMT_VERSION_MAX + 1], (unsigned long long)OB_FMT_CONFIGS);
+    // ai: a layout's rank, from the slots' counts alone
+    #define RANK(v, c) ({ uint64_t i_ = before[v]; int r_ = (v) * per; for (int q_ = 0; q_ + 1 < OB_TIERS; q_++) { for (int x_ = 0; x_ < (c)[q_]; x_++) i_ += D[OB_TIERS - 1 - q_][r_ - x_ * u[q_]]; r_ -= (c)[q_] * u[q_]; } i_; })
+    long long ranked = 0, back = 0, ends = 0, steps = 0;
+    for (int it = 0; it < 200000; it++) {
+      const int v = any_version();
+      int c[OB_TIERS], gv = 0, gk[OB_TIERS];
+      any_counts(v, c);
+      const uint64_t want = RANK(v, c);
+      const int ok = ob_fmt_index(v, c) == (int64_t)want && !ob_fmt_config((int64_t)want, &gv, gk) && gv == v && !memcmp(gk, c, sizeof c);
+      if (!ok && ranked - back < 5) printf("FAIL rank: version %d counts %d %d %d %d %d %d: index %lld, rank %llu\n", v, c[0], c[1], c[2], c[3], c[4], c[5], (long long)ob_fmt_index(v, c), (unsigned long long)want);
+      ranked++; back += ok;
+    }
+    CHECK(back == ranked, "the rank of %lld layouts at random: %lld as counted", ranked, back);
+    for (int v = OB_FMT_VERSION_MIN; v <= OB_FMT_VERSION_MAX; v++) for (int e = 0; e < 2; e++) {
+      // ai: the version's first layout (each count the least the rest can fill after it) and its last (the most)
+      int c[OB_TIERS], r = v * per, gv = 0, gk[OB_TIERS];
+      for (int q = 0; q + 1 < OB_TIERS; q++) {
+        int x = e ? r / u[q] : 0;
+        while (!D[OB_TIERS - 1 - q][r - x * u[q]]) x += e ? -1 : 1;
+        c[q] = x; r -= x * u[q];
+      }
+      c[OB_TIERS - 1] = r / u[OB_TIERS - 1];
+      const int64_t want = e ? (int64_t)before[v + 1] - 1 : (int64_t)before[v];
+      const int ok = ob_fmt_layout(v, c) && ob_fmt_index(v, c) == want && !ob_fmt_config(want, &gv, gk) && gv == v && !memcmp(gk, c, sizeof c);
+      CHECK(ok, "version %d's %s layout at %lld", v, e ? "last" : "first", (long long)want);
+      ends += ok;
+    }
+    for (int it = 0; it < 200000; it++) {
+      const int64_t i = (int64_t)(((uint64_t)rnd() << 32 | rnd()) % (OB_FMT_CONFIGS - 1));
+      int v0, c0[OB_TIERS], v1, c1[OB_TIERS];
+      int ok = !ob_fmt_config(i, &v0, c0) && !ob_fmt_config(i + 1, &v1, c1) && ob_fmt_layout(v0, c0) && ob_fmt_layout(v1, c1) && ob_fmt_index(v0, c0) == i && ob_fmt_index(v1, c1) == i + 1;
+      int order = v0 < v1 ? -1 : v0 > v1;
+      for (int q = 0; !order && q < OB_TIERS; q++) order = c0[q] < c1[q] ? -1 : c0[q] > c1[q];
+      ok = ok && order < 0;
+      CHECK(ok || steps > 5, "index %lld and the next: in order", (long long)i);
+      steps += ok;
+    }
+    CHECK(steps == 200000, "indices at random, each before the next: %lld of 200000", steps);
+    { int gv, gk[OB_TIERS]; CHECK(ob_fmt_config((int64_t)OB_FMT_CONFIGS, &gv, gk) < 0 && ob_fmt_config(-1, &gv, gk) < 0, "an index past the last refused"); }
+    printf("configurations: %llu (2^%.2f, with the clocks 2^%.2f); %lld layouts ranked, %lld versions' ends, %lld indices stepped\n", (unsigned long long)before[OB_FMT_VERSION_MAX + 1],
+           log2((double)before[OB_FMT_VERSION_MAX + 1]), log2((double)before[OB_FMT_VERSION_MAX + 1] * OB_FMT_CLOCKS), back, ends, steps);
+    for (int k = 0; k <= OB_TIERS; k++) free(D[k]);
+    #undef RANK
+  }
 
   for (int a = 0; a < NR; a++) {
     const int W = WS[a], B = BS[a], nroots = B - OB_FMT_DATA, t = nroots / 2;
-    // ai: The erasure steps (src/fmt.c): 2, 4, ... on an odd nroots (11, 27, 59), to nroots - 1, one root left in every
+    // ai: The erasure steps (src/fmt.c): 1, 3, ... on an even nroots (10, 26, 58), to nroots - 1, one root left in every
     // ai: ring (three until 2026-11-23). Weak bytes past it are errors over the roots it leaves, so reach is the most weak
     // ai: bytes a word reads with.
     const int first = 2 - ((nroots - 1) & 1), last = nroots - 1, reach = last + (nroots - last) / 2;
     int ok = 0, wrong = 0, tries = 0;
-    printf("RS(%d,5), ring %d, %d word cells a side, %d bytes a side, %d roots\n", B, RB[a], W, B / 4, nroots);
+    printf("RS(%d,6), ring %d, %d word cells a side, %d bytes a side, %d roots\n", B, RB[a], W, B / 4, nroots);
     // Round trips, with cell noise.
     for (int it = 0; it < 500; it++) {
       const ob_fmt_t f = any_word();
@@ -248,7 +301,7 @@ int main(int argc, char **argv) {
       // ai: lost * B / 4 faded bytes, read while they are within reach.
       const int need = lost * B / 4, in = need <= reach;
       printf("  %d side%s lost, %2d bytes: read %3d of %3d, wrong %d%s\n", lost, lost > 1 ? "s" : "", need, got, n, bad, in ? "" : "  (past the steps)");
-      // ai: past the steps the faded bytes are garbage, taken at about the garbage rate (3.5e-3 a read: 0.7 of 200)
+      // ai: past the steps the faded bytes are garbage, taken at about the garbage rate (2.2e-3 a read: 0.4 of 200)
       CHECK(in ? !bad : bad <= 4, "%d sides lost: %d wrong", lost, bad);
       CHECK(in ? got == n : got < n / 50 + 1, "%d sides lost: read %d of %d, reach %d", lost, got, n, reach);
     }
@@ -280,23 +333,23 @@ int main(int argc, char **argv) {
         ob_fmt_t g;
         CHECK(ob_fmt_decode(q, W, B, &g) < 0, "a band read flat %s taken as a word", k ? "dark" : "light");
       }
-      // ai: an index past the last: the first, and the 40 bits' largest
-      static const uint64_t PAST[] = { (uint64_t)OB_FMT_CONFIGS * OB_FMT_CLOCKS, ((uint64_t)1 << 40) - 1 };
+      // ai: an index past the last: the first, and the 48 bits' largest
+      static const uint64_t PAST[] = { (uint64_t)OB_FMT_CONFIGS * OB_FMT_CLOCKS, ((uint64_t)1 << (8 * OB_FMT_DATA)) - 1 };
       for (int k = 0; k < 2; k++) {
         raw_word(c, PAST[k], nroots, 0); soften(c, B, W, 0.4f, q);
         ob_fmt_t g;
         CHECK(ob_fmt_decode(q, W, B, &g) < 0, "index %llu", (unsigned long long)PAST[k]);
       }
-      { const ob_fmt_t w = { .version = 67, .count = { 152, 0, 0, 0 }, .fps = 60, .delay = 1 };
-        raw_word(c, bits_of(OB_FMT_CONFIGS - 1, 60, 1), nroots, 0); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "the last index: version 67, 152 6/7 blocks"); }
-      { const ob_fmt_t w = { .version = 1, .count = { 0, 0, 0, 0 }, .fps = 0, .delay = 1 };
-        raw_word(c, bits_of(0, 0, 1), nroots, 0); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "index 0: version 1, no blocks, a still"); }
-      { const ob_fmt_t w = { .version = 4, .count = { 0, 0, 0, 4 }, .fps = 240, .delay = 30 };
-        raw_word(c, bits_of(166 + 4, 240, 30), nroots, 0); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "version 4 (166 layouts of versions 1 to 3 before it), four 1/2 blocks, fps 240, delay 30"); }
-      { const ob_fmt_t w = { .version = 67, .count = { 152, 0, 0, 0 }, .fps = 240, .delay = 30 };
+      { const ob_fmt_t w = { .version = 72, .count = { g8_max(72), 0, 0, 0, 0, 0 }, .fps = 60, .delay = 1 };
+        raw_word(c, bits_of(OB_FMT_CONFIGS - 1, 60, 1), nroots, 0); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "the last index: version 72, %d 8-PSK 4/5 blocks", g8_max(72)); }
+      { const ob_fmt_t w = { .version = 1, .count = { 0, 0, 0, 1, 0, 1 }, .fps = 0, .delay = 1 };
+        raw_word(c, bits_of(0, 0, 1), nroots, 0); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "index 0: version 1, a 3/4 and a 1/2 block, a still"); }
+      { const ob_fmt_t w = { .version = 4, .count = { 0, 0, 0, 1, 0, 6 }, .fps = 240, .delay = OB_FMT_DELAY_MAX };
+        raw_word(c, bits_of((int64_t)ob_fmt_before(4), 240, OB_FMT_DELAY_MAX), nroots, 0); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "version 4's first layout (the layouts of versions 1 to 3 before it): a 3/4 and six 1/2 blocks, fps 240, the largest delay"); }
+      { const ob_fmt_t w = { .version = 72, .count = { g8_max(72), 0, 0, 0, 0, 0 }, .fps = 240, .delay = OB_FMT_DELAY_MAX };
         raw_word(c, (uint64_t)OB_FMT_CONFIGS * OB_FMT_CLOCKS - 1, nroots, 0); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "the last word"); }
       // ai: another format's words (each word's codeword under the mask's complement): garbage to this reader, taken at
-      // ai: about the garbage rate (3.5e-3; at most 5 of 1,000 random words)
+      // ai: about the garbage rate (2.2e-3; at most 5 of 1,000 random words)
       { int took = 0;
         for (int it = 0; it < 1000; it++) {
           const ob_fmt_t f = any_word();
@@ -313,14 +366,14 @@ int main(int argc, char **argv) {
     }
 
     // ai: Garbage: soft values uniform in -0.5 .. 0.5, what a wrong grid reads. Exact rates first: RS passing a step,
-    // ai: the steps together, then the index's range (a false codeword's data bytes are uniform: the share of the 40 bits
+    // ai: the steps together, then the index's range (a false codeword's data bytes are uniform: the share of the 48 bits
     // ai: that are a word, an index under OB_FMT_CONFIGS x OB_FMT_CLOCKS, `fits`). Then measured through ob_fmt_decode,
     // ai: with the rate the steps to nroots - 3 would have beside it.
     const int other = nroots - 3;
     double steps = p_pass(B, 0), alt = p_pass(B, 0);
     for (int f = first; f <= last; f += 2) steps += p_pass(B, f);
     for (int f = first; f <= other; f += 2) alt += p_pass(B, f);
-    const double fits = (double)OB_FMT_CONFIGS * OB_FMT_CLOCKS / 1099511627776.0;   // ai: the words' share of the 2^40 values
+    const double fits = (double)OB_FMT_CONFIGS * OB_FMT_CLOCKS / ldexp(1.0, 8 * OB_FMT_DATA);   // ai: the words' share of the 2^48 values
     const double mv = steps * fits;
     long acc = 0;
     for (long it = 0; it < NG; it++) {

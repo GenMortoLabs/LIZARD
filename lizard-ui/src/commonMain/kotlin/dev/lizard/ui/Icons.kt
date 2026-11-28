@@ -21,7 +21,13 @@ object Icons {
     val chevron = stroked("chevron", "M6,9l6,6 6,-6")
     val collapse = stroked("collapse", "M11,17l-5,-5 5,-5M18,17l-5,-5 5,-5")
     val play = stroked("play", "M6,3l14,9 -14,9z")
+    // ai: Pause two bars, Send's and Receive's one button while it runs (2026-11-28: a stop keeps
+    // ai: everything, the receive's blocks and the send's file, so Start goes on; a square from
+    // ai: 2026-11-27, when the separate Pause button went)
     val pause = stroked("pause", "M6,4h4v16h-4z M14,4h4v16h-4z")
+    // ai: Fullscreen the four corners out, leaving it the four corners in (the column's, 2026-11-28)
+    val maximize = stroked("maximize", "M8 3H5a2 2 0 0 0-2 2v3", "M21 8V5a2 2 0 0 0-2-2h-3", "M3 16v3a2 2 0 0 0 2 2h3", "M16 21h3a2 2 0 0 0 2-2v-3")
+    val minimize = stroked("minimize", "M8 3v3a2 2 0 0 1-2 2H3", "M21 8h-3a2 2 0 0 1-2-2V3", "M3 16h3a2 2 0 0 1 2 2v3", "M16 21v-3a2 2 0 0 1 2-2h3")
     val file = stroked("file", "M14,2H6a2,2 0,0 0,-2 2v16a2,2 0,0 0,2 2h12a2,2 0,0 0,2 -2V8z", "M14,2v6h6")
     val folder = stroked("folder", "M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z")
     val image = stroked("image", "M5,3h14a2,2 0,0 1,2 2v14a2,2 0,0 1,-2 2H5a2,2 0,0 1,-2 -2V5a2,2 0,0 1,2 -2z", circle(8.5f, 8.5f, 1.5f), "M21,15L16,10L5,21")

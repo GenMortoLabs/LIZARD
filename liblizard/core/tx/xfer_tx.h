@@ -4,8 +4,8 @@
 // ai: file to 65,535 source blocks, about 1 TiB), a RaptorQ source block over each source block's own bytes (the transfer compresses
 // ai: nothing, a client packs a file before it, pack.h); the session header on a control slot about every eighth of a
 // ai: cycle (no manifest since 2026-11-21); data blocks by the carousel, shuffled in a frame.
-// ai: The TOIs (src/xfer.h): the file's its content's (xfer_toi_of), whatever the seed, so every sender's blocks of the
-// ai: same file are one object's; the session header's the session's, drawn from the seed (sessionToi).
+// ai: The TOIs (src/xfer.h): the file's its description's (xfer_toi_of), whatever the seed, so every sender's blocks of
+// ai: one description are one object's; the session header's the session's, drawn from the seed (sessionToi).
 // ai: frameIds gives bare ids, toiFor each one's TOI.
 // ai: The carousel's seed (2026-11-14): each source block's symbols' order (each pass of its 2^24 ids its own, 2026-11-15), each round's order of the source blocks and each frame's
 // ai: shuffle are drawn from it, a random one a sender unless set before the first frame (reseed), so no send repeats
@@ -93,6 +93,10 @@ class XferTx {
   // ai: after: the ids a carousel in hand gave are not given again).
   bool reseed(uint32_t seed);
   uint32_t seed() const { return seed_s_; }
+  // ai: The sender's name its session header's description carries (src/xfer.h XFER_K_SENDER: at most 52 bytes, cut at
+  // ai: a character's start; "" none), the header written again; the file's TOI unmoved (no part of it). Before the
+  // ai: first frame only (false after).
+  bool setSender(const std::string& sender);
   XferTx(const XferTx&) = delete;
   XferTx& operator=(const XferTx&) = delete;
 
@@ -109,7 +113,7 @@ class XferTx {
   uint32_t cycleWhenMade() const;
   const uint8_t* root() const { return root_; }   // ai: 32 bytes, b3sum's answer for the file
   uint32_t sbLog2() const { return hdr_.sb_log2; }   // ai: the source block size's power of two (the header's k)
-  // ai: the file's TOI (src/xfer.h xfer_toi_of, its content's), and the TOI an id goes under: the session header the
+  // ai: the file's TOI (src/xfer.h xfer_toi_of, its description's), and the TOI an id goes under: the session header the
   // ai: session's, every other the file's
   xfer_toi_t toi() const { return toi_; }
   xfer_toi_t toiFor(xfer_id_t id) const { return xfer_id_sbn(id) == XFER_CONTROL ? headerToi() : toi_; }
@@ -140,7 +144,6 @@ class XferTx {
  private:
   xfer_id_t next();   // ai: the carousel's next data id
   void seedWith(uint32_t seed);   // ai: each source block's first symbol and the rounds' generator from seed
-  void drawTois();                // ai: the file's TOI from its content (xfer_toi_of); once the root is known
   void newRound();    // ai: the next round's order of the source blocks
   void make(uint32_t c);   // ai: source block c made (a worker's)
   void writeHeader();      // ai: header_ from hdr_
@@ -172,7 +175,7 @@ class XferTx {
   uint8_t root_[32]{}, header_[XFER_PAYLOAD]{};
   xfer_header_t hdr_{};
   bool headed_ = false;   // ai: hdr_ whole (the root and name in)
-  // ai: the file's TOI (its content's)
+  // ai: the file's TOI (its description's, writeHeader)
   xfer_toi_t toi_ = 0;
   // ai: the carousel (Carousel): each source block's key (its symbols' order, esiOf) and the symbols it sent, the round's
   // ai: place, each source block's weight a round and accumulator, the round's order of the source blocks; the seed, and the rounds'

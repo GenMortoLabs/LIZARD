@@ -109,8 +109,9 @@ struct Tree {
 
 // ai: A variant's setup (int8, f16, f32, each with -sg or not): the front half, the anchors and the back half at each
 // ai: of backs (tree.backs; Tree::back makes another), read through read (the variant's index, the nets' blobs).
-// ai: cap: SELECT's cap, plan.h CAP where 0.
-Tree make(const ReadFile& read, const std::string& variant, const std::vector<int>& backs = {}, int cap = 0);
+// ai: cap: SELECT's cap, plan.h CAP where 0. smart: the LDPC's learned stops (Smart decoding); off, every code's decodes
+// ai: to the cap (the stop that never fires)
+Tree make(const ReadFile& read, const std::string& variant, const std::vector<int>& backs = {}, int cap = 0, bool smart = true);
 
 // ai: The variants a tree holds (gen writes each one's index) and the back halves' batch sizes gen compiles for.
 extern const char* const VARIANTS[6];
@@ -129,7 +130,7 @@ Listing recipes(const ReadFile& readLib, const std::string& variant, int cap = 0
 // ai: The rule stage's TAB as the back half binds it, for the lab (scripts/gpu/back/check_tiers.mjs): { inv: each
 // ai: code's codeword bits' slots' first word, white: the whitening's, net: the stops' first, netAt: each code's stop,
 // ai: tab: the words }, its stops' files read through readLib (a file by its path under liblizard/)
-json rule(const ReadFile& readLib);
+json rule(const ReadFile& readLib, bool smart = true);   // ai: smart: the learned stops, else the stop that never fires (Smart decoding off)
 
 // ai: The format's tables as the host reads them from the C codec (the lab's: scripts/gpu/native/host.mjs formatTables):
 // ai: { rings: each ring's cells, span, margin, modules, node lattice, kind map, the marks' mids, track and word plans,

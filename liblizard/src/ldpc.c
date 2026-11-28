@@ -23,8 +23,8 @@ static int views_neon(ldpc_t *c);
 
 // ai: The rate indices are the format's four, 2, 3, 4 and 6 (1/2, 2/3, 3/4, 6/7); 0, 1 and 5 (1/4, 1/3, 5/6) were lab
 // ai: rates (archive/ldpc-lab-rates/) and have no code. NORM is the min-sum scale in sixteenths, 13 at every rate.
-static const int NORM[LDPC_RATES] = { [2] = 13, [3] = 13, [4] = 13, [6] = 13 };
-const char *const ldpc_rate_name[LDPC_RATES] = { [2] = "1/2", [3] = "2/3", [4] = "3/4", [6] = "6/7" };
+static const int NORM[LDPC_RATES] = { [2] = 13, [3] = 13, [4] = 13, [5] = 13, [6] = 13 };
+const char *const ldpc_rate_name[LDPC_RATES] = { [2] = "1/2", [3] = "2/3", [4] = "3/4", [5] = "4/5", [6] = "6/7" };
 
 static int mod(int a, int z) { a %= z; return a < 0 ? a + z : a; }
 // ai: the format's table at a rate index (ldpc_base.h), or none
@@ -1019,7 +1019,7 @@ static int layers_parity_w4(const ldpc_t *c, int16_t *const *vw, int count, int 
 // GPU kernel's arithmetic (gpu/slang/src/tldpc.slang). Trained to a cap of 60 (LDPC_STOP_CAP) at a budget of one clearing
 // codeword lost in 1,000; the decline gate before it is the caller's.
 static const ldpc_stop_t *stop_for(const ldpc_t *c) {
-  for (int i = 0; i < 4; i++) if (LDPC_STOPS[i].m == c->m) return &LDPC_STOPS[i];
+  for (size_t i = 0; i < sizeof LDPC_STOPS / sizeof LDPC_STOPS[0]; i++) if (LDPC_STOPS[i].m == c->m) return &LDPC_STOPS[i];
   return 0;
 }
 // the sum of min(|p_i|, 1016) over n int16 posteriors, exact

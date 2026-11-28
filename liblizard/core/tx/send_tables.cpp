@@ -24,14 +24,16 @@ SendConsts::SendConsts() : pw(codes::crcPowers(plan::PAYLOAD)) {
   tab[0] = static_cast<uint32_t>(white);
   for (size_t q = 0; q < cs.size(); q++) {
     const auto& c = cs[q];
-    // ai: a block's slots its code's sent bits alone (the pilots apart from the blocks: no tail to paint)
-    if (c.nt % 2 || c.blockSlots != c.nt || c.n / 32 > send::CW_WORDS)
+    // ai: a block's slots its code's sent bits alone (the pilots apart from the blocks: no tail to paint); an 8-PSK
+    // ai: block's two a coefficient of three sent bits, the last padded
+    if (c.nt % 2 || (c.bits == 2 ? c.blockSlots != c.nt : c.blockSlots != 2 * ((c.nt + 2) / 3)) || c.n / 32 > send::CW_WORDS)
       throw std::runtime_error(std::string("the ") + codes::NAMES[q] + " code's n " + std::to_string(c.n) + " (" + std::to_string(c.nt) + " sent, its block " + std::to_string(c.blockSlots) + " slots) does not fit the paint");
     codeRate.push_back(OB_TIER_RATE[q]);
     codeSlots.push_back(c.blockSlots);
-    const uint32_t head[10] = {static_cast<uint32_t>(c.n), static_cast<uint32_t>(c.k), static_cast<uint32_t>(c.m), static_cast<uint32_t>(c.z), static_cast<uint32_t>(c.mb),
-                               static_cast<uint32_t>(rows[q]), static_cast<uint32_t>(lay[q]), static_cast<uint32_t>(pm[q]), static_cast<uint32_t>(c.blockSlots), static_cast<uint32_t>(c.nt)};
-    std::copy(head, head + 10, tab.begin() + 16 + 16 * static_cast<long>(q));
+    const uint32_t head[11] = {static_cast<uint32_t>(c.n), static_cast<uint32_t>(c.k), static_cast<uint32_t>(c.m), static_cast<uint32_t>(c.z), static_cast<uint32_t>(c.mb),
+                               static_cast<uint32_t>(rows[q]), static_cast<uint32_t>(lay[q]), static_cast<uint32_t>(pm[q]), static_cast<uint32_t>(c.blockSlots), static_cast<uint32_t>(c.nt),
+                               static_cast<uint32_t>(c.bits)};
+    std::copy(head, head + 11, tab.begin() + 16 + 16 * static_cast<long>(q));
     for (int r = 0; r <= c.mb; r++) tab[static_cast<size_t>(rows[q] + r)] = static_cast<uint32_t>(c.lay[static_cast<size_t>(r)]);
     for (int e = 0; e < c.slots; e++)
       tab[static_cast<size_t>(lay[q] + e)] = static_cast<uint32_t>(c.lay[static_cast<size_t>(c.mb + 1 + 2 * e)]) | static_cast<uint32_t>(c.lay[static_cast<size_t>(c.mb + 2 + 2 * e)]) << 16;
@@ -64,10 +66,35 @@ void sendBorder(const lizard_t& f, int W, std::vector<uint8_t>& border) {
   for (size_t i = 0; i < static_cast<size_t>(W) * W; i++) border[i] = rgba[4 * i];
 }
 
+namespace send {
+// ai: the transposed disc's last row is the largest |u| any coefficient has (sendTables' tOf: v = |a|), at the picture's
+// ai: top version; made once a process, each picture's codec built and let go
+int discRowsAt(int n) {
+  static const std::vector<int> rows = [] {
+    std::vector<int> r(LIZARD_NPICTURES, 1);
+    for (int s = 0; s < LIZARD_NPICTURES; s++) {
+      const int m = LIZARD_PICTURES[s];
+      int top = 0;
+      for (int v = OB_FMT_VERSION_MIN; v <= OB_FMT_VERSION_MAX; v++) if (lizard_n_for(LIZARD_STEP * v) == m) top = LIZARD_STEP * v;
+      if (!top) continue;
+      lizard_t f;
+      if (lizard_init(&f, m, top, 0) != 0) throw std::runtime_error("the codec made no format of " + std::to_string(top) + " sub-channels at " + std::to_string(m));
+      int most = 0;
+      for (int i = 0; i < top * LIZARD_SUB; i++) { int a, b; uvOf(f.pos[i], m, f.bw, a, b); most = std::max(most, std::abs(a)); }
+      lizard_free(&f);
+      r[static_cast<size_t>(s)] = most + 1;
+    }
+    return r;
+  }();
+  for (int s = 0; s < LIZARD_NPICTURES; s++) if (LIZARD_PICTURES[s] == n) return rows[static_cast<size_t>(s)];
+  throw std::runtime_error(std::to_string(n) + " is no picture of the ladder");
+}
+}  // namespace send
+
 std::string sendTables(const lizard_t& f, const SendConsts& k, int frames, SendTables& t, int codes, int gap) {
   t = SendTables{};
   t.n = f.n; t.subch = f.subch; t.blocks = f.blocks; t.blockBytes = f.block_bytes; t.npos = f.subch * LIZARD_SUB;
-  t.sdWords = f.subch * (LIZARD_SUB - 2) / 16;
+  t.sdWords = f.subch * (LIZARD_SUB - 2) / 8;
   const int n = f.n, bw = f.bw;
   // ai: the spectrum transposed (the web encoder's too, through the wasm), so the inverse's second pass runs along
   // ai: the picture's rows (slang/src/send_ipic.slang writes it row-major): (u, v) at (v, u) where u > 0 or u = 0, else at its
@@ -85,8 +112,9 @@ std::string sendTables(const lizard_t& f, const SendConsts& k, int frames, SendT
   if (byV.empty()) return "no coefficients";
   t.Vr = byV.rbegin()->first + 1;
   std::vector<uint32_t> off(t.Vr), np(t.Vr), un(t.Vr);
-  t.rows.assign(2048, 0);
-  if (4 * t.Vr > 2048) return "the disc has " + std::to_string(t.Vr) + " rows, past the uniform's 512";
+  const int rowsN = send::discRowsAt(n);   // ai: the irows module's uniform for this picture (send_plan.h ROWS_N)
+  if (t.Vr > rowsN) return "the disc has " + std::to_string(t.Vr) + " rows, past the uniform's " + std::to_string(rowsN);
+  t.rows.assign(4 * static_cast<size_t>(rowsN), 0);
   uint32_t count = 0;
   for (int v = 0; v < t.Vr; v++) {
     const std::vector<int> us = byV.count(v) ? byV[v] : std::vector<int>{};
@@ -114,7 +142,7 @@ std::string sendTables(const lizard_t& f, const SendConsts& k, int frames, SendT
   for (int m = 0; m < n; m++) { const double th = -2 * M_PI * m / n; t.tw[2 * m] = static_cast<float>(std::cos(th)); t.tw[2 * m + 1] = static_cast<float>(std::sin(th)); }
   // ai: src/lizard_phy.c's level at the format's clip ratio (LIZARD_CLIP, SPEC 6.7):
   // ai: fround(fround(2 c) x fround(sqrt(fround(0.5 subch 320)))); its reciprocal halved in double
-  const float lim = 2.0f * LIZARD_CLIP * std::sqrt(static_cast<float>(0.5 * f.subch * 320));
+  const float lim = 2.0f * LIZARD_CLIP * std::sqrt(static_cast<float>(0.5 * f.subch * LIZARD_SUB));
   t.su = {static_cast<uint32_t>(n), static_cast<uint32_t>(t.Vr), static_cast<uint32_t>(t.Vr * n), static_cast<uint32_t>(t.npos),
           static_cast<uint32_t>(n * n / 4), 0, 0, 0, bitsOf(lim), bitsOf(static_cast<float>(0.5 / lim)), 0, 0};
   // ai: the resampler (the C's taps): q pixels from the square's first, six taps each from i0, wrapped mod n
@@ -158,6 +186,7 @@ std::string sendTables(const lizard_t& f, const SendConsts& k, int frames, SendT
     if (at[2]) return "two tiers of one code";
     at[0] = static_cast<uint32_t>(b); at[1] = static_cast<uint32_t>(used); at[2] = static_cast<uint32_t>(f.tier[q].blocks);
     b += f.tier[q].blocks; used += f.tier[q].blocks * f.tier[q].slots;
+    if (ob_rate_bits(f.tier[q].rate) == 3) t.psk8 = true;
   }
   if (used != f.used) return "the tiers take " + std::to_string(used) + " slots, the codec's blocks " + std::to_string(f.used);
   t.pu[send::P_SIZES] = static_cast<uint32_t>(f.blocks); t.pu[send::P_SIZES + 2] = static_cast<uint32_t>(used); t.pu[send::P_SIZES + 3] = static_cast<uint32_t>(t.npos);

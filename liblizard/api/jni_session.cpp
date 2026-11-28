@@ -86,6 +86,7 @@ void reconfigure(JNIEnv* e, jclass, jlong h, jstring decoder, jstring layout) {
 }
 void batchCap(JNIEnv*, jclass, jlong h, jint n) { liz_session_batch_cap(ss(h), n); }
 void phaseLock(JNIEnv*, jclass, jlong h, jboolean on) { liz_session_phase_lock(ss(h), on ? 1 : 0); }
+void smartDecoding(JNIEnv*, jclass, jlong h, jboolean on) { liz_session_smart_decoding(ss(h), on ? 1 : 0); }
 
 jstring stats(JNIEnv* e, jclass, jlong h) { return jstr(e, grown([h](char* b, size_t n) { return liz_session_stats(ss(h), b, n); })); }
 jstring camera(JNIEnv* e, jclass, jlong h) { return jstr(e, grown([h](char* b, size_t n) { return liz_session_camera(ss(h), b, n); })); }
@@ -166,6 +167,7 @@ const JNINativeMethod METHODS[] = {
     M(reconfigure, "(J" S S ")V"),
     M(batchCap, "(JI)V"),
     M(phaseLock, "(JZ)V"),
+    M(smartDecoding, "(JZ)V"),
     M(stats, "(J)" S),
     M(camera, "(J)" S),
     M(preview, "(JJI[B)[J"),

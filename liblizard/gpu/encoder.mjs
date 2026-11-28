@@ -7,7 +7,7 @@
 // ai: of a frame side by side):
 // ai:   paint: a block a workgroup (slang/src/send_paint.slang, 2026-10-07): the CRC-64, its code's systematic codeword
 // ai:     (every code of the format's rate profile, src/lizard_phy.h lizard_tiers_for; the codes' tables in TAB, the native
-// ai:     painter's, core/tx/send_tables.cpp SendConsts through the wasm), the bit map and whitening into SD, each data coefficient's two bits; the test stream's payloads made there from their ids (BLAKE3 of the id,
+// ai:     painter's, core/tx/send_tables.cpp SendConsts through the wasm), the bit map and whitening into SD, each data coefficient's four bits; the test stream's payloads made there from their ids (BLAKE3 of the id,
 // ai:     src/xfer.h stream_fill: encode's test, 2026-11-15), so its blocks come as ids;
 // ai:   irows, ipic: the decoder's own butterflies as the inverse transforms (slang/src/send_irows.slang, send_ipic.slang) on
 // ai:     the spectrum transposed (core/tx/send_tables.cpp sendTables' uv, INV its entries' frame coefficients, bit 31 conjugated):
@@ -229,15 +229,15 @@ export class GpuEncoder {
   // ai: a row, FS words a frame; a copy where every pixel takes one sample whole (the C's on-sample taps: no resample, no
   // ai: PIC, ipic's frame form writing the square's bytes).
   shape({ spec, tables: t, fc, batch, sub, irows, ipic, ipicFrame }) {
-    const { span = 0 } = spec, { n, subch, codes, gap, W, FW, RW, FS, q, sq, Vr, npos: sStride, sdWords, copy, blocks: V } = t, B = fc.blockBytes;
+    const { span = 0 } = spec, { n, subch, codes, gap, W, FW, RW, FS, q, sq, Vr, npos: sStride, sdWords, copy, psk8, blocks: V } = t, B = fc.blockBytes;
     const R = sub * codes, words = RW * W, yStride = Vr * n;
     const sizes = {
       // ai: Y between the inverses a complex value two halves a word (slang/src/send_irows.slang)
-      // ai: SD, the data coefficients' bits (paint's, 16 a word); irows makes the coefficients from them, no disc between
+      // ai: SD, the data coefficients' bits (paint's, 8 a word, 4 bits each); irows makes the coefficients from them, no disc between
       BLOCKS: R * V * t.BLOCK_BYTES, SD: R * sdWords * 4, Y: R * yStride * 4,
       PIC: copy ? 16 : R * n * n * 4, FRAME: batch * FS * 4,
     };
-    return { spec, n, subch, span, codes, gap, V, B, W, FW, RW, FS, q, sq, words, Vr, sStride, yStride, sdWords, batch, sub, R, copy, sizes, irows, ipic, ipicFrame, bufs: [], whole: 0, frameMs: null, lizard: null,
+    return { spec, n, subch, span, codes, gap, V, B, W, FW, RW, FS, q, sq, words, Vr, sStride, yStride, sdWords, batch, sub, R, copy, psk8, sizes, irows, ipic, ipicFrame, bufs: [], whole: 0, frameMs: null, lizard: null,
       blockStride: t.BLOCK_BYTES, pDims: t.P_DIMS, rshThreads: t.RSH_THREADS, rshBand: t.RSH_BAND,
       label: `${subch} sub-channels at ${n}, ${W} px a symbol${codes > 1 ? ` x ${codes}` : ""}` };
   }
@@ -327,6 +327,8 @@ export class GpuEncoder {
     d.queue.writeBuffer(c.GU, 36, new Uint32Array([f0]));
     d.queue.writeBuffer(c.PU, 4 * (c.pDims + 3), new Uint32Array([((parity & 3) | (c.codes << 2) | (test ? 0x80000000 : 0)) >>> 0]));
     const enc = d.createCommandEncoder(), t = this.timer(), K = this.profile ? STAGES.length : 1;
+    // ai: an 8-PSK block's 1,707 coefficients fill no whole words of SD: the paint ORs its edge words into a cleared SD
+    if (c.psk8) enc.clearBuffer(c.SD);
     const stages = [
       [this.paintPipe, c.paintGroup, [c.V, 1, R]],
       [c.irows, c.irowsGroup, [c.Vr, 1, R]],

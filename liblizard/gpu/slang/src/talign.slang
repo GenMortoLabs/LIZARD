@@ -2,7 +2,10 @@
 // ...), each sub-channel's two pilots (coefficients 0 and PB_REF) against their whitening, the fit's sums reduced,
 // then again about the first answer: the C's pilot_align, each pilot's terms weighted by 1 / N of its sub-channel
 // (least squares with the noise each pilot reads), tnoise's, EP's fourth float. Unweighted, a sub-channel a
-// glare's blob swells (the innermost, where the blob's spectrum lies) counts most where it reads least.
+// glare's blob swells (the innermost, where the blob's spectrum lies) counts most where it reads least. Then each
+// sub-channel's two pilots turned back by the answer and whitened (tsoft's own arithmetic: turned, then each axis's
+// sign) into EP: (tnoise's information, the count pilot's x + y, the reference's, tnoise's scale), the record tblocks
+// reads (2026-11-27; tsoft's last lane read them beside its data until then).
 // Defines (core/dec/build.cpp backHalf): F16 (0 or 1), TIER_BLOCKS, STEP, PILOT_READ, SLOT_COUNT (uint), TWO_PI
 // (float); lib/tab.slang's.
 #if F16
@@ -18,7 +21,7 @@
 [[vk::binding(4, 0)]] StructuredBuffer<uint> TAB;
 struct ParamsUBlock { uint s; uint uvOff; uint sStride; uint lStride; uint subchMax; uint blocksMax; uint B; uint ucOff; uint n; };
 [[vk::binding(5, 0)]] ConstantBuffer<ParamsUBlock> P;
-[[vk::binding(6, 0)]] StructuredBuffer<float4> EP;
+[[vk::binding(6, 0)]] RWStructuredBuffer<float4> EP;
 #include "lib/tab.slang"
 groupshared float4 acc0[TIER_BLOCKS];
 groupshared float4 acc1[TIER_BLOCKS];
@@ -48,11 +51,11 @@ float2 turnedBy(float2 y, float th) {
     float wj = EP[f * P.subchMax + j].w; \
     for (uint e = 0u; e < 2u; e++) { \
       uint c = e == 0u ? 0u : PB_REF; \
-      float2 y = float2(S[f * P.sStride + UV[P.uvOff + 320u * j + c]]); \
+      float2 y = float2(S[f * P.sStride + UV[P.uvOff + SUBC * j + c]]); \
       uint w = whiteOf(j, c); \
       float2 x = float2((w & 1u) != 0u ? -1.0 : 1.0, (w & 2u) != 0u ? -1.0 : 1.0); \
       float2 z = float2(y.x * x.x + y.y * x.y, y.y * x.x - y.x * x.y); \
-      float2 uv = uvOf(UV[P.ucOff + 320u * j + c]); \
+      float2 uv = uvOf(UV[P.ucOff + SUBC * j + c]); \
       TURN \
       float cu = kk * z.x * uv.x; \
       float cv = kk * z.x * uv.y; \
@@ -115,5 +118,23 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
     }
     PILOT[PILOT_READ * P.B + 2u * f] = outv.x;
     PILOT[PILOT_READ * P.B + 2u * f + 1u] = outv.y;
+    cur = outv;
+  }
+  GroupMemoryBarrierWithGroupSync();
+  // each sub-channel's pilots, turned back by the answer (zero turns nothing) and whitened, beside tnoise's information
+  // and scale (EP was (information, scale, 0, 1 / N): the fit above read its 1 / N)
+  float2 sh = cur;
+  for (uint j = t; j < subch; j += TIER_BLOCKS) {
+    float4 ep = EP[f * P.subchMax + j];
+    float pv[2];
+    for (uint e = 0u; e < 2u; e++) {
+      uint c = e == 0u ? 0u : PB_REF;
+      float2 y = float2(S[f * P.sStride + UV[P.uvOff + SUBC * j + c]]);
+      y = turnedBy(y, kk * dot(uvOf(UV[P.ucOff + SUBC * j + c]), sh));
+      uint w = whiteOf(j, c);
+      y = float2((w & 1u) != 0u ? -y.x : y.x, (w & 2u) != 0u ? -y.y : y.y);
+      pv[e] = y.x + y.y;
+    }
+    EP[f * P.subchMax + j] = float4(ep.x, pv[0], pv[1], ep.y);
   }
 }

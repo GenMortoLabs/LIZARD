@@ -27,13 +27,13 @@ int main(void) {
   // the codec's; archive/stash/fft-gen2 has four more, archive/fft-bench radix 4). The error allowed grows with log n,
   // which is how a float transform's error grows.
   {
-  // ai: The powers of two to 1024, then 3 x 2^k to 1536, which take a radix-3 stage; then the other 2^a 3^b 5^c to
-  // ai: 1536: 5, 9, 15, 25, 27, 45, 75, 81 times 2^k, which take radix-5 stages (rows5) or more than one radix-3 stage
-  // ai: (the ladder's 1152 is 9 x 2^7, its 1280 5 x 2^8). Each family's worst error is printed on its own.
+  // ai: The powers of two to 1024, then 3 x 2^k to 1728, which take a radix-3 stage; then the other 2^a 3^b 5^c to
+  // ai: 1728: 5, 9, 15, 25, 27, 45, 75, 81 times 2^k, which take radix-5 stages (rows5) or more than one radix-3 stage
+  // ai: (the ladder's 1152 is 9 x 2^7, its 1280 5 x 2^8, its 1600 25 x 2^6, its 1728 27 x 2^6). Each family's worst error is printed on its own.
   const int base[] = { 1, 3, 5, 9, 15, 25, 27, 45, 75, 81 };
   double worstFam[10] = { 0 };
   for (int fam = 0; fam < 10; fam++)
-  for (int rows = base[fam] == 1 ? 2 : base[fam]; rows <= (base[fam] == 1 ? 1024 : 1536); rows <<= 1) for (int cols = 1; cols <= 9; cols += 4) for (int inverse = 0; inverse < 2; inverse++) {
+  for (int rows = base[fam] == 1 ? 2 : base[fam]; rows <= (base[fam] == 1 ? 1024 : 1728); rows <<= 1) for (int cols = 1; cols <= 9; cols += 4) for (int inverse = 0; inverse < 2; inverse++) {
     int pitch = cols + 3; float *re = malloc(sizeof(float) * rows * pitch), *im = malloc(sizeof(float) * rows * pitch), *r0 = malloc(sizeof(float) * rows * pitch), *i0 = malloc(sizeof(float) * rows * pitch);
     for (int i = 0; i < rows * pitch; i++) { r0[i] = re[i] = (float)rand() / RAND_MAX - 0.5f; i0[i] = im[i] = (float)rand() / RAND_MAX - 0.5f; }
     fft_cols(re, im, rows, cols, pitch, inverse);
@@ -49,8 +49,8 @@ int main(void) {
     if (worst / (bits * sqrt((double)rows)) > worstFam[fam]) worstFam[fam] = worst / (bits * sqrt((double)rows));
     free(re); free(im); free(r0); free(i0);
   }
-  printf("sizes 2 to 1024 and 3 to 1536, forward and inverse, against the definition: worst error %.2e x log2(n) sqrt(n)\n", worstFam[0] > worstFam[1] ? worstFam[0] : worstFam[1]);
-  for (int fam = 2; fam < 10; fam++) printf("  %d x 2^k from %d to 1536: worst error %.2e x log2(n) sqrt(n)\n", base[fam], base[fam], worstFam[fam]);
+  printf("sizes 2 to 1024 and 3 to 1728, forward and inverse, against the definition: worst error %.2e x log2(n) sqrt(n)\n", worstFam[0] > worstFam[1] ? worstFam[0] : worstFam[1]);
+  for (int fam = 2; fam < 10; fam++) printf("  %d x 2^k from %d to 1728: worst error %.2e x log2(n) sqrt(n)\n", base[fam], base[fam], worstFam[fam]);
   }
   // 512 x 512 against the transform it replaced, then a round trip and the symmetry of a real input.
   int n = 512; size_t nn = (size_t)n * n;

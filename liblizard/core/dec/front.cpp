@@ -73,12 +73,12 @@ std::vector<wg::Resource> Lane::lvEntries(bool second) const {
 
 // ai: The front half: the setup made and its objects built (Setup::load
 // ai: refuses an index of another tree version), the nets taken as the tree names them, the back half at B_CEIL.
-std::unique_ptr<FrontHalf> FrontHalf::create(wg::Device& d, ReadFile read, const std::string& variant, double budget, std::function<void(const std::string&)> log) {
+std::unique_ptr<FrontHalf> FrontHalf::create(wg::Device& d, ReadFile read, const std::string& variant, double budget, std::function<void(const std::string&)> log, bool smart) {
   std::unique_ptr<FrontHalf> fh(new FrontHalf(d));
   fh->log = log ? log : [](const std::string&) {};
   fh->variant = variant;
   const double t0 = fh->now();
-  fh->S = Setup::load(d, read, variant);
+  fh->S = Setup::load(d, read, variant, smart);
   const json& T = fh->S->tree;
   // ai: the versions, the rings and every table the tree holds are the codec's own (build.cpp makes them from it), and
   // ai: a module gen compiled for other constants is no module the host's recipe names (build::Modules refuses it)
@@ -1062,8 +1062,8 @@ BatchOut FrontHalf::finishBatch(std::unique_ptr<InFlight> f) {
     if (!f->slots[i]) { fo.empty = true; continue; }
     const float* r = res + C.RESULT * i;
     fo.ring = r[0] == 1 ? (int)r[2] : -1;
-    // ai: the configuration decoded at, record word 29 as a float's bits (version << 24 | the 6/7 count << 16 | the 3/4
-    // ai: << 8 | the 2/3; 0 none; its 1/2 count in word 30's bits 16 to 23, gpu/slang/src/lib/cfg.slang)
+    // ai: the configuration decoded at, record word 29 as a float's bits (version << 24 | the 3/4 count << 16 | the 2/3
+    // ai: << 8 | the 1/2; 0 none; the 8-PSK 4/5, 8-PSK 2/3 and 6/7 counts in word 7's, 9 bits each, gpu/slang/src/lib/cfg.slang)
     uint32_t cfg;
     std::memcpy(&cfg, &r[29], 4);
     fo.config = (int)cfg;
@@ -1072,16 +1072,18 @@ BatchOut FrontHalf::finishBatch(std::unique_ptr<InFlight> f) {
     fo.n = fo.size >= 0 ? pics[fo.size]["n"].get<int>() : 0;
     fo.finder.found = r[0]; fo.finder.ring = r[2];
     for (int k = 0; k < 8; k++) fo.finder.corners[k] = r[17 + k];
-    // ai: F8's word (gpu/slang/src/word.slang): r[5] its version, the configuration word 29's; r[30] the clock and the 1/2 count as
-    // ai: a float's bits (fps | delay << 8 | the 1/2 count << 16; src/fmt.h)
+    // ai: F8's word (gpu/slang/src/word.slang): r[5] its version, the configuration's two words 29 and 7 (lib/cfg.slang: x
+    // ai: the version << 24 | the 3/4, 2/3 and 1/2 counts, 8 bits each; y the 8-PSK 4/5, 8-PSK 2/3 and 6/7, 9 bits each), r[30]
+    // ai: the clock (fps | delay << 8), each a float's bits (no exponent all ones; src/fmt.h)
     if (r[5] > 0) {
-      uint32_t k;
+      uint32_t k, y;
       std::memcpy(&k, &r[30], 4);
+      std::memcpy(&y, &r[7], 4);
       fo.hasWord = true;
       fo.word.version = (int)(cfg >> 24);
-      fo.word.count[0] = (int)(cfg >> 16) & 255; fo.word.count[1] = (int)(cfg >> 8) & 255; fo.word.count[2] = (int)cfg & 255;
-      fo.word.count[3] = (int)(k >> 16 & 255);
-      fo.word.fps = (int)(k & 255); fo.word.delay = (int)(k >> 8 & 255);
+      fo.word.count[0] = (int)(y & 511); fo.word.count[1] = (int)(y >> 9 & 511); fo.word.count[2] = (int)(y >> 18 & 511);
+      fo.word.count[3] = (int)(cfg >> 16) & 255; fo.word.count[4] = (int)(cfg >> 8) & 255; fo.word.count[5] = (int)cfg & 255;
+      fo.word.fps = (int)(k & 255); fo.word.delay = (int)(k >> 8 & 31);
     }
     fo.anchors = (int)r[31];   // ai: ANCH_FIT's count (PICK zeroes the record: 0 on a frame not found)
     // ai: the frame's two pilot readings, where the soft stage ran (its count column 6): tblocks' (gpu/slang/src/tblocks.slang,

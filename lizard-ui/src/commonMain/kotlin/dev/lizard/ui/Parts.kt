@@ -116,21 +116,37 @@ fun IconBtn(icon: ImageVector, label: String, enabled: Boolean = true, turn: Flo
     }
 }
 
+// ai: An action as an icon in a round target (2026-11-28, the column's Start, Stop and Fullscreen; the
+// ai: inspector's bar had them on 2026-11-27, labels before): Primary the screen's one solid
+// ai: (the foreground's fill, the icon in the page's colour), Tonal on the soft fill, Text bare; greyed at 38% where it
+// ai: cannot act; its label the description
+@Composable
+fun IconAction(icon: ImageVector, label: String, kind: Kind = Kind.Text, enabled: Boolean = true, onClick: () -> Unit) {
+    val fill = when { kind == Kind.Primary && enabled -> Fg; kind == Kind.Primary || kind == Kind.Tonal -> Soft; else -> Color.Transparent }
+    val tint = when { !enabled -> Fg.copy(alpha = .38f); kind == Kind.Primary -> Bg; else -> Fg }
+    Box(Modifier.size(LocalTarget.current).clip(CircleShape).background(fill).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, Modifier.size(22.dp), tint = tint)
+    }
+}
+
 // ai: The sidebar collapser (the web's #collapse, 2026-10-02): chevrons pointing to where the column goes
 @Composable
 fun CollapseBtn(collapsed: Boolean, onClick: () -> Unit) =
     IconBtn(Icons.collapse, if (collapsed) "Show sidebar" else "Hide sidebar", turn = if (collapsed) 180f else 0f, onClick = onClick)
 
-// ai: The collapsed column (the web's 56 px rail): the button that opens it at its top (`onClick`; on every platform,
+// ai: The collapsed column (the web's 56 px rail): the button that opens it at its top (`onClick`, none where null: the phone's code alone; on every platform,
 // ai: the desktop's sash beside it), a hairline under its row as the bar's, then the caller's squares, and `foot` at its
 // ai: bottom (Home: the collapsed column's way home, 2026-10-05, as HomeRow is the open column's).
 val RailWidth = 56.dp
 
 @Composable
-fun Rail(onClick: () -> Unit, foot: @Composable () -> Unit = {}, squares: @Composable () -> Unit = {}) {
+fun Rail(onClick: (() -> Unit)?, foot: @Composable () -> Unit = {}, squares: @Composable () -> Unit = {}) {
     Column(Modifier.width(RailWidth).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) { CollapseBtn(true, onClick) }
-        HorizontalDivider(color = Line)
+        if (onClick != null) {
+            Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) { CollapseBtn(true, onClick) }
+            HorizontalDivider(color = Line)
+        }
         squares()
         Spacer(Modifier.weight(1f))
         foot()
@@ -312,37 +328,6 @@ fun Field(title: String, value: String = "", enabled: Boolean = true, content: @
         }
         Spacer(Modifier.height(4.dp))
         content()
-    }
-}
-
-// ai: A choice among several in the web's shape (the pages' select, 2026-10-06): a field's title (Field: its 36 dp row)
-// ai: over a field on the soft fill, 8 dp corners, the chosen option's label and an 18 dp chevron 12 dp from its end, a
-// ai: press opening the options as the web's menu (.menu: as wide as the field, on white with a hairline round it, 12 dp
-// ai: corners, no shadow, the chosen one on the soft fill). `blank` shows where no option is the value (the web's
-// ai: placeholder option); an option `enabledFor` says no to is greyed and inert; `onOpen` runs as the menu opens (a
-// ai: list read again then).
-@Composable
-fun <T> Select(title: String, value: T, options: List<Pair<T, String>>, blank: String = "", enabled: Boolean = true,
-               enabledFor: (T) -> Boolean = { true }, onOpen: () -> Unit = {}, onChoose: (T) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    var width by remember { mutableStateOf(0) }
-    val density = LocalDensity.current
-    Field(title, enabled = enabled) {
-        Box(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().heightIn(min = LocalTarget.current).onSizeChanged { width = it.width }.clip(RoundedCornerShape(8.dp)).background(Soft)
-                .clickable(enabled = enabled, role = Role.Button) { onOpen(); open = true }.padding(start = 12.dp, end = 12.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(options.firstOrNull { it.first == value }?.second ?: blank, style = MaterialTheme.typography.bodyLarge,
-                    color = if (enabled) Fg else Fg.copy(alpha = .38f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Icon(Icons.chevron, contentDescription = null, Modifier.size(18.dp), tint = Muted)
-            }
-            DropdownMenu(open, { open = false }, Modifier.width(with(density) { width.toDp() }).heightIn(max = 480.dp),
-                shape = RoundedCornerShape(12.dp), containerColor = Bg, shadowElevation = 0.dp, border = BorderStroke(1.dp, Line)) {
-                for ((k, label) in options) DropdownMenuItem({ Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    { open = false; if (k != value) onChoose(k) }, if (k == value) Modifier.background(Soft) else Modifier, enabled = enabledFor(k),
-                    colors = MenuDefaults.itemColors(textColor = Fg))
-            }
-        }
     }
 }
 

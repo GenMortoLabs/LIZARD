@@ -303,7 +303,6 @@ XferTx::XferTx(const uint8_t* data, Reader read, uint64_t length, const std::str
   h.compression = compression;
   hdr_ = h;
   headed_ = true;
-  drawTois();
   writeHeader();
 #ifdef LIZ_TX_THREADS
   if (spill_ >= 0) spillThread_ = std::thread([this] { spiller(); });
@@ -368,6 +367,13 @@ void XferTx::makeAll() {
 
 
 
+bool XferTx::setSender(const std::string& sender) {
+  if (frame_) return false;
+  hdr_.sender_len = static_cast<uint8_t>(xfer_sender_cut(reinterpret_cast<const uint8_t*>(sender.data()), sender.size(), hdr_.sender));
+  if (headed_) writeHeader();
+  return true;
+}
+
 bool XferTx::reseed(uint32_t seed) {
   if (frame_) return false;
   std::lock_guard<std::mutex> l(spillMu_);
@@ -385,14 +391,14 @@ bool XferTx::reseed(uint32_t seed) {
 
 // ai: Source block c's first symbol mix32(seed ^ (c + 1) 0x9e3779b1) in the symbols' 24 bits;
 // ai: the rounds' generator from mix32(seed ^ 0x5bd1e995); each frame's shuffle from mix32((frame + 1) 0x9e3779b1 ^ seed);
-// ai: the session's TOI from it (writeHeader, sessionToi); the file's TOI its content's (drawTois, once the root is known)
+// ai: the session's TOI from it (writeHeader, sessionToi); the file's TOI its description's (writeHeader, once the root is known)
 void XferTx::seedWith(uint32_t seed) {
   seed_s_ = seed;
   for (uint32_t c = 0; c < sourceBlocks_; c++) key_[c] = mix32(seed ^ (c + 1) * 0x9e3779b1u);
   if (!base_.empty()) std::copy(key_.begin(), key_.end(), base_.begin());   // ai: the spill's: a segment's symbols drawn by it
   rs_ = nonzero(mix32(seed ^ 0x5bd1e995u));
   if (carouselBuilt_) { i_ = 0; newRound(); }
-  if (headed_) { drawTois(); writeHeader(); }
+  if (headed_) writeHeader();
 }
 
 // ai: The session's TOI as every sender draws it (sessionToi): from the send's seed,
@@ -405,16 +411,14 @@ xfer_toi_t sessionToi(uint32_t seed, xfer_toi_t avoid) {
   return t;
 }
 
-void XferTx::drawTois() {
-  toi_ = xfer_toi_of(root_, hdr_.length, hdr_.sb_log2);
-}
-
 // ai: The session header (src/xfer.h): the file's description (its own map), under the
-// ai: session's TOI (the seed's). A new seed's rewrites it.
+// ai: session's TOI (the seed's), and the file's TOI from the description's bytes (xfer_toi_of). A new seed's rewrites
+// ai: the header; the file's TOI is the same whatever the seed.
 void XferTx::writeHeader() {
   uint8_t e[XFER_DESC_LONGEST];
   const int n = xfer_desc_write(&hdr_, e);
   if (n < 0) throw std::runtime_error("a file makes no description");
+  toi_ = xfer_toi_of(e, size_t(n));
   desc_ = std::make_unique<XferDesc>(std::vector<uint8_t>(e, e + n), sessionToi(seed_s_, toi_));
   std::memcpy(header_, desc_->header, PAYLOAD);
 }

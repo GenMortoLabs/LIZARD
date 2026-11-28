@@ -493,6 +493,7 @@ struct Session::Impl {
   struct Rx {
     std::unique_ptr<Receiver> r;
     std::string decoder, layout;
+    bool smart = true;   // ai: what it was made with (ReceiverConfig::smart)
   };
   std::mutex rxMu;
   std::shared_ptr<Rx> rx;          // ai: rxMu
@@ -504,6 +505,7 @@ struct Session::Impl {
   }
   // ai: the worker's: what the next receiver is made with (create's, then each reconfigure's)
   std::string wantDecoder, wantLayout;
+  bool smart = true;               // ai: Smart decoding: each receiver made with it (smartDecoding)
   std::mutex askedMu;
   json askedJson;   // ai: askedMu: the same for the stats
 
@@ -520,6 +522,7 @@ struct Session::Impl {
     rc.storeDir = store.u8string();
     rc.decoder = decoder;
     rc.layout = layout;
+    rc.smart = smart;
     rc.log = cfg.log;
 #if defined(__ANDROID__)
     applyDebugEnv();
@@ -536,6 +539,7 @@ struct Session::Impl {
       x->r = std::move(r);
       x->decoder = decoder;
       x->layout = layout;
+      x->smart = smart;
       return x;
     } catch (const std::exception& e) {
       w = std::string(decoder == "gpu" ? "the GPU decoder could not start: " : "the receiver could not start: ") + e.what();
@@ -1504,7 +1508,7 @@ struct Session::Impl {
     {
       // ai: this copy let go before letGo(old) below, which otherwise waited its whole 5 s on it (2026-10-25)
       const auto cur = current();
-      if (cur && cur->decoder == decoder && cur->layout == layout) return true;
+      if (cur && cur->decoder == decoder && cur->layout == layout && cur->smart == smart) return true;
       // ai: Made while the old one still reads (a GPU receiver's device and pipelines take up to a second cold), on
       // ai: the old one's transfer: no second store on the folder, so a file the old receiver finishes before the swap,
       // ai: or after it with frames it still holds, is in the new one's file() and stats, and nothing of the transfer is
@@ -1553,6 +1557,28 @@ struct Session::Impl {
       return false;
     }
     return true;
+  }
+
+  // ai: Smart decoding asked: a receiver in hand made again with it (swap), as a reconfigure to its own decoder and crop
+  std::string doSmart(uint64_t g, bool on) {
+    smart = on;
+    std::string dec, lay;
+    {
+      // ai: this copy let go before swap, whose letGo(old) would otherwise wait its whole 5 s on it
+      const auto cur = current();
+      if (!cur || cur->smart == on) return "";
+      dec = cur->decoder;
+      lay = cur->layout;
+    }
+    std::string w;
+    if (!swap(dec, lay, w)) {
+      if (g == genNow() && running()) {
+        closeLocked();
+        told(g, Phase::Error, "Camera not started: " + w);
+      }
+      return w;
+    }
+    return "";
   }
 
   std::string doReconfigure(uint64_t g, const std::string& decoder, const std::string& layout) {
@@ -2506,6 +2532,23 @@ Session::Done Session::batchCap(int n) {
     }
     return std::string();
   });
+}
+
+Session::Done Session::smartDecoding(bool on) {
+  Impl& p = *p_;
+  bool change;
+  {
+    const auto cur = p.current();   // ai: read before phMu and let go here (rxMu never under phMu)
+    change = cur && cur->smart != on;
+  }
+  uint64_t g;
+  {
+    // ai: a camera running reads Loading until the receiver made again is past its first plan, as at a reconfigure
+    std::lock_guard<std::mutex> l(p.phMu);
+    if (change && p.phase == Impl::Phase::On) p.phase = Impl::Phase::Loading;
+    g = p.gen;
+  }
+  return p.post([&p, g, on] { return p.doSmart(g, on); });
 }
 
 Session::Done Session::phaseLock(bool on) {

@@ -2,7 +2,8 @@
 // pass 1's column means), its compact disc row stored to S (the rows table's (start, length, first run, gap)), the
 // detrend (reduce's surface) taken off. Built a batch size, a picture size and a precision each; f16 reads Y and writes
 // S as half2 (16-bit storage, storage buffers only). Defines (core/dec/build.cpp backHalf): F16 (0 or
-// 1), LANES (N / 8, int), PICTURE_N, BATCH, LISTS_ROWS (uint); the row FFT's stages lib/fft_body.slang's, from the picture's size.
+// 1), LANES (N / 8, int), PICTURE_N, BATCH, LISTS_ROWS, ROWS_N (the picture's disc rows, its largest version's V)
+// (uint); the row FFT's stages lib/fft_body.slang's, from the picture's size.
 #if F16
 #define STORE_T half2
 #define LD(X) float2(X)
@@ -20,7 +21,7 @@ struct ParamsBlock { uint yStride; uint partStride; uint size; float m2; float s
 [[vk::binding(3, 0)]] StructuredBuffer<STORE_T> yb;
 [[vk::binding(4, 0)]] StructuredBuffer<float4> coef;
 [[vk::binding(5, 0)]] StructuredBuffer<float4> x12;
-struct RowsBlock { uint4 r[512]; };
+struct RowsBlock { uint4 r[ROWS_N]; };
 [[vk::binding(6, 0)]] ConstantBuffer<RowsBlock> rows;
 [[vk::binding(7, 0)]] RWStructuredBuffer<STORE_T> sb;
 [[vk::binding(8, 0)]] RWStructuredBuffer<uint> counts;

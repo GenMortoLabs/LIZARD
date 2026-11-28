@@ -76,22 +76,27 @@ const of = (subch) => { const v = ver(subch); if (!v) throw new Error(`${subch} 
 // ai: off the ladder (a harness's) through the codec, after init()
 export const N_FOR = (subch) => ver(subch)?.n ?? needM(`a picture for ${subch} sub-channels`)._lizard_n_for(subch);
 // ai: the default senders' layout (lizard_tiers_for): [[rate, blocks, slots], ...] inner first, the tiers with blocks
-// ai: alone; [] for a count that is no format's. blocksFor its blocks; countsFor [6/7, 3/4, 2/3, 1/2]; blocksMaxFor
-// ai: the most blocks any layout of it holds (6/7 blocks alone)
-export const tiersFor = (subch) => ver(subch)?.tiers.map((t) => [...t]) ?? [];
-export const blocksFor = (subch) => ver(subch)?.blocks ?? 0;
+// ai: alone, the 8-PSK tiers among them (rates 15 and 13), or with qpsk a QPSK sender's (the downgrade); [] for a count
+// ai: that is no format's. blocksFor its blocks; countsFor the six counts in TIER_RATES' order (8-PSK 4/5, 8-PSK 2/3, 6/7,
+// ai: 3/4, 2/3, 1/2); blocksMaxFor the most blocks any layout of it holds (8-PSK 4/5 blocks alone). TIER_RATES and
+// ai: TIER_NAMES the C's (src/fmt.c OB_TIER_RATE, OB_TIER_NAME).
+export const TIER_RATES = F.TIER_RATES, TIER_NAMES = F.TIER_NAMES, TIERS = F.TIER_RATES.length;
+export const tiersFor = (subch, qpsk = false) => ver(subch)?.[qpsk ? "qtiers" : "tiers"].map((t) => [...t]) ?? [];
+export const blocksFor = (subch, qpsk = false) => ver(subch)?.[qpsk ? "qblocks" : "blocks"] ?? 0;
 export const blocksMaxFor = (subch) => ver(subch)?.max ?? 0;
-export const countsFor = (subch) => { const t = tiersFor(subch), at = (r) => t.find(([q]) => q === r)?.[1] ?? 0; return [at(6), at(4), at(3), at(2)]; };
-// ai: a frame's layout from its word's counts [6/7, 3/4, 2/3, 1/2] (src/fmt.c ob_fmt_layout: any counts whose blocks
-// ai: fit, the rest padding): all four tiers as [rate, blocks, slots], or [] where it is no frame. After init().
+export const countsFor = (subch, qpsk = false) => { const t = tiersFor(subch, qpsk), at = (r) => t.find(([q]) => q === r)?.[1] ?? 0; return TIER_RATES.map(at); };
+// ai: a frame's layout from its word's counts (src/fmt.c ob_fmt_layout: the counts whose blocks fill the frame exactly;
+// ai: the six in TIER_RATES' order, or the four QPSK counts [6/7, 3/4, 2/3, 1/2] with no 8-PSK blocks): all six tiers as
+// ai: [rate, blocks, slots], or [] where it is no frame. After init().
 let pCounts = 0;
 export function layoutOf(subch, counts) {
   const m = needM("layoutOf");
-  if (!ver(subch) || counts.length !== 4 || !counts.every((x) => Number.isInteger(x) && x >= 0 && x < 2 ** 31)) return [];
-  pCounts ||= m._malloc(16);
+  if (counts.length === TIERS - 2) counts = [0, 0, ...counts];
+  if (!ver(subch) || counts.length !== TIERS || !counts.every((x) => Number.isInteger(x) && x >= 0 && x < 2 ** 31)) return [];
+  pCounts ||= m._malloc(4 * TIERS);
   m.HEAP32.set(counts, pCounts >> 2);
   if (!m._ob_fmt_layout(subch / F.STEP, pCounts)) return [];
-  return [6, 4, 3, 2].map((r, i) => [r, counts[i], F.BLOCK_SLOTS[r]]);
+  return TIER_RATES.map((r, i) => [r, counts[i], F.BLOCK_SLOTS[r]]);
 }
 // ai: a picture's span (2 x the ring's cells) and its symbol's modules a side (the span and the border, liz_ring_modules),
 // ai: neither depending on n; pixels a module (lizard_pxm_for: the fewest that do not shrink the picture); the painted
@@ -131,11 +136,11 @@ const u64 = (m, p) => m.HEAPU32[p >> 2] + m.HEAPU32[(p >> 2) + 1] * 2 ** 32;
 // ai: before the constructor returns, the plain module having no threads), for the checks and the lab that paint a file's
 // ai: frames (the pages' sender is the threaded module's, lizard-web/send-worker.mjs). A file's bytes, its name, the source
 // ai: block size's power of two (the C's choice unless given), the schedule's seed (a random one unless given), zstd
-// ai: where the bytes are the default client's stream. frameIds(n) takes the next n blocks of the schedule and gives
+// ai: where the bytes are the default client's stream, the sender's name its description carries (none unless given). frameIds(n) takes the next n blocks of the schedule and gives
 // ai: their ids (a Float64Array: a bare id is 40 bits); block(id, out) and toiFor(id) answer for the frame's ids; info is
 // ai: liz_tx_info's (cycle, root, seed, sbLog2, sourceBlocks, length); K(c) source block c's source symbols.
 export class Sender {
-  constructor(bytes, { name = "", sbLog2 = -1, seed = null, zstd = false } = {}) {
+  constructor(bytes, { name = "", sbLog2 = -1, seed = null, zstd = false, sender = "" } = {}) {
     const m = needM("Sender"), n = m.lengthBytesUTF8(name) + 1, np = m._malloc(n);
     this.p = m._malloc(Math.max(1, bytes.length));
     m.HEAPU8.set(bytes, this.p);
@@ -144,6 +149,14 @@ export class Sender {
     m._free(np);
     if (!this.h) { m._free(this.p); throw lastError(); }
     if (seed != null && m._liz_tx_seed(this.h, seed >>> 0) < 0) throw lastError();
+    // ai: the sender's name its description carries (lizard.h liz_tx_sender), no part of the file's TOI
+    if (sender) {
+      const sn = m.lengthBytesUTF8(sender) + 1, sp = m._malloc(sn);
+      m.stringToUTF8(sender, sp, sn);
+      const r = m._liz_tx_sender(this.h, sp);
+      m._free(sp);
+      if (r < 0) throw lastError();
+    }
     this.blocks = new Map(); this.buf = 0; this.cap = 0;
   }
   get info() {
@@ -203,19 +216,19 @@ export class Receiver {
 
 // ai: REFRESH (2026-11-17), the senders' hold rule, the C's (core/tx/refresh.h; lizard.h liz_refresh_places,
 // ai: liz_refresh_held), for a sender whose ids are its own (lizard-web/send-worker.mjs): every[r] the delay of code rate
-// ai: r (0 6/7, 1 3/4, 2 2/3, 3 1/2), a whole number of pictures 1 to REFRESH_MAX (the word's largest delay, src/fmt.h).
+// ai: r (0 8-PSK 4/5, 1 8-PSK 2/3, 2 6/7, 3 3/4, 4 2/3, 5 1/2), a whole number of pictures 1 to REFRESH_MAX (the word's largest delay, src/fmt.h).
 // ai: In the frame painted seq-th a block repeats the id at its place in the frame before where there is one in this run
 // ai: and its place's delay is past 1 and seq no multiple of it; every other block takes a new id.
 export const REFRESH_MAX = F.DELAY_MAX;
-// ai: four whole values 1 to REFRESH_MAX, 1 for anything else (a page's four sliders)
-export const everyOf = (every) => [0, 1, 2, 3].map((r) => Math.max(1, Math.min(REFRESH_MAX, Math.round(+every?.[r]) || 1)));
-// ai: the delays of a format's `blocks` places from the four (the default senders' layout), an Int32Array; null where its
-// ai: layout lays other than `blocks` (then nothing is held). After init().
-export function refreshPlaces(subch, blocks, every) {
-  const m = needM("refreshPlaces"), e = m._malloc(16), p = m._malloc(4 * Math.max(1, blocks));
+// ai: six whole values 1 to REFRESH_MAX, 1 for anything else (a page's sliders, a tier each)
+export const everyOf = (every) => TIER_RATES.map((_, r) => Math.max(1, Math.min(REFRESH_MAX, Math.round(+every?.[r]) || 1)));
+// ai: the delays of a format's `blocks` places from the six (the default senders' layout, qpsk a QPSK sender's), an
+// ai: Int32Array; null where its layout lays other than `blocks` (then nothing is held). After init().
+export function refreshPlaces(subch, blocks, every, qpsk = false) {
+  const m = needM("refreshPlaces"), e = m._malloc(4 * TIERS), p = m._malloc(4 * Math.max(1, blocks));
   try {
     m.HEAP32.set(everyOf(every), e >> 2);
-    return m._liz_refresh_places(subch, blocks, e, p) < 0 ? null : m.HEAP32.slice(p >> 2, (p >> 2) + blocks);
+    return m._liz_refresh_places(subch, qpsk ? 1 : 0, blocks, e, p) < 0 ? null : m.HEAP32.slice(p >> 2, (p >> 2) + blocks);
   } finally { m._free(e); m._free(p); }
 }
 // ai: the frame painted seq-th, `total` blocks (codes x the places): held[t] 1 where block t repeats the frame before's
@@ -233,9 +246,9 @@ export function refreshHeld(places, total, seq, before) {
 // ai: frame painted seq-th, take(m) giving the m new ids in order (asked only for m > 0): { ids, fresh, m }, fresh[t] 1
 // ai: where block t took a new id; the ids a Float64Array (a bare block id is 40 bits).
 export class Refresh {
-  constructor() { this.every = [1, 1, 1, 1]; this.subch = 0; this.blocks = 0; this.places = null; this.prev = null; }
-  setEvery(every) { this.every = everyOf(every); this.places = this.blocks ? refreshPlaces(this.subch, this.blocks, this.every) : null; }
-  setFormat(subch, blocks) { this.subch = subch; this.blocks = blocks; this.places = refreshPlaces(subch, blocks, this.every); this.prev = null; }
+  constructor() { this.every = TIER_RATES.map(() => 1); this.subch = 0; this.blocks = 0; this.qpsk = false; this.places = null; this.prev = null; }
+  setEvery(every) { this.every = everyOf(every); this.places = this.blocks ? refreshPlaces(this.subch, this.blocks, this.every, this.qpsk) : null; }
+  setFormat(subch, blocks, qpsk = false) { this.subch = subch; this.blocks = blocks; this.qpsk = qpsk; this.places = refreshPlaces(subch, blocks, this.every, qpsk); this.prev = null; }
   reset() { this.prev = null; }
   next(seq, total, take) {
     const { places, prev } = this, laid = !!places && total % places.length === 0;
@@ -445,9 +458,9 @@ export class Lizard {
   constructor(n, subch, mode, { span = 0, tiers = null, bitmap } = {}) {
     if (mode !== 1) throw new Error(`lizard: mode ${mode}: 1 (soft LDPC) is the only code`);
     if (tiers) {
-      // ai: four tiers a setup (src/lizard_phy.h LIZARD_TIERS), two numbers each (rate, blocks), after n and span
-      if (tiers.length > 4) throw new Error(`lizard: ${tiers.length} tiers, a setup takes 4`);
-      const a = [...tiers, ...Array(4).fill([0, 0])].slice(0, 4).flatMap(([r, b]) => [r, b]);
+      // ai: six tiers a setup (src/lizard_phy.h LIZARD_TIERS), two numbers each (rate, blocks), after n and span
+      if (tiers.length > TIERS) throw new Error(`lizard: ${tiers.length} tiers, a setup takes ${TIERS}`);
+      const a = [...tiers, ...Array(TIERS).fill([0, 0])].slice(0, TIERS).flatMap(([r, b]) => [r, b]);
       this.blockBytes = M._lizard_setup_tiers(n, span, ...a);
     }
     else this.blockBytes = M._lizard_setup(n, subch, span);
@@ -524,18 +537,18 @@ export class Lizard {
   // The word the last decode read out of the symbol's band, or null where it read none. This is all a receiver
   // that was told nothing goes on: the version and the layout's counts (sim/ob.mjs layoutOf), and the sender's
   // clock (fps, 0 a still; delay, its places' largest).
-  // ai: The C's ob_fmt_t (src/fmt.h): the version, the four counts (6/7, 3/4, 2/3, 1/2), fps and delay.
+  // ai: The C's ob_fmt_t (src/fmt.h): the version, the six counts (TIER_RATES' order), fps and delay.
   static fmtOf(p) {
     if (!p) return null;
     const i = p >> 2;
-    return { version: M.HEAP32[i], count: Array.from(M.HEAP32.subarray(i + 1, i + 5)), fps: M.HEAP32[i + 5], delay: M.HEAP32[i + 6] };
+    return { version: M.HEAP32[i], count: Array.from(M.HEAP32.subarray(i + 1, i + 1 + TIERS)), fps: M.HEAP32[i + 1 + TIERS], delay: M.HEAP32[i + 2 + TIERS] };
   }
   // ai: The sender's clock the next encode's word states (src/lizard_phy.h lizard_clock): fps 0 to 240 (0 a still),
   // ai: delay 1 to 30; 60 and 1 until set.
   setClock(fps, delay = 1) { if (M._lizard_clock_set(fps, delay)) throw new Error(`clock ${fps}/${delay}: fps 0 to 240, delay 1 to 30`); }
   // ai: The frame's layout the next encode paints (src/lizard_phy.h lizard_layout): [6/7, 3/4, 2/3, 1/2] blocks, the rest
   // ai: padded; `blocks` then the frame's.
-  setLayout(k) { if (k.length !== 4 || M._lizard_layout_set(...k)) throw new Error(`layout ${k.join("/")}: no frame of ${this.subch} sub-channels`); this.blocks = M._lizard_blocks(); }
+  setLayout(k) { if (k.length === TIERS - 2) k = [0, 0, ...k]; if (k.length !== TIERS || M._lizard_layout_set(...k)) throw new Error(`layout ${k.join("/")}: no frame of ${this.subch} sub-channels`); this.blocks = M._lizard_blocks(); }
   // ai: The painted picture's count, 0 to 3 (the sender's count of painted pictures mod 4), which the next encode puts
   // ai: into the count pilots, bit 0 in the even sub-channels and bit 1 in the odd (src/lizard_phy.h lizard_parity;
   // ai: SPEC 7.3). 0 paints what every sender did before the pilots.

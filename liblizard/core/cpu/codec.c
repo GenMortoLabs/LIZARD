@@ -16,6 +16,7 @@ cpu_dec_t *cpu_dec_new(int nmax) {
   if (d->block_bytes < 0) { free(d); return NULL; }
   return d;
 }
+void cpu_dec_classic(cpu_dec_t *d, int on) { if (d) lizard_any_classic(&d->any, on); }
 void cpu_dec_free(cpu_dec_t *d) {
   if (!d) return;
   lizard_any_free(&d->any);
@@ -32,7 +33,7 @@ int cpu_dec_frame(cpu_dec_t *d, const uint8_t *img, int iw, int ih, uint8_t *blo
     const ob_fmt_t *fm = lizard_any_word(&d->any);
     out->found = d->res.found; out->ring = d->any.which; out->n = d->any.n;
     out->word = fm != 0; out->version = fm ? fm->version : 0;
-    for (int i = 0; i < 4; i++) out->count[i] = fm ? fm->count[i] : 0;
+    for (int i = 0; i < OB_TIERS; i++) out->count[i] = fm ? fm->count[i] : 0;
     out->fps = fm ? fm->fps : 0; out->delay = fm ? fm->delay : 0;
     out->total = d->any.last ? d->any.last->blocks : 0;
     memcpy(out->quad, d->res.quad, sizeof out->quad);

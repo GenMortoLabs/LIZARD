@@ -30,6 +30,9 @@ jintArray consts(JNIEnv* e, jclass) {
   }
   for (int r = 0; r < LIZ_RINGS; r++) v.push_back(liz_ring_modules(r));
   v.push_back(LIZ_TAR_END);
+  int share[LIZ_TIERS];
+  liz_tiers_default(share);
+  v.insert(v.end(), share, share + LIZ_TIERS);
   jintArray a = e->NewIntArray(jsize(v.size()));
   if (a) e->SetIntArrayRegion(a, 0, jsize(v.size()), v.data());
   return a;
@@ -120,11 +123,31 @@ jstring untarEntry(JNIEnv* e, jclass, jlong h, jlongArray out) {
 
 jboolean loaded(JNIEnv*, jclass) { return JNI_TRUE; }
 
+// ai: the default senders' layout of a format's size by tier (liz_tiers_for), or at a sender's own shares (share, six
+// ai: thousandths: liz_tiers_share): the six counts, then the six tiers' slots a block; null where the C refuses it
+jintArray tiers(JNIEnv* e, jclass, jint blocks, jboolean qpsk, jintArray share) {
+  int c[6], s[6];
+  if (share) {
+    // ai: a sender's own six shares, thousandths (liz_tiers_share)
+    if (e->GetArrayLength(share) != 6) return nullptr;
+    jint sh[6];
+    e->GetIntArrayRegion(share, 0, 6, sh);
+    const int t[6] = {sh[0], sh[1], sh[2], sh[3], sh[4], sh[5]};
+    if (liz_tiers_share(blocks, t, c, s) < 0) return nullptr;
+  } else if (liz_tiers_for(blocks, qpsk ? 1 : 0, c, s) < 0) return nullptr;
+  jint v[12];
+  for (int i = 0; i < 6; i++) { v[i] = c[i]; v[6 + i] = s[i]; }
+  jintArray a = e->NewIntArray(12);
+  if (a) e->SetIntArrayRegion(a, 0, 12, v);
+  return a;
+}
+
 #define M(name, sig) {const_cast<char*>(#name), const_cast<char*>(sig), reinterpret_cast<void*>(name)}
 #define S "Ljava/lang/String;"
 const JNINativeMethod METHODS[] = {
     M(loaded, "()Z"),
     M(consts, "()[I"),
+    M(tiers, "(IZ[I)[I"),
     M(bundleMake, "([" S "[Z[J[DD[J)J"),
     M(bundleName, "(J)" S),
     M(bundleEntry, "(JI[J)[B"),

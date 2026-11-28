@@ -15,7 +15,8 @@
 // columns (a data block its tuple's, a control block its payload's one symbol; none past the file: zeros), then 30
 // lanes XORing 16 bytes each, then all 32 writing the shifted words from workgroup memory. Every workgroup variable is
 // written before the barrier that precedes its reads.
-// Defines (core/tx/send_plan.h): TAB_DEG, TAB_PLANS, TAB_PLAN, OUT_WORDS (uint).
+// Defines (core/tx/send_plan.h): TAB_DEG, TAB_PLANS, TAB_PLAN, OUT_WORDS (a block's words in OUT), SYM_VECS (a symbol's
+// uint4s in SYM), BLOCK_WORDS (a block's id and payload words) (uint).
 [[vk::binding(0, 0)]] StructuredBuffer<uint4> sym;
 [[vk::binding(1, 0)]] StructuredBuffer<uint2> ids;
 [[vk::binding(2, 0)]] StructuredBuffer<uint> tab;
@@ -24,7 +25,7 @@
 [[vk::binding(5, 0)]] StructuredBuffer<uint> par;
 groupshared uint cols[2][33];
 groupshared uint ncol[2];
-groupshared uint pay[2][120];
+groupshared uint pay[2][4u * SYM_VECS];
 uint rqRand(uint y, uint i, uint m) {
   return (tab[(y + i) & 255u] ^ tab[256u + (((y >> 8u) + i) & 255u)] ^ tab[512u + (((y >> 16u) + i) & 255u)] ^ tab[768u + (((y >> 24u) + i) & 255u)]) % m;
 }
@@ -87,14 +88,14 @@ void main(uint3 wg : SV_GroupID, uint3 lid : SV_GroupThreadID) {
     ncol[s] = n;
   }
   GroupMemoryBarrierWithGroupSync();
-  if (live && w < 30u) {
+  if (live && w < SYM_VECS) {
     uint4 a = uint4(0u);
-    for (uint j = 0u; j < ncol[s]; j++) { a = a ^ sym[cols[s][j] * 30u + w]; }
+    for (uint j = 0u; j < ncol[s]; j++) { a = a ^ sym[cols[s][j] * SYM_VECS + w]; }
     pay[s][4u * w] = a.x; pay[s][4u * w + 1u] = a.y; pay[s][4u * w + 2u] = a.z; pay[s][4u * w + 3u] = a.w;
   }
   GroupMemoryBarrierWithGroupSync();
   if (!live) { return; }
-  for (uint j = w; j < 118u; j += 32u) {
+  for (uint j = w; j < BLOCK_WORDS; j += 32u) {
     uint v = 0u;
     if (j == 0u) { v = id.x; }
     else if (j == 1u) { v = id.y; }

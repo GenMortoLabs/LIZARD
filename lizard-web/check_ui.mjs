@@ -3,7 +3,7 @@
 // ai: phone landscape 915 x 412, laptop 1366 x 768, desktop 1920 x 1080. Screenshots of every step go to research/build/ui/.
 // ai:   0. The sender: idle (Start disabled until a file, a tap on the middle opens the file chooser; Start and
 // ai:      Fullscreen in its controls, the other tool in the bar), then the test stream on auto, the settings' folds
-// ai:      (Code, Refresh, Layout, Performance; the checks' "Advanced") closed then open: <main>'s box and the version
+// ai:      (Refresh, Layout (Code until 2026-11-28), Performance; the checks' "Advanced") closed then open: <main>'s box and the version
 // ai:      unmoved by them (a resize re-picks
 // ai:      mid-stream), #c inside <main>; #tx's first line names the version (the lab line #lab did until 2026-10-02), the
 // ai:      numbers line (#nums) the speed;
@@ -33,9 +33,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tabs, open, evaluate, navigate, screenshot } from "./phone.mjs";
 import { init as initOb, Sender, LOG2_DEFAULT, PAYLOAD, Lizard, frameBlocks, BLOCK } from "../liblizard/sim/ob.mjs";
-import { N_FOR, blocksFor } from "../liblizard/sim/ob.mjs";
+import { N_FOR, blocksFor, VERSIONS, STEP } from "../liblizard/sim/ob.mjs";
 // ai: The size label at 480 sub-channels as the C counts its blocks (57 under the default senders' layout since 2026-11-23), 460 B each
-const B480 = blocksFor(480), KB480 = `${((B480 * 460) / 1000).toFixed(1)} KB`;
+const B480 = blocksFor(480), KB480 = `${((B480 * PAYLOAD) / 1000).toFixed(1)} KB`;   // ai: the C's payload (364 B since the 24-column block)
 
 const at = (p) => fileURLToPath(new URL(p, import.meta.url));
 const DIR = process.env.APP ? "lizard-web/app" : "lizard-web", OUT = at(process.env.APP ? "../research/build/ui/app" : "../research/build/ui"), PORT = 8700 + (process.pid % 200);
@@ -45,7 +45,7 @@ const BASE = `http://localhost:${PORT}/${DIR}/recv.html`, SEND = `http://localho
 const DT = `(() => { const el = document.getElementById("dt"); if (!el || el.hidden) return null; const rows = {}; for (const r of el.querySelectorAll(".dt-row")) rows[r.dataset.k] = r.lastElementChild.textContent; const m = el.querySelector(".meter>span"); return { name: el.querySelector(".nm")?.textContent ?? "", end: el.querySelector(".pc")?.textContent ?? "", spin: !!el.querySelector(".spin"), frac: m ? parseFloat(m.style.width) / 100 : null, ghost: el.classList.contains("ghost"), rows }; })()`;
 // ai: the settings' folds by topic (2026-11-12; one Settings fold, #dev, before), each kept as <page>:<id>; FOLDS_AT
 // ai: each fold of the column as "<id> <title>: <its controls' ids>", and any group heading left inside one
-const SEND_FOLDS = ["foldCode", "foldRefresh", "foldPerf"], RECV_FOLDS = ["foldCamera", "foldPerf"];
+const SEND_FOLDS = ["foldRefresh", "foldCode", "foldPerf"], RECV_FOLDS = ["foldCamera", "foldPerf"];
 // ai: (open: one state for every fold, or a state a fold)
 const statesOf = (ids, open) => ids.map((_, i) => (Array.isArray(open) ? open[i] : open));
 const foldsOpen = (ids) => `${JSON.stringify(ids)}.map((id) => document.getElementById(id).open)`;
@@ -150,7 +150,7 @@ const SIZES = [
     if (k === 0) check(idle.dev.every((o) => !o), `send ${z.name}: every settings fold closed on a fresh profile (${idle.dev.join()})`);
     if (k === 0) {
       const at = await evaluate(s, FOLDS_AT);
-      check(at === "foldCode Code: blocks subch ring codes size spacing margin pickHex ink paper | foldRefresh Refresh: fps refresh67 refresh34 refresh23 refresh12 | foldPerf Performance: enc | logs Developer Tools: stats payload seed", `send ${z.name}: the folds and their controls in order, no group heading (${at})`);
+      check(at === "foldRefresh Refresh: blocks subch fps refresh845 refresh823 refresh67 refresh34 refresh23 refresh12 | foldCode Layout: ring codes size spacing margin pickHex ink paper | foldPerf Performance: enc | logs Developer Tools: stats payload seed", `send ${z.name}: the folds and their controls in order, no group heading (${at})`);
     }
     check(idle.state === "" && idle.dt === null && idle.hint && idle.go && idle.buttons.join() === "Start,Fullscreen", `send ${z.name}: idle, no state line or block, the File and Folder tiles and the empty card ("0 items", Clear dimmed) shown, buttons ${idle.buttons.join(" and ")}, Start ${idle.go ? "disabled" : "ENABLED"}`);
     // ai: Home in the bar in portrait, in the rail's last square in landscape, where the bar has the collapser (2026-10-05);
@@ -206,7 +206,7 @@ const SIZES = [
       check(defaults === "480,60", `send ${z.name}: the defaults 480 sub-channels at 60 (${defaults})`);
       // ai: the blocks label and the size slider's fill at the first paint, before send.mjs has its codec
       // ai: (DOMContentLoaded, the module still awaiting the wasm; the inline script's, from build/blocks.js), and the
-      // ai: label after: the blocks of 480 sub-channels under the default senders' layout both times, the fill version 30 of 1 to 67
+      // ai: label after: the blocks of 480 sub-channels under the default senders' layout both times, the fill version 30 of 1 to the C's last (96)
       await s.send("Page.addScriptToEvaluateOnNewDocument", { source: `document.addEventListener("DOMContentLoaded", () => { window.__firstBlocks = document.getElementById("blocksOut")?.textContent ?? null; window.__firstFill = document.getElementById("blocks")?.style.getPropertyValue("--f") ?? null; });` });
       // ai: Show statistics off (the default): Density and the bytes alone, the ring Thin, Medium, Thick (the 256, 128, 64);
       // ai: on (the receiver's key, recv:stats, one switch for both pages): Blocks with the count, the ring by its cells
@@ -217,7 +217,7 @@ const SIZES = [
       const off = await evaluate(s, labels);
       check(off === `${KB480} / ${KB480} / Density / 256:Thin 128:Medium 64:Thick / 1 2`, `send ${z.name}: Show statistics off, the labels before the first paint and after the codec, 480 sub-channels (${off})`);
       const fill0 = await evaluate(s, `window.__firstFill`);
-      check(Math.abs(+fill0 - 29 / 66) < 1e-9, `send ${z.name}: the size slider's fill drawn before the first paint, 480 sub-channels (${fill0})`);
+      check(Math.abs(+fill0 - 29 / (VERSIONS[VERSIONS.length - 1] / STEP - 1)) < 1e-9, `send ${z.name}: the size slider's fill drawn before the first paint, 480 sub-channels (${fill0})`);
       await evaluate(s, `localStorage.setItem("recv:stats", "1")`);
       await navigate(s, SEND);
       await until(s, `typeof window.__firstBlocks === "string" && document.getElementById("blocksOut").textContent === "${B480}, ${KB480}"`, 10000, "the blocks label").catch(() => {});
@@ -260,10 +260,11 @@ const SIZES = [
     await evaluate(s, f.api ? `document.exitFullscreen()` : `document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
     await sleep(500);
     check(!(await evaluate(s, `document.body.classList.contains("full")`)), `send ${z.name}: body.full cleared when ${f.api ? "fullscreen ends (fullscreenchange)" : "Escape is pressed"}`);
-    // ai: Keys as video players have them (2026-10-23, send.mjs): Space and K pause and resume, Space on a focused button
-    // ai: is the hotkey and not that button's press, F full screen and back, Ctrl+O nothing while the test stream is the payload
+    // ai: Keys as video players have them (2026-10-23, send.mjs): Space and K Stop and Start (play and pause until Pause
+    // ai: went, 2026-11-27), Space on a focused button is the hotkey and not that button's press, F full screen and back,
+    // ai: Ctrl+O nothing while the test stream is the payload
     if (k === 0) {
-      const now = () => evaluate(s, `({ dt: ${DT}, resume: !document.getElementById("pause").hidden && document.getElementById("pause").textContent === "Resume", full: document.body.classList.contains("full") })`);
+      const now = () => evaluate(s, `({ dt: ${DT}, running: document.getElementById("go").hidden && !document.getElementById("stop").hidden, paused: !!document.getElementById("pause"), full: document.body.classList.contains("full") })`);
       await press(s, " ", "Space", 32); await sleep(200);
       const a = await now();
       await press(s, "k", "KeyK", 75); await sleep(200);
@@ -281,11 +282,10 @@ const SIZES = [
       await press(s, "o", "KeyO", 79, 2);
       const opened = await none;
       await s.send("Page.setInterceptFileChooserDialog", { enabled: false });
-      // ai: a pause is told by the button alone (Pause turned Resume beside Stop); the block keeps its name and rows, its
-      // ai: Speed blank while paused, no word of a pause
-      check(a.resume && a.dt?.name === b.dt?.name && a.dt?.rows.Speed === "" && !/paused/i.test(JSON.stringify(a.dt)), `send ${z.name}: Space pauses, the block unchanged but its speed (${JSON.stringify(a.dt)})`);
-      check(!b.resume, `send ${z.name}: K resumes (${JSON.stringify(b.dt)})`);
-      check(c.resume && !c.full, `send ${z.name}: Space with Fullscreen focused pauses, not Fullscreen (full ${c.full})`);
+      // ai: no Pause anywhere: Space stops the run (Start back, no block), K starts it again
+      check(!a.running && !a.paused && a.dt === null, `send ${z.name}: Space stops, no Pause (${JSON.stringify(a)})`);
+      check(b.running, `send ${z.name}: K starts again (${JSON.stringify(b.dt)})`);
+      check(!c.running && !c.full, `send ${z.name}: Space with Fullscreen focused stops, not Fullscreen (full ${c.full})`);
       check(d.full && !e.full, `send ${z.name}: F enters full screen and leaves it`);
       check(!opened, `send ${z.name}: Ctrl+O opens nothing while the test stream is the payload`);
     }
@@ -531,7 +531,7 @@ const SIZES = [
   check(true, "zoom: the kept 2 set again at the next start");
   await s.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   await navigate(s, `${BASE}?seen&auto`);
-  await until(s, `document.getElementById("go").textContent === "Stop" && !document.getElementById("go").disabled`, 20000, "the camera without a zoom");
+  await until(s, `document.getElementById("go").textContent === "Pause" && !document.getElementById("go").disabled`, 20000, "the camera without a zoom");
   await sleep(500);
   check(await evaluate(s, `document.getElementById("zoomRow").hidden`), "zoom: no row for a camera that exposes none");
   check(!s.errors.length, `zoom: no console errors${s.errors.length ? `: ${s.errors.join("; ")}` : ""}`);
@@ -602,7 +602,7 @@ const SIZES = [
   const s = await chrome("file", [`--use-file-for-fake-video-capture=${path}`]);
   await size(s, SIZES[0]);
   await navigate(s, `${BASE}?auto&seen`);
-  const STATE = `(() => { const $ = (id) => document.getElementById(id); return { dt: ${DT}, why: $("why").textContent, lab: $("lab").textContent, deliver: !$("done").hidden, doneName: $("doneName").textContent, doneTitle: $("doneTitle").innerText, clear: !!$("clear"), open: !$("open").hidden && $("open").classList.contains("primary"), go: $("go").textContent, goSolid: $("go").classList.contains("primary"), save: $("save").textContent, href: $("save").href, download: $("save").download,  railRate: $("railRate").textContent, railPct: $("railPct").hidden ? null : $("railPct").textContent, railDone: !$("railDone").hidden, railActs: [...document.querySelectorAll("#rail button[title], #rail a[title]")].map((b) => b.title).filter((t) => t !== "Home" && !/^(Start|Stop|Expand|Collapse|Help)/.test(t)), railOff: $("railCam").classList.contains("off") }; })()`;
+  const STATE = `(() => { const $ = (id) => document.getElementById(id); return { dt: ${DT}, why: $("why").textContent, lab: $("lab").textContent, deliver: !$("done").hidden, doneName: $("doneName").textContent, doneTitle: $("doneTitle").innerText, clear: !!$("clear"), open: !$("open").hidden && $("open").classList.contains("primary"), go: $("go").textContent, goSolid: $("go").classList.contains("primary"), save: $("save").textContent, href: $("save").href, download: $("save").download,  railRate: $("railRate").textContent, railPct: $("railPct").hidden ? null : $("railPct").textContent, railDone: !$("railDone").hidden, railActs: [...document.querySelectorAll("#rail button[title], #rail a[title]")].map((b) => b.title).filter((t) => t !== "Home" && !/^(Start|Pause|Expand|Collapse|Help)/.test(t)), railOff: $("railCam").classList.contains("off") }; })()`;
   await until(s, `(${DT})?.name === ${JSON.stringify(NAME)} && (${DT}).frac > 0.4`, 60000, "Receiving, two fifths of the way");
   const a = await evaluate(s, STATE);
   await screenshot(s, `${OUT}/recv-phone-portrait-receiving.png`);
@@ -613,7 +613,7 @@ const SIZES = [
   check(a.dt?.name === NAME && /^\d+%$/.test(a.dt.end) && a.dt.frac > 0 && Object.keys(ar).join() === "Received,Size,Time left,Speed" && /^300\sKB$/.test(ar.Size)
     && /^[\d.]+\s(B|KB)$/.test(ar.Received) && (ar["Time left"] === "" || /^\d+\s(s|min)$/.test(ar["Time left"])) && (ar.Speed === "" || /^[\d.]+\s(KB|MB)\/s$/.test(ar.Speed)) && !a.deliver,
     `receiving: the block ${JSON.stringify(a.dt)}`);
-  // ai: the collapsed rail's squares follow the page whether or not it is shown (2026-10-02): the pause square, the
+  // ai: the collapsed rail's squares follow the page whether or not it is shown (2026-10-02): the stop square, the
   // ai: last second's rate where the line has one, no tick yet
   check(!a.railOff && !a.railDone && (ar.Speed ? /^[\d.]+(KB|MB)\/s$/.test(a.railRate) : true), `receiving: the rail's camera on, its rate "${a.railRate}", no check, Open or Save`);
   // ai: the share of the file in under the rate (2026-10-09), the figures line's own percent
@@ -646,10 +646,10 @@ const SIZES = [
   // ai: the file in the light is a new transfer and comes in a second time, as a second download would: its block in the
   // ai: column, the camera's view in the card's place, the camera on. Stopped part way below, it is left unfinished.
   await evaluate(s, `document.getElementById("go").click()`);
-  await until(s, `document.getElementById("go").textContent === "Stop" && document.getElementById("done").hidden && /\\d+ sub-channels$/.test(document.getElementById("lab").textContent)`, 30000, "the code read again after a restart");
+  await until(s, `document.getElementById("go").textContent === "Pause" && document.getElementById("done").hidden && /\\d+ sub-channels$/.test(document.getElementById("lab").textContent)`, 30000, "the code read again after a restart");
   await until(s, `(${DT})?.name === ${JSON.stringify(NAME)}`, 30000, "the file coming in a second time");
   const d = await evaluate(s, STATE);
-  check(d.dt?.name === NAME && !d.deliver && d.go === "Stop", `started again: the file coming in a second time (${JSON.stringify(d.dt)}), the camera's view in the card's place, the camera on ("${d.go}")`);
+  check(d.dt?.name === NAME && !d.deliver && d.go === "Pause", `started again: the file coming in a second time (${JSON.stringify(d.dt)}), the camera's view in the card's place, the camera on ("${d.go}")`);
   await evaluate(s, `document.getElementById("go").click()`);
   await size(s, SIZES[2]);
   await sleep(300);

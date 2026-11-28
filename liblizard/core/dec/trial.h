@@ -74,6 +74,7 @@ struct GpuDecoder { std::unique_ptr<wg::Device> dev; std::unique_ptr<FrontHalf> 
 // ai: The first of variants (the device's order) whose trial passes, built on d.dev (made by make where null), its
 // ai: refused forms left out; false with why where every variant is refused. A hang or a lost device in a trial refuses
 // ai: what ran and makes the device again.
-bool buildTrialled(GpuDecoder& d, const DeviceMaker& make, ReadFile read, const std::vector<std::string>& variants, double budget, FormRecord& rec, Log log, std::string& why);
+// ai: smart: FrontHalf::create's (the LDPC's learned stops, Smart decoding)
+bool buildTrialled(GpuDecoder& d, const DeviceMaker& make, ReadFile read, const std::vector<std::string>& variants, double budget, FormRecord& rec, Log log, std::string& why, bool smart = true);
 
 }  // namespace lizard

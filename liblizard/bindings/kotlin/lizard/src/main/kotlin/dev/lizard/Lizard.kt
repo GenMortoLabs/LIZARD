@@ -13,25 +13,26 @@ class LizardException(val code: Int, message: String) : RuntimeException(message
 
 enum class PixelFormat(internal val code: Int, val bytes: Int) { GREY(1, 1), RGBX(2, 4), RGBA(3, 4), BGRA(4, 4) }
 
-// ai: blocks, the format's size (1 to 67, the word's version: 16 to 1,072 sub-channels, 16 x blocks; a symbol carries the rate profile's blocks, the
+// ai: blocks, the format's size (1 to 72, the word's version: 16 to 1,152 sub-channels, 16 x blocks; a symbol carries the rate profile's blocks, the
 // ai: geometry's frameBlocks over codes); ring 0 to RINGS - 1 (the 64, 128 or 256 ring) or RING_DEFAULT; the
-// ai: display rate its word states; codes, 1 or 2 symbols side by side
-data class Format(val blocks: Int, val ring: Int = Lizard.RING_DEFAULT, val fps: Int = 60, val codes: Int = 1)
+// ai: display rate its word states; codes, 1 or 2 symbols side by side; qpsk, the default senders' layout without its
+// ai: 8-PSK 3/4 tier (a sender's downgrade: fewer blocks, a cheaper decode)
+data class Format(val blocks: Int, val ring: Int = Lizard.RING_DEFAULT, val fps: Int = 60, val codes: Int = 1, val qpsk: Boolean = false)
 
 data class Geometry(val n: Int, val span: Int, val pxm: Int, val side: Int, val width: Int, val height: Int, val gap: Int, val frameBlocks: Int)
 
 data class Rect(val x: Int, val y: Int, val w: Int, val h: Int)
 
-// ai: where a block of a symbol lies (lizard.h liz_block_place): its code rate (0 6/7, 1 3/4, 2 2/3, 3 1/2), its first
+// ai: where a block of a symbol lies (lizard.h liz_block_place): its code rate's tier (0 8-PSK 3/4, 1 6/7, 2 3/4, 3 2/3, 4 1/2), its first
 // ai: data slot and slots (636 data slots a sub-channel, the pilots apart from the blocks), the sub-channels it spans
 data class BlockPlace(val rate: Int, val firstSlot: Int, val slots: Int, val firstSubch: Int, val lastSubch: Int)
 
 object Lizard {
-  const val BLOCK = 472
+  const val BLOCK = 376
   const val ID_BYTES = 12
-  const val PAYLOAD = 460
+  const val PAYLOAD = 364
   const val MIN_BLOCKS = 1
-  const val MAX_BLOCKS = 67
+  const val MAX_BLOCKS = 72
   const val RINGS = 3
   const val RING_DEFAULT = -1
   const val GAP_MODULES = 12
@@ -41,7 +42,7 @@ object Lizard {
   val simd: Boolean get() = Native.simd()
 
   fun ringCells(ring: Int = RING_DEFAULT): Int = Native.ringCells(ring)
-  fun geometry(f: Format): Geometry = IntArray(8).also { Native.geometry(f.blocks, f.ring, f.fps, f.codes, it) }.toGeometry()
+  fun geometry(f: Format): Geometry = IntArray(8).also { Native.geometry(f.blocks, f.ring, f.fps, f.codes, if (f.qpsk) 1 else 0, it) }.toGeometry()
   // ai: the display pixels a side a symbol of this many blocks needs (the senders' room)
   fun roomFor(blocks: Int, ring: Int = RING_DEFAULT): Double = Native.roomFor(blocks, ring)
   // ai: the largest size (Format.blocks) a symbol may have in a w x h room of display pixels (the senders' pick)
@@ -52,8 +53,9 @@ object Lizard {
     val n = Native.layoutRects(w, h, layout, r)
     return List(n) { Rect(r[4 * it], r[4 * it + 1], r[4 * it + 2], r[4 * it + 3]) }
   }
-  // ai: block b of a symbol of a format's size (Format.blocks)
-  fun blockPlace(blocks: Int, b: Int): BlockPlace = IntArray(5).also { Native.blockPlace(blocks, b, it) }.let { BlockPlace(it[0], it[1], it[2], it[3], it[4]) }
+  // ai: block b of a symbol of a format's size (Format.blocks; qpsk Format.qpsk)
+  fun blockPlace(blocks: Int, b: Int, qpsk: Boolean = false): BlockPlace = IntArray(5).also { Native.blockPlace(blocks, if (qpsk) 1 else 0, b, it) }.let { BlockPlace(it[0], it[1], it[2], it[3], it[4]) }
+  const val TIERS = 6
   const val REFRESH_MAX = 30
   // ai: the test stream's payload for an id
   fun streamFill(id: Long): ByteArray = ByteArray(PAYLOAD).also { Native.streamFill(id, it) }
@@ -66,7 +68,7 @@ abstract class Handle internal constructor(protected var h: Long, private val re
   override fun close() { if (h != 0L) { release(h); h = 0L } }
 }
 
-class Encoder(format: Format) : Handle(Native.encoderNew(format.blocks, format.ring, format.fps, format.codes), Native::encoderFree) {
+class Encoder(format: Format) : Handle(Native.encoderNew(format.blocks, format.ring, format.fps, format.codes, if (format.qpsk) 1 else 0), Native::encoderFree) {
   val format = format
   val geometry: Geometry = Lizard.geometry(format)
   // ai: one frame: blocks, frameBlocks x 472 bytes; picture, the frame's count (mod 4 the pilots); out, width x height

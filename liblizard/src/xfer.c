@@ -40,6 +40,7 @@ static int consistent(const xfer_header_t *h) {
   if (h->hash != XFER_HASH_BLAKE3) return XFER_ERR;
   if (h->sb_log2 < XFER_LOG2_MIN || h->sb_log2 > XFER_LOG2_MAX) return XFER_ERR;
   if (h->source_blocks != xfer_source_blocks(h->length, h->sb_log2) || (h->length && !h->source_blocks)) return XFER_ERR;
+  if (h->sender_len > XFER_SENDER_MAX) return XFER_ERR;
   return 0;
 }
 
@@ -247,14 +248,33 @@ int xfer_sb_check(const xfer_header_t *h, uint32_t index, const uint8_t *data, s
 }
 
 // ---- The object's TOI (xfer.h) ----
-xfer_toi_t xfer_toi_of(const uint8_t root[32], uint64_t length, int sb_log2) {
-  uint8_t in[32 + 5 + 1], out[XFER_TOI_BYTES];
-  memcpy(in, root, 32);
-  for (int i = 0; i < 5; i++) in[32 + i] = (uint8_t)(length >> 8 * i);
-  in[37] = (uint8_t)sb_log2;
+xfer_toi_t xfer_toi_of(const uint8_t *desc, size_t len) {
+  // ai: the map's pairs walked once: the sender's pair found (its first, the map refused later where it comes twice),
+  // ai: every other pair hashed as it lies behind the head counting the pairs hashed
+  int mt;
+  uint64_t pairs;
+  const int hl = cb_head(desc, len, &mt, &pairs);
+  if (hl < 0 || mt != CB_MAP || pairs > len) return XFER_TOI_NONE;
+  size_t at = (size_t)hl, s0 = 0, s1 = 0;
+  int sender = 0;
+  for (uint64_t i = 0; i < pairs; i++) {
+    const size_t p0 = at;
+    int64_t key;
+    const int k = cb_key(desc + at, len - at, &key);
+    if (k < 0) return XFER_TOI_NONE;
+    at += (size_t)k;
+    const long v = cb_skip(desc + at, len - at, 0);
+    if (v < 0) return XFER_TOI_NONE;
+    at += (size_t)v;
+    if (key == XFER_K_SENDER && !sender) { s0 = p0; s1 = at; sender = 1; }
+  }
+  uint8_t head[9], out[XFER_TOI_BYTES];
+  const size_t hn = cb_put(head, CB_MAP, pairs - (uint64_t)sender);
   blake3_hasher hs;
   blake3_hasher_init_derive_key(&hs, "LIZARD TOI");
-  blake3_hasher_update(&hs, in, sizeof in);
+  blake3_hasher_update(&hs, head, hn);
+  if (sender) { blake3_hasher_update(&hs, desc + hl, s0 - (size_t)hl); blake3_hasher_update(&hs, desc + s1, at - s1); }
+  else blake3_hasher_update(&hs, desc + hl, at - (size_t)hl);
   blake3_hasher_finalize(&hs, out, sizeof out);
   xfer_toi_t t = 0;
   for (int i = XFER_TOI_BYTES - 1; i >= 0; i--) t = t << 8 | out[i];
@@ -265,8 +285,8 @@ xfer_toi_t xfer_toi_of(const uint8_t root[32], uint64_t length, int sb_log2) {
 int xfer_desc_write(const xfer_header_t *h, uint8_t *out) {
   if (consistent(h) || h->compression > XFER_COMP_ZSTD || h->critical) return XFER_ERR;
   // ai: the deterministic form: shortest heads, the keys in ascending order of their bytes (3 to 6, then -1); the TOI
-  // ai: not written, a receiver deriving it from k, the length and the root (xfer_toi_of)
-  const int pairs = 3 + (h->name_len != 0) + (h->compression != 0);   // ai: k, length, root always
+  // ai: not written, a receiver deriving it from these bytes (xfer_toi_of)
+  const int pairs = 3 + (h->name_len != 0) + (h->compression != 0) + (h->sender_len != 0);   // ai: k, length, root always
   size_t n = cb_put(out, CB_MAP, (uint64_t)pairs);
   n += cb_put_key(out + n, XFER_K_LOG2); n += cb_put(out + n, CB_UINT, h->sb_log2);
   n += cb_put_key(out + n, XFER_K_LENGTH); n += cb_put(out + n, CB_UINT, h->length);
@@ -274,6 +294,8 @@ int xfer_desc_write(const xfer_header_t *h, uint8_t *out) {
   if (h->name_len) { n += cb_put_key(out + n, XFER_K_NAME); n += cb_put(out + n, CB_TEXT, h->name_len); memcpy(out + n, h->name, h->name_len); n += h->name_len; }
   // ai: -1 (0x20) sorts after the unsigned keys' bytes
   if (h->compression) { n += cb_put_key(out + n, XFER_K_COMPRESSION); n += cb_put(out + n, CB_UINT, h->compression); }
+  // ai: -2 (0x21) after -1's
+  if (h->sender_len) { n += cb_put_key(out + n, XFER_K_SENDER); n += cb_put(out + n, CB_TEXT, h->sender_len); memcpy(out + n, h->sender, h->sender_len); n += h->sender_len; }
   return (int)n;
 }
 
@@ -323,6 +345,10 @@ int xfer_desc_read(const uint8_t *desc, size_t len, xfer_toi_t self_toi, xfer_he
         // ai: compressor's), 255 past a byte
         h->compression = v > 255 ? 255 : (uint8_t)v;
         break;
+      case XFER_K_SENDER:   // ai: elective, as -1: a build without it skips it; one that knows it takes it whole or refuses
+        if (mt != CB_TEXT || v > XFER_SENDER_MAX || left < v) return XFER_ERR;
+        h->sender_len = (uint8_t)v; memcpy(h->sender, val, (size_t)v);
+        break;
       default: if (key >= 0) c = 1;   // ai: unknown: a negative key skipped; an unsigned one (critical) keeps the file from being presented
     }
     const long s2 = cb_skip(desc + at, len - at, 0);
@@ -332,8 +358,9 @@ int xfer_desc_read(const uint8_t *desc, size_t len, xfer_toi_t self_toi, xfer_he
   if (at != len || have != 14) return XFER_ERR;
   h->source_blocks = xfer_source_blocks(h->length, h->sb_log2);
   if (consistent(h)) return XFER_ERR;
-  // ai: a file's TOI is its content's (xfer_toi_of), derived, never stated; the session header's own TOI is another's
-  const xfer_toi_t t = xfer_toi_of(h->root, h->length, h->sb_log2);
+  // ai: a file's TOI is its description's (xfer_toi_of over the map's bytes as read), derived, never stated; the session
+  // ai: header's own TOI is another's
+  const xfer_toi_t t = xfer_toi_of(desc, len);
   if (self_toi && t == (self_toi & XFER_TOI_MASK)) return XFER_ERR;
   h->critical = (uint8_t)c;
   if (toi) *toi = t;
@@ -351,4 +378,14 @@ size_t xfer_name_cut(const uint8_t *name, size_t len, uint8_t out[XFER_NAME_MAX]
   memcpy(out, name, stem);
   if (ext) memcpy(out + stem, name + len - ext, ext);
   return stem + ext;
+}
+
+size_t xfer_sender_cut(const uint8_t *sender, size_t len, uint8_t out[XFER_SENDER_MAX]) {
+  size_t n = len;
+  if (n > XFER_SENDER_MAX) {
+    n = XFER_SENDER_MAX;
+    while (n > 0 && (sender[n] & 0xc0) == 0x80) n--;   // ai: the byte past the cut a continuation: back to its character's start
+  }
+  if (n) memcpy(out, sender, n);
+  return n;
 }

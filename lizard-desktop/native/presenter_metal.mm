@@ -109,7 +109,7 @@ struct Presenter::Impl {
   std::atomic<int> fps{60};
   std::atomic<double> size{1.0};
   std::atomic<double> edge{0.0};
-  std::atomic<bool> paused{false}, quit{false};
+  std::atomic<bool> quit{false};
   std::atomic<bool> vsync{false}, vsyncDirty{false};
   std::atomic<int> scaling{0};
   std::mutex wakeMu;
@@ -165,7 +165,6 @@ struct Presenter::Impl {
   uint64_t picture = 0, presents = 0, pid = 0, winPresents = 0;
   int64_t frame = 0;
   uint32_t epoch = 0;
-  bool wasPaused = false;
   struct Held {
     bool on = false, decided = false;
     uint64_t where = 0;
@@ -188,7 +187,7 @@ struct Presenter::Impl {
   void setup();
   void run();
   void teardown();
-  void presentOnce(bool live);
+  void presentOnce();
   void queryMode() { modeHz = mac::layerRefreshHz(target.metalLayer); }
   void holdMode();
   void releaseMode();
@@ -333,7 +332,7 @@ void Presenter::Impl::window(double secs, bool last) {
                    ",\"modeHz\":" + fmt("%.3f", modeHz) + ",\"held\":" + win.heldJson() + ",\"missed\":" + std::to_string(win.missed) +
                    ",\"behind\":" + std::to_string(win.behind) + ",\"queued\":" + fmt("%.1f", win.queuedN ? win.queuedSum / static_cast<double>(win.queuedN) : 0.0) +
                    ",\"queuedMin\":" + std::to_string(std::max(0, win.queuedMin)) + ",\"images\":" + std::to_string(N) +
-                   ",\"paused\":" + (paused ? "true" : "false") + ",\"surface\":\"" +
+                   ",\"surface\":\"" +
                    std::to_string(static_cast<int>(drawable.width)) + "x" + std::to_string(static_cast<int>(drawable.height)) + "\",\"frame\":\"" +
                    std::to_string(s ? s->w : 0) + "x" + std::to_string(s ? s->h : 0) + "\",\"presentWait\":true" +
                    ",\"vsync\":" + (vsync ? "true" : "false") + ",\"modeFrom\":" + fmt("%.3f", held.on ? held.origHz : 0.0) +
@@ -346,7 +345,7 @@ void Presenter::Impl::window(double secs, bool last) {
   winPresents = 0;
 }
 
-void Presenter::Impl::presentOnce(bool live) {
+void Presenter::Impl::presentOnce() {
   @autoreleasepool {
     // ai: the layer's size in pixels; none (minimised, not laid out yet): nothing to present to
     uint32_t pw = 0, ph = 0;
@@ -389,7 +388,7 @@ void Presenter::Impl::presentOnce(bool live) {
     std::shared_ptr<wg::Buffer> ring;
     uint32_t ringFS = 0, ringRW = 0;
     const double i = static_cast<double>(presents);
-    if (live && i + 0.5 >= due) {
+    if (i + 0.5 >= due) {
       const int p = (cur + 1) % static_cast<int>(slots.size());
       waitFrame(slots[p].usedBy);
       if (lockFor(*senderLock, 2.0)) {
@@ -555,7 +554,7 @@ void Presenter::Impl::presentOnce(bool live) {
     }
 
     const uint64_t id = ++pid;
-    if (live && cur >= 0) {
+    if (cur >= 0) {
       Shown s;
       s.id = id;
       s.picture = picture;
@@ -589,7 +588,7 @@ void Presenter::Impl::presentOnce(bool live) {
       auto it = box->sent.find(id);
       if (it != box->sent.end()) it->second.submittedMs = nowMs() - t0;
     }
-    if (live) presents++;
+    presents++;
     winPresents++;
     frame++;
   }
@@ -606,21 +605,7 @@ void Presenter::Impl::run() {
           lastWin = now;
         }
         if (snapAsk) takeSnapshot();
-        const bool p = paused;
-        if (p) {
-          // ai: paused: the last picture presented again a few times a second, none taken
-          wasPaused = true;
-          std::unique_lock<std::mutex> l(wakeMu);
-          wake.wait_for(l, std::chrono::milliseconds(100), [&] { return quit.load() || !paused.load() || snapAsk.load(); });
-          if (quit) break;
-          if (snapAsk) { l.unlock(); takeSnapshot(); }
-          if (!paused) continue;
-        } else if (wasPaused) {
-          due = static_cast<double>(presents);
-          epoch++;
-          wasPaused = false;
-        }
-        presentOnce(!p);
+        presentOnce();
       }
     }
   } catch (const std::exception& e) {
@@ -774,13 +759,6 @@ void Presenter::setScaling(Scaling s) { p_->scaling = static_cast<int>(s); }
 void Presenter::setSize(double size, double edge) {
   p_->size = std::clamp(size, 0.25, 1.0);
   p_->edge = std::clamp(edge, 0.0, 1.0);
-}
-void Presenter::setPaused(bool on) {
-  {
-    std::lock_guard<std::mutex> l(p_->wakeMu);
-    p_->paused = on;
-  }
-  p_->wake.notify_all();
 }
 
 bool Presenter::snapshot(std::vector<unsigned char>* rgba, int* w, int* h) {

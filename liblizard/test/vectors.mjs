@@ -1,5 +1,5 @@
 // ai: The SPEC.md conformance vectors (4.7 the track, 4.9 one corner, 5.2 and 5.3 through the painted cells, 6.12 P2 to P4,
-// ai: 7.4, 7.10, 7.11) against one build,
+// ai: 7.4, 7.10, 7.10) against one build,
 // ai: plus digests over the ladder (layout cells at five rates, the drive, the coefficient order) to diff between two
 // ai: builds of today's interface (lizard_setup's three arguments, n, subch and span, since 2026-11-06).
 //   node test/vectors.mjs [path/to/ob.mjs]      from liblizard/, about 20 s; default build/ob.mjs, the codec's module
@@ -9,7 +9,7 @@ import { resolve } from "node:path";
 const path = process.argv[2] ?? "build/ob.mjs";
 const M = await (await import(resolve(path))).default();
 // ai: a block and its payload, bytes (src/xfer.h XFER_BLOCK, XFER_PAYLOAD)
-const BLOCK = 472, PAYLOAD = BLOCK - 12;
+const BLOCK = 376, PAYLOAD = BLOCK - 12;
 const sha = (u8) => createHash("sha256").update(u8).digest("hex");
 const hex = (u8) => Buffer.from(u8).toString("hex");
 let fails = 0;
@@ -39,7 +39,7 @@ function encode(n, subch, fill, again = true, span = 128) {
   M.HEAPU8.set(blocks, pB);
   M._lizard_tx(pB, pD);
   const drive = M.HEAPF32.slice(pD >> 2, (pD >> 2) + side * side);
-  const sym = new Int8Array(M.HEAPU8.buffer, M._lizard_dbg_sym(), 2 * 320 * subch).slice();
+  const sym = new Int8Array(M.HEAPU8.buffer, M._lizard_dbg_sym(), 2 * 322 * subch).slice();   // ai: LIZARD_SUB 322 coefficients a sub-channel
   M._lizard_dbg(0); M._free(pB); M._free(pD);
   return { B, T, side, drive, slots: Uint8Array.from(sym, (s) => (s < 0 ? 1 : 0)) };
 }
@@ -48,11 +48,14 @@ const greyRow = (e, y, x0, k) => Array.from({ length: k }, (_, i) => grey(e.driv
 const greySquare = (e, a, b) => { const o = new Uint8Array((b - a) * (b - a)); let q = 0; for (let y = a; y < b; y++) for (let x = a; x < b; x++) o[q++] = grey(e.drive[y * e.side + x]); return o; };
 
 // ai: A symbol's cell map (SPEC 4.1: S x S modules, src/layout.h CELL_* a module, CELL_WORD on the word's cells) for
-// ai: subch sub-channels in ring B at a layout (null the default senders'; [6/7, 3/4, 2/3, 1/2] through _lizard_layout_set) and a
+// ai: subch sub-channels in ring B at a layout (null the default senders'; the six counts, or the four QPSK ones, through _lizard_layout_set) and a
 // ai: clock [fps, delay] (_lizard_clock_set).
+// ai: version 4's layout in the word vectors (4.9, 5.2, 5.3): the default senders' until 2026-11-27 evening (8-PSK 2/3 x 5,
+// ai: 6/7 x 2, 3/4 x 3, 1/2 x 1), pinned when the default became QPSK alone, as test/fmt_test.c's VEC states it
+const V4 = [0, 5, 2, 3, 0, 1];
 function cellMap(subch, B, layout = null, clock = [60, 1]) {
   if (setup(nFor(subch), subch, 2 * B) < 0) throw new Error(`setup ${subch} sub-channels, ring ${B}`);
-  if (layout && M._lizard_layout_set(...layout)) throw new Error(`layout ${layout}`);
+  if (layout && M._lizard_layout_set(...(layout.length === 4 ? [0, 0, ...layout] : layout))) throw new Error(`layout ${layout}`);
   if (M._lizard_clock_set(...clock)) throw new Error(`clock ${clock}`);
   const pDims = M._malloc(24);
   M._ob_test_mesh_tables_out(pDims, 0, 0, 0, 0);
@@ -106,12 +109,13 @@ const nibbles = (bits) => bits.join("").match(/.{1,4}/g).join(" ");
   }
 }
 
-// ai: 4.9, one corner: 64 sub-channels (version 4) in the 64 ring at the default senders' counts, 60 a second, delay 1. The top-left
+// ai: 4.9, one corner: 64 sub-channels (version 4) in the 64 ring at the counts 0/5/2/3/0/1 (the default senders' until
+// ai: 2026-11-27 evening, pinned since), 60 a second, delay 1. The top-left
 // ai: corner, modules x 0 to 37 and y 0 to 17, and the band at depth 5 along each side, drawn from the cell map: W / w a
 // ai: word cell dark / light; T / t a track cell (the band, depth 5 or 6, from module 15 to S - 16 of its side); # / .
 // ai: any other dark / light module; g a guard module (depth 12 to 14, LIZARD_CP), P the picture (depth 15 on).
 {
-  const L = cellMap(64, 64), S = L.S;
+  const L = cellMap(64, 64, V4), S = L.S;
   const band = (x, y) => ([5, 6, S - 7, S - 6].includes(y) && x >= 15 && x < S - 15) || ([5, 6, S - 7, S - 6].includes(x) && y >= 15 && y < S - 15);
   const ch = (x, y) => {
     const k = L.kind[y * S + x], d = Math.min(x, y, S - 1 - x, S - 1 - y);
@@ -142,40 +146,41 @@ const nibbles = (bits) => bits.join("").match(/.{1,4}/g).join(" ");
     ".##..TT.....gggPPPPPPPPPPPPPPPPPPPPPPP",
   ].join("|"));
   [
-    ".##..######....TTttTTttwwwwwwwwTTttTTttwwwwwwwwTTttttTTwwWWWWWWTTttTTttwwWWwwwwTTttttTTwwwwWWwwTTttttTTWWWWWWwwttTTttTTWWwwwwwwttTTTTttwwwwWWWW....######..##.",
-    ".##..######....TTttTTttwwwwwwwwttTTTTttwwwwwwwwTTttTTttWWWWWWwwttTTTTttWWWWwwWWTTttttTTWWWWWWWWttTTttTTWWWWwwWWttTTTTttWWWWwwWWTTttttTTWWwwwwww....######..##.",
-    ".##..######....ttTTttTTwwwwwwWWttTTTTttwwWWwwWWTTttTTttWWWWwwWWttTTttTTWWwwWWWWTTttTTttWWWWwwWWttTTTTttWWwwwwWWttTTttTTWWWWWWwwttTTttTTWWwwWWWW....######..##.",
-    ".##..######....ttTTTTttWWWWWWWWTTttttTTWWwwWWwwttTTttTTwwWWWWwwttTTTTttwwWWwwwwttTTTTttwwWWWWwwTTttTTttWWwwwwwwttTTTTttwwwwwwWWttTTTTttwwwwwwww....######..##.",
+    ".##..######....TTttTTttwwwwwwwwTTttTTttwwwwwwwwTTttttTTWWwwWWWWTTttTTttwwwwWWWWTTttttTTWWWWwwwwTTttttTTWWwwWWwwttTTttTTWWWWWWWWttTTTTttWWwwWWWW....######..##.",
+    ".##..######....TTttTTttwwwwwwwwttTTTTttwwwwwwwwTTttTTttwwwwWWwwttTTTTttWWWWwwwwTTttttTTwwwwwwWWttTTttTTWWwwWWwwttTTTTttwwWWwwwwTTttttTTWWWWwwWW....######..##.",
+    ".##..######....ttTTttTTwwwwWWWWttTTTTttWWWWWWwwTTttTTttWWwwWWwwttTTttTTwwWWwwwwTTttTTttwwWWWWwwttTTTTttwwWWWWwwttTTttTTwwwwWWWWttTTttTTWWWWWWww....######..##.",
+    ".##..######....ttTTTTttwwwwWWwwTTttttTTwwwwWWWWttTTttTTwwwwwwWWttTTTTttWWWWwwwwttTTTTttwwwwwwwwTTttTTttwwWWWWWWttTTTTttwwwwwwwwttTTTTttWWwwwwww....######..##.",
   ].forEach((exp, s) => want(`4.9 band at depth 5, side ${s}`, Array.from({ length: S }, (_, t) => ch(...bandAt(S, s, t))).join(""), exp));
 }
 
-// ai: 5.3, the placement: 5.2's fourth and fifth vectors (64 sub-channels at the default senders' counts, 60 a second, delay
+// ai: 5.3, the placement: 5.2's fourth and fifth vectors (64 sub-channels at the counts 0/5/2/3/0/1, 60 a second, delay
 // ai: 1, in the 64 and the 128 ring), each side's word cells in order.
 for (const [B, exp] of [
-  [64, ["0000 0000 0111 0100 0010 1110 1000 0011", "0000 0000 1110 1101 1111 1101 1101 1000", "0001 0101 1101 1011 1101 1001 1110 1011", "1111 1010 0110 0100 0110 1000 0001 0000"]],
-  [128, ["0000 0000 0111 0100 1111 1100 0011 1111 0101 1001 0100 1000 1001 0000 1101 0100", "0000 0000 1100 0010 0110 1001 1101 0011 0101 1000 0010 0010 1010 1011 1000 1110",
-    "0001 0101 0000 0000 1011 1000 1101 0011 0011 0111 0111 1010 0111 0100 0001 1101", "1111 1010 0100 0000 0001 1100 0110 0101 1111 0011 1100 1010 0111 0110 1011 0011"]],
-]) wordCells(cellMap(64, B)).forEach((bits, s) => want(`5.3 ring ${B} side ${s} word cells`, nibbles(bits), exp[s]));
+  [64, ["0000 0000 1011 0011 1100 1010 1111 1011", "0000 0000 0010 1100 0001 1010 0100 1101", "0011 1110 1010 0100 0110 0110 0011 1110", "0010 0011 0001 1100 0000 0111 0000 1000"]],
+  [128, ["0000 0000 1011 0011 1111 0111 0100 1001 1001 0010 1101 1000 0011 1010 1100 0010", "0000 0000 0010 1100 0011 0000 1110 0101 0011 1000 1001 0111 0001 1100 1111 0001",
+    "0011 1110 1000 1000 0000 0101 0101 0111 1010 1011 0101 0001 0111 1101 1111 1000", "0010 0011 1011 0110 0110 1010 0010 0010 1111 1001 0010 0001 0101 0110 0110 1100"]],
+]) wordCells(cellMap(64, B, V4)).forEach((bits, s) => want(`5.3 ring ${B} side ${s} word cells`, nibbles(bits), exp[s]));
 
 // ai: 5.2's words, each symbol painted in the ring named, the word read back out of the layout's cells: word cell c
 // ai: of side s is the c-th CELL_WORD cell along the band (depth 5), dark = 1, and shows bit 7 - c mod 8 of byte
 // ai: 4 floor(c / 8) + s (5.3).
 {
-  // ai: [subch, ring, layout (null the default senders'; [6/7, 3/4, 2/3, 1/2] through _lizard_layout_set), the clock
-  // ai: [fps, delay] (60 and 1 the codec's until set, _lizard_clock_set), the painted codeword (the mask on)]; since
-  // ai: 2026-11-26 RS(n, 5) under the mask, no magic; from 2026-11-23 the 40 bits the index alone behind the magic 0x4C,
+  // ai: [subch, ring, layout (null the default senders'; the six counts through _lizard_layout_set), the clock
+  // ai: [fps, delay] (60 and 1 the codec's until set, _lizard_clock_set), the painted codeword (the mask on)], the words of
+  // ai: test/fmt_test.c's VEC (the C's own; the 24-column block's six tiers since 2026-11-27, RS(n, 6) under the mask, versions to 72);
+  // ai: since 2026-11-26 RS(n, 5) under the mask, no magic; from 2026-11-23 the 40 bits the index alone behind the magic 0x4C,
   // ai: RS(n, 6) (a 35-bit index and its CRC-5, the 3/4 filling, from 2026-11-22; the 32-bit static word and RS(n, 5)
   // ai: before)
   for (const [subch, B, layout, clock, exp] of [
-    [512, 64, null, [60, 1], "063a063d771f893fd0184d63d6f6584c"],
-    [1024, 64, null, [60, 1], "b1d64a0c6bf494d0ca075ce109c5c489"],
-    [576, 64, null, [60, 4], "0ae6f79caa97b679a8c8feead63335da"],
-    [64, 64, null, [60, 1], "000015fa74eddb642efdd96883d8eb10"],
-    [64, 128, null, [60, 1], "000015fa74c20040fc69b81c3fd3d365595837f348227aca90ab7476d48e1db3"],
-    [256, 256, null, [30, 2], "003dc60ead3ab54087df55af349316edc5af5fc598d48a6f14cb46d56003932dca9070bb7bb200e8d4034b43a9f36a5ba471ec219a036de91ae46e72c438ba30"],
-    [1072, 64, [90, 0, 0, 30], [240, 30], "e04b04a62f4d9abc763deb37a59a7896"],
-    [16, 64, null, [30, 2], "00003e9002c061a37b93f6c38a5f5ef3"],
-    [1072, 128, [152, 0, 0, 0], [0, 1], "e0c810edda81b1912e56a307bc13b33ea69275002331b32782315942697754d5"],
+    [512, 64, [0, 0, 32, 22, 12, 11], [60, 1], "0031de15e5474b53e4f360385840978b"],
+    [1024, 64, [0, 0, 73, 41, 21, 21], [60, 1], "0bbbd2ed196789b68f22bcab54982b98"],
+    [576, 64, [0, 0, 43, 22, 11, 12], [60, 4], "0063fb2dcd7da14ecd296727814634b6"],
+    [64, 64, V4, [60, 1], "00003e23b32ca41cca1a6607fb4d3e08"],
+    [64, 128, V4, [60, 1], "00003e23b32c88b6f730056a49e557229238abf9d89751213a1c7d56c2f1f86c"],
+    [256, 256, [0, 17, 6, 10, 4, 5], [30, 2], "0000db289504f36bb294daad5addf2190b1fdd5d948c7cd6964b09ec84697dfbde97da3b4110131379a40da7e30fd4663ff4a9d298043a3b8a2a0cef83ec7522"],
+    [1152, 64, [0, 0, 120, 0, 0, 50], [240, 30], "17a077a7d6a89323eb409cffeaf1d9a8"],
+    [16, 64, [1, 0, 1, 1, 0, 0], [30, 2], "00003e005837c7e06d912f82efc9fbf1"],
+    [1152, 128, [288, 0, 0, 0, 0, 0], [0, 1], "19a52f110b8a390d9dd8b662d66ec2efebf53ab1e4ca17e94938ebd3b9cce208"],
   ]) {
     const sides = wordCells(cellMap(subch, B, layout, clock));
     const cw = new Uint8Array(exp.length / 2);
@@ -190,32 +195,32 @@ for (const [B, exp] of [
 // ai: (32 sub-channels at n 256 in the 64 ring until 2026-11-01, 16 sub-channels until 2026-10-31.)
 {
   const e = encode(384, 64, () => {}, true, 256);
-  want("P2 slot bits sha256", sha(e.slots), "e62f8d3a928e7da162a9c2e3c46751e2c537cd07d5017c5d65f4a7fbf7173d8b");
-  want("P2 packed first 16", hex(pack(e.slots).subarray(0, 16)), "0101360807bc03e0f8ffffde008c1c07");
+  want("P2 slot bits sha256", sha(e.slots), "39d4954fbe9a72623fe05f9c6d3c1cedb9a662d23165b1e2b4f4fec9c87125d5");
+  want("P2 packed first 16", hex(pack(e.slots).subarray(0, 16)), "01003e000fbc43e2faffffde808c1807");
   want("P2 drive side", String(e.side), "572");
-  want("P2 drive row 30 cols 30..33", Array.from(e.drive.subarray(30 * 572 + 30, 30 * 572 + 34), (v) => v.toFixed(7)).join(", "), "0.2934176, 0.3214167, 0.5110379, 0.6746191");
-  want("P2 grey row 30 cols 30..45", greyRow(e, 30, 30, 16), "75 82 130 172 172 141 129 166 219 237 195 121 64 49 77 117");
-  want("P2 grey row 345 cols 345..360", greyRow(e, 345, 345, 16), "157 88 51 48 67 102 141 158 136 86 39 22 34 65 109 156");
-  want("P2 grey row 81 cols 74..89 (anchor 0, 0)", greyRow(e, 81, 74, 16), "27 58 255 255 0 0 0 255 255 0 0 0 255 255 24 0");
+  want("P2 drive row 30 cols 30..33", Array.from(e.drive.subarray(30 * 572 + 30, 30 * 572 + 34), (v) => v.toFixed(7)).join(", "), "0.7240761, 0.8344430, 0.9512076, 1.0000000");
+  want("P2 grey row 30 cols 30..45", greyRow(e, 30, 30, 16), "185 213 243 255 255 181 116 140 215 254 223 157 113 129 178 199");
+  want("P2 grey row 345 cols 345..360", greyRow(e, 345, 345, 16), "134 44 59 144 191 173 144 149 157 119 53 30 80 154 198 215");
+  want("P2 grey row 81 cols 74..89 (anchor 0, 0)", greyRow(e, 81, 74, 16), "125 144 255 255 0 0 0 255 255 0 0 0 255 255 26 9");
   const sq = greySquare(e, 24, 548);
-  want("P2 square sha256", sha(sq), "6051f5ac85c470a93f7f72c7ec028ee8a543dda04d68e998ef2d6462ec9b5a53");
-  want("P2 square zeros / 255s", `${sq.filter((v) => v === 0).length} / ${sq.filter((v) => v === 255).length}`, "5830 / 6634");
+  want("P2 square sha256", sha(sq), "775a1f194bb5ca4ae4e422e7e82e9b72fefba49f34c58e1fad9eb672b5f93e9f");
+  want("P2 square zeros / 255s", `${sq.filter((v) => v === 0).length} / ${sq.filter((v) => v === 255).length}`, "5973 / 6568");
   // ai: (2026-11-18: the border's word moved with its 32 bits, version, counts and CRC-4; 9c086111... with a rate code that
   // ai: day, 8dd1f3c8... the RS(n, 5) word before)
-  want("P2 whole drive sha256", sha(greySquare(e, 0, 572)), "731516b5369ad9d8290050174ef610e8594e76578642a77fabcdbad1c01309dc");
+  want("P2 whole drive sha256", sha(greySquare(e, 0, 572)), "7d5ee1d25f3bb5cd79b8432f22d8de01bcd09a5d32e8b1516a545b3ef8c449ca");
 }
 // ai: 6.12 P3, 64 sub-channels (version 4), every payload byte zero: n 384 in the 64 ring, side 474, pxm 3 (a copy), the picture
 // ai: from pixel 45, the resampled square [36, 438), the anchors (SPEC 6.13) 3 x 3 of 4 modules from modules 34, 77,
 // ai: 120 (7 x 7 of 2 until 2026-11-09).
 {
   const e = encode(nFor(64), 64, () => {});
-  want("P3 slot bits sha256", sha(e.slots), "e62f8d3a928e7da162a9c2e3c46751e2c537cd07d5017c5d65f4a7fbf7173d8b");
-  want("P3 packed first 16 (P2's)", hex(pack(e.slots).subarray(0, 16)), "0101360807bc03e0f8ffffde008c1c07");
+  want("P3 slot bits sha256", sha(e.slots), "39d4954fbe9a72623fe05f9c6d3c1cedb9a662d23165b1e2b4f4fec9c87125d5");
+  want("P3 packed first 16 (P2's)", hex(pack(e.slots).subarray(0, 16)), "01003e000fbc43e2faffffde808c1807");
   want("P3 drive side", String(e.side), "474");
-  want("P3 grey row 45 cols 45..60", greyRow(e, 45, 45, 16), "79 113 177 166 119 151 228 224 135 65 64 102 120 90 57 93");
-  want("P3 grey row 107 cols 100..115 (anchor 0, 0)", greyRow(e, 107, 100, 16), "91 41 255 255 0 0 0 255 255 0 0 0 255 255 169 180");
-  want("P3 square sha256", sha(greySquare(e, 36, 438)), "d9fc59c979f06e47863f17dcc115bb48115631efd9be8e6d7b5fcc65a4402a2b");
-  want("P3 whole drive sha256", sha(greySquare(e, 0, 474)), "5cbfc18d5ca68566b1b45f85177dda93c00a7e49926eb1dcde2af447b0deef95");   // ai: (0472f801... with a rate code 2026-11-18, 6e1dd56c... before)
+  want("P3 grey row 45 cols 45..60", greyRow(e, 45, 45, 16), "186 231 255 247 137 135 236 255 173 115 151 186 151 101 107 143");
+  want("P3 grey row 107 cols 100..115 (anchor 0, 0)", greyRow(e, 107, 100, 16), "117 156 255 255 0 0 0 255 255 0 0 0 255 255 204 91");
+  want("P3 square sha256", sha(greySquare(e, 36, 438)), "b4d90ff9edc29115b7121b50a42d63573ada123b8e13093c8c71133d39769dfc");
+  want("P3 whole drive sha256", sha(greySquare(e, 0, 474)), "fc34b3b668ab86b6a80c0d46a29592d6237b2760e88fb68340cc9e16dfd2c4ed");   // ai: (0472f801... with a rate code 2026-11-18, 6e1dd56c... before)
 }
 // ai: 6.12 P4, 64 sub-channels (version 4), every payload byte zero: n 384 in the 256 ring, side 542, pxm 1, the picture resampled by 4/3
 // ai: into 512 pixels from pixel 15 (P2's picture pixels but where the anchors differ), the resampled square [12, 530),
@@ -225,45 +230,44 @@ for (const [B, exp] of [
   const g = M._malloc(32); M._lizard_anchor_geom_get(g);
   want("P4 anchors: side, first modules", Array.from(M.HEAP32.subarray(g >> 2, (g >> 2) + 8)).join(" "), "8 48 121 194 267 340 413 486");
   M._free(g);
-  want("P4 slot bits sha256 (P3's)", sha(e.slots), "e62f8d3a928e7da162a9c2e3c46751e2c537cd07d5017c5d65f4a7fbf7173d8b");
+  want("P4 slot bits sha256 (P3's)", sha(e.slots), "39d4954fbe9a72623fe05f9c6d3c1cedb9a662d23165b1e2b4f4fec9c87125d5");
   want("P4 drive side", String(e.side), "542");
-  want("P4 drive row 15 cols 15..18 (P2's at 30, 30)", Array.from(e.drive.subarray(15 * 542 + 15, 15 * 542 + 19), (v) => v.toFixed(7)).join(", "), "0.2934176, 0.3214167, 0.5110379, 0.6746191");
-  want("P4 grey row 15 cols 15..30", greyRow(e, 15, 15, 16), "75 82 130 172 172 141 129 166 219 237 195 121 64 49 77 117");
-  want("P4 grey row 300 cols 300..315", greyRow(e, 300, 300, 16), "128 202 188 146 151 217 255 230 134 65 75 124 158 159 155 164");
-  want("P4 grey row 51 cols 46..57 (anchor 0, 0)", greyRow(e, 51, 46, 12), "147 109 255 255 0 255 255 0 255 255 187 169");
+  want("P4 drive row 15 cols 15..18 (P2's at 30, 30)", Array.from(e.drive.subarray(15 * 542 + 15, 15 * 542 + 19), (v) => v.toFixed(7)).join(", "), "0.7240761, 0.8344430, 0.9512076, 1.0000000");
+  want("P4 grey row 15 cols 15..30", greyRow(e, 15, 15, 16), "185 213 243 255 255 181 116 140 215 254 223 157 113 129 178 199");
+  want("P4 grey row 300 cols 300..315", greyRow(e, 300, 300, 16), "127 157 153 161 219 255 255 255 198 130 77 30 3 36 123 200");
+  want("P4 grey row 51 cols 46..57 (anchor 0, 0)", greyRow(e, 51, 46, 12), "223 137 255 255 0 255 255 0 255 255 214 207");
   const sq = greySquare(e, 12, 530);
-  want("P4 square sha256", sha(sq), "a77759cd3d43354d9ccfcbde06c82990cad361e3de4425a61de3681026d06f55");
-  want("P4 square zeros / 255s", `${sq.filter((v) => v === 0).length} / ${sq.filter((v) => v === 255).length}`, "4845 / 6946");
-  want("P4 whole drive sha256", sha(greySquare(e, 0, 542)), "5c679fda43e32188509cdccd0c4a5454cf2cc57d6b727313a9cf48f2310260a0");
+  want("P4 square sha256", sha(sq), "3664c813fb0280629663f993dcf857b94f03cec0345d7da76b9231f9c4f2d674");
+  want("P4 square zeros / 255s", `${sq.filter((v) => v === 0).length} / ${sq.filter((v) => v === 255).length}`, "4985 / 6944");
+  want("P4 whole drive sha256", sha(greySquare(e, 0, 542)), "642afaef94381a4319c9c41418b13dcbea4981e9e4d81e962203d9db17ebaee5");
 }
-// ai: 7.4, 64 sub-channels, version 4 (6/7 x 3, 3/4 x 2, 2/3 and 1/2 blocks from data slots 0, 4480, 8960, 13,440, 18,560, 23,680 and
-// ai: 29,440, the padding from 37,120 to 40,704: the default senders' since 2026-11-23, the 6/7 on the rest; 6/7 x 4 and
-// ai: one each of the others before; in every sub-channel coefficient 0 the count pilot and 160 the
-// ai: reference, the blocks over the other 318 in order: the pilots apart from the blocks since 2026-11-21, a tail on
-// ai: every block from 2026-11-20, the 6/7 and 3/4 blocks' alone before; 32 sub-channels until 2026-11-01, 16 sub-channels until
-// ai: 2026-10-31), block b = id b LE32 then byte j = j mod 256: each block's CRC-64 and its first 128 data slots, the
-// ai: padding's first 128, the first two sub-channels' four pilot slots at counts 0 and 3, and every frame slot packed.
+// ai: 7.4, 64 sub-channels, version 4 (6/7 x 5, 3/4 x 3, 2/3 x 1 and 1/2 x 1 from data slots 0, 3,584, 7,168, 10,752,
+// ai: 14,336, 17,920, 22,016, 26,112, 30,208 and 34,816 to the frame's 40,960: the default senders' since 2026-11-27,
+// ai: QPSK alone that evening (the 8-PSK 2/3 x 5 first before), the 24-column block, an exact fill, no padding; in every sub-channel coefficient 0 the count pilot and
+// ai: 160 the reference, the blocks over the other 320 in order (318 of 320 before the 644-slot sub-channel, 2026-11-27);
+// ai: the pilots apart from the blocks since 2026-11-21; 32 sub-channels until 2026-11-01, 16 sub-channels until
+// ai: 2026-10-31), block b = id b LE32 then byte j = j mod 256: each block's CRC-64 and its first 128 data slots (an
+// ai: 8-PSK block's as the measure hook gives them, each axis's sign), the first two sub-channels' four pilot slots at
+// ai: counts 0 and 3, and every frame slot packed.
 {
   // ai: data slot ds's frame slot: sub-channel j's data coefficient r is its coefficient 1 + r below the reference, 2 + r
-  // ai: past it (src/lizard_phy.c pb_fcoef)
-  const frameSlot = (ds) => { const dc = ds >>> 1, j = Math.floor(dc / 318), r = dc - 318 * j; return 2 * (320 * j + (r < 159 ? 1 + r : 2 + r)) + (ds & 1); };
-  const fill = (blocks, B) => { for (let b = 0; b < 7; b++) { blocks[b * B] = b; for (let j = 0; j < B - 4; j++) blocks[b * B + 4 + j] = j & 255; } };
+  // ai: past it (src/lizard_phy.c pb_fcoef), LIZARD_SUB 322 coefficients a sub-channel
+  const SUB = 322, DSUB = 320;
+  const frameSlot = (ds) => { const dc = ds >>> 1, j = Math.floor(dc / DSUB), r = dc - DSUB * j; return 2 * (SUB * j + (r < 159 ? 1 + r : 2 + r)) + (ds & 1); };
+  const fill = (blocks, B, T) => { for (let b = 0; b < T; b++) { blocks[b * B] = b; for (let j = 0; j < B - 4; j++) blocks[b * B + 4 + j] = j & 255; } };
   const e = encode(384, 64, fill);
   M._lizard_parity_set(3);
   const e3 = encode(384, 64, fill, false);
   M._lizard_parity_set(0);
   const data = (x, from, n) => Uint8Array.from({ length: n }, (_, i) => x.slots[frameSlot(from + i)]);
-  const pilots = (x) => [0, 1].map((j) => [0, 160].map((c) => `${x.slots[2 * (320 * j + c)]}${x.slots[2 * (320 * j + c) + 1]}`).join(" ")).join(" | ");
+  const pilots = (x) => [0, 1].map((j) => [0, 160].map((c) => `${x.slots[2 * (SUB * j + c)]}${x.slots[2 * (SUB * j + c) + 1]}`).join(" ")).join(" | ");
   const blk = (b) => { const u = new Uint8Array(BLOCK); u[0] = b; for (let j = 0; j < BLOCK - 4; j++) u[4 + j] = j & 255; return u; };
   const WANT = [
-    { at: 0, crc: "0x1C630D6B95C449B6", head: "71369823575adf191b84f0346495b798" },
-    { at: 4480, crc: "0x0A8741ABAC7C1D92", head: "d384bfcab2af7daf927c3f4ba4402cac" },
-    { at: 8960, crc: "0x31AB94EBE6B4E1FE", head: "623dc8e6bcc36e2a04fa1185b1ba216d" },
-    { at: 13440, crc: "0x274FD82BDF0CB5DA", head: "cbc746a14ccba9031ff389c57db4c647" },
-    { at: 18560, crc: "0x47F23E6B73251926", head: "9adbd16d50173407998af147c161fc0b" },
-    { at: 23680, crc: "0x511672AB4A9D4D02", head: "019d64b73ecd500f8cd78b75fe39d1ce" },
-    { at: 29440, crc: "0x6A3AA7EB0055B16E", head: "f626e12eb6aa86eaf76e15a985cd437c" },
+    { at: 0, crc: "0xC10AE17FCBDDECE7", head: "1f72954531e2b74320012846272a0144" }, { at: 3584, crc: "0x987A53D0E548735F", head: "d07a42103cd81c1db7d220dfc1994fb5" }, { at: 7168, crc: "0x73EB842196F6D397", head: "27839c2199a01c0b4fd7b33eacd2c6bd" }, { at: 10752, crc: "0x2A9B368EB8634C2F", head: "8f77fc444038e3d4098dcc66057e5915" },
+    { at: 14336, crc: "0x24905AAB8BEE3408", head: "0d345df0265edac2c2ad493a65b76de2" }, { at: 17920, crc: "0x7DE0E804A57BABB0", head: "44269d5fa0205af63b6e8427882b99fc" }, { at: 22016, crc: "0x96713FF5D6C50B78", head: "c70a32fa9bdf566f5466253fb5bbb276" }, { at: 26112, crc: "0xCF018D5AF85094C0", head: "94dd2ce99364f201d200c3ba53435435" },
+    { at: 30208, crc: "0x8A67E7BFB1DFFB36", head: "75e2fbf95fa43c1a3bbe27649d9ffb04" }, { at: 34816, crc: "0xD31755109F4A648E", head: "532b7141371c062ea8fe60c50b4957ed" },
   ];
+  want("7.4 blocks", `${e.T}`, `${WANT.length}`);
   WANT.forEach((w, b) => {
     const p = M._malloc(BLOCK + 8); M.HEAPU8.set(blk(b), p);
     M._ob_test_crc_hash(p, BLOCK, p + BLOCK);
@@ -271,12 +275,11 @@ for (const [B, exp] of [
     M._free(p);
     want(`7.4 block ${b} data slots 0..127 (data slots ${w.at}..)`, hex(pack(data(e, w.at, 128))), w.head);
   });
-  want("7.4 padding data slots 37120..37247", hex(pack(data(e, 37120, 128))), "483d249f336ef2bd614a224073849c06");
-  want("7.4 pilots of sub-channels 0 and 1 (count x y, reference x y) at count 0", pilots(e), "00 11 | 11 00");
-  want("7.4 pilots of sub-channels 0 and 1 (count x y, reference x y) at count 3", pilots(e3), "11 11 | 00 00");
-  want("7.4 frame slots packed sha256", sha(pack(e.slots)), "a022f5a1ccf3df81c500e9c52b5ec11ba51f4ba9acc70c443848327e96c59f04");
+  want("7.4 pilots of sub-channels 0 and 1 (count x y, reference x y) at count 0", pilots(e), "00 11 | 01 11");
+  want("7.4 pilots of sub-channels 0 and 1 (count x y, reference x y) at count 3", pilots(e3), "11 11 | 10 11");
+  want("7.4 frame slots packed sha256", sha(pack(e.slots)), "97cf3be7543b3208a32a02ee32c479cd6762f61830f93c3b22e739d884bffcb0");
 }
-// ai: 7.10 and 7.11, the transfer: each of 7.10's files (byte i = i mod 251) a send of its own under its content's TOI,
+// ai: 7.10 and 7.11, the transfer: each of 7.10's files (byte i = i mod 251) a send of its own under its description's TOI,
 // ai: its session header under 0x5E55105A17C0 + its index: the TOI, the description's bytes, SHA-256 of the 460-byte
 // ai: session header, the values made source block by source block combining to the root and not with a bit of the last changed;
 // ai: BLAKE3's 1 KiB chunks' chaining values; 7.11's key rule on vector.bin's description; the packed form; names cut; the ids.
@@ -292,7 +295,7 @@ for (const [B, exp] of [
     const root = M.HEAPU8.slice(o, o + 32); M._free(o);
     return { root, cvs, C };
   };
-  const toiOf = (len, k, root) => { const p = put(root), t = M._xfer_toi_of_wasm(p, len, k); M._free(p); return t; };
+  const toiOf = (d) => { const p = put(d), t = M._xfer_toi_of_wasm(p, d.length); M._free(p); return t; };
   const describe = (len, k, root, name = "", compression = 0) => {
     const pr = put(root), nm = enc.encode(name), pn = put(nm), out = M._malloc(1024), n = M._xfer_desc_write_of(out, len, k, pr, pn, nm.length, compression);
     const d = n < 0 ? new Uint8Array(0) : M.HEAPU8.slice(out, out + n); [pr, pn, out].forEach((p) => M._free(p));
@@ -305,15 +308,15 @@ for (const [B, exp] of [
     return r ? "refused" : `critical ${v[8]} compression ${v[7]} toi ${toiHex((v[10] >>> 0) * 2 ** 32 + (v[9] >>> 0))}`;
   };
   const W = {
-    0: ["0x694F3FFCA6EC", "a303160400055820af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262", "2b7cf66f9d8e42b670ce16b25996d159e1bc669415981abdb60119d16d0054b2"],
-    1025: ["0xC3BBE69B7462", "a3030b04190401055820d00278ae47eb27b34faecf67b4fe263f82d5412916c1ffd97c8cb7fb814b8444", "b108919d659e8b13a1de8ec1b4cdab99b01925b154c8eacd8549cacf35417258"],
-    8193: ["0x13520B2A754D", "a3030a04192001055820bab6c09cb8ce8cf459261398d2e7aef35700bf488116ceb94a36d0f5f1b7bc3b", "63899f290aac23dae755e22b7aefe9279e94fc6f54d7c6468ed82d90c5d75841"],
-    31744: ["0xC0C18F62683C", "a4030a04197c0005582062b6960e1a44bcc1eb1a611a8d6235b6b4b78f32e7abc4fb4c6cdcce94895c47066a766563746f722e62696e", "62d1fd474e20117e38788b3a755c13ef3262b22f217f7b968ced3ad2bcc1569a"],
-    102400: ["0x6501E3FC611D", "a3030a041a00019000055820bc3e3d41a1146b069abffad3c0d44860cf664390afce4d9661f7902e7943e085", "275c6d562715ecab3d1d9bb6acda1473b0ca07b68dd485a8835d1267387fafc5"],
+    0: ["0x8D3F19D8EFAE", "a303160400055820af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262", "484abd9c209301791b440a91cd2194a752bedc683765cf481100cfd1a82fb5ae"],
+    1025: ["0xA1BA9CEE1449", "a3030b04190401055820d00278ae47eb27b34faecf67b4fe263f82d5412916c1ffd97c8cb7fb814b8444", "ab666b761779fc58e997c1e7b71fb62cc1086fe9f1de7aef328805b876a528a2"],
+    8193: ["0x773AC31C842D", "a3030a04192001055820bab6c09cb8ce8cf459261398d2e7aef35700bf488116ceb94a36d0f5f1b7bc3b", "776cf212724d82f2ef391daa316635f3ac166f61906ac2e83069be858417d03f"],
+    31744: ["0x8718B45605A9", "a4030a04197c0005582062b6960e1a44bcc1eb1a611a8d6235b6b4b78f32e7abc4fb4c6cdcce94895c47066a766563746f722e62696e", "63039f94cf9a0e153ac743df779f02c1864dc09697fb84c7ffb13483c7cca067"],
+    102400: ["0xC84630CA74E7", "a3030a041a00019000055820bc3e3d41a1146b069abffad3c0d44860cf664390afce4d9661f7902e7943e085", "da8161432dd817a32b19379a5dd551085b74c912028177ef6aa804d121894977"],
   };
   [[0, 22], [1025, 11], [8193, 10], [31744, 10, "vector.bin"], [102400, 10]].forEach(([len, k, name], i) => {
     const { root, cvs, C } = rootOf(file(len), k), d = describe(len, k, root, name ?? "");
-    want(`7.10 ${len} B TOI`, toiHex(toiOf(len, k, root)), W[len][0]);
+    want(`7.10 ${len} B TOI`, toiHex(toiOf(d)), W[len][0]);
     want(`7.10 ${len} B description`, hex(d), W[len][1]);
     want(`7.10 ${len} B session header sha256`, sha(header(d)), W[len][2]);
     want(`7.10 ${len} B description read under ${toiHex(SESSION0 + i)}`, read(d, SESSION0 + i), `critical 0 compression 0 toi ${W[len][0]}`);
@@ -337,15 +340,17 @@ for (const [B, exp] of [
   }
   // ai: 7.11: vector.bin's description under its session's TOI and under its own as the session's; a pair after its last
   const v = describe(31744, 10, rootOf(f, 10).root, "vector.bin"), S = SESSION0 + 3;
-  want("7.11 vector.bin under its own TOI as the session's", read(v, 0xc0c18f62683c), "refused");
-  for (const [label, pair, exp] of [["2: true", [0x02, 0xf5], "critical 1 compression 0 toi 0xC0C18F62683C"], ["-2: true", [0x21, 0xf5], "critical 0 compression 0 toi 0xC0C18F62683C"],
-    ["-1: 7", [0x20, 0x07], "critical 0 compression 7 toi 0xC0C18F62683C"], ["-1: true", [0x20, 0xf5], "refused"], ["3: 10 again", [0x03, 0x0a], "refused"]]) {
-    const x = new Uint8Array(v.length + 2); x.set(v); x[0]++; x.set(pair, v.length);
+  want("7.11 vector.bin under its own TOI as the session's", read(v, 0x8718b45605a9), "refused");
+  // ai: the sender's name (-2, "LIZARD") no part of the TOI: vector.bin's own; -2 not a text string refused; -3 an unknown elective
+  for (const [label, pair, exp] of [["2: true", [0x02, 0xf5], "critical 1 compression 0 toi 0x98268C57FDBE"], ["-3: true", [0x22, 0xf5], "critical 0 compression 0 toi 0x16EC287108A2"],
+    ["-1: 7", [0x20, 0x07], "critical 0 compression 7 toi 0x60084FCC7AB6"], ["-1: true", [0x20, 0xf5], "refused"], ["3: 10 again", [0x03, 0x0a], "refused"],
+    ['-2: "LIZARD"', [0x21, 0x66, 0x4c, 0x49, 0x5a, 0x41, 0x52, 0x44], "critical 0 compression 0 toi 0x8718B45605A9"], ["-2: true", [0x21, 0xf5], "refused"]]) {
+    const x = new Uint8Array(v.length + pair.length); x.set(v); x[0]++; x.set(pair, v.length);
     want(`7.11 vector.bin with {${label}} after its last`, read(x, S), exp);
   }
   const z = describe(31744, 10, rootOf(f, 10).root, "vector.bin.zst", 1);
   want("7.11 vector.bin.zst's description", `${z.length} ${hex(z.subarray(z.length - 17))}`, "60 6e766563746f722e62696e2e7a73742001");
-  want("7.11 vector.bin.zst's session header sha256", sha(header(z)), "d4eb77caa1f398a7bd1e8f1c9ce0130e1cb5158196453d6d586a3005e4bea2eb");
+  want("7.11 vector.bin.zst's session header sha256", sha(header(z)), "4f5da1fb1700dc5fdbef183138f7623790c742f3f2d9856cd7e676aacee27976");
   for (const [nm, exp] of [["a".repeat(296) + ".pdf", "a".repeat(251) + ".pdf"], ["c".repeat(292) + ".tar.zst", "c".repeat(247) + ".tar.zst"], ["b".repeat(300), "b".repeat(255)]]) {
     const b = enc.encode(nm), p = put(b), o = M._malloc(255), n = M._xfer_name_cut_of(p, b.length, o), got = Buffer.from(M.HEAPU8.slice(o, o + n)).toString(); [p, o].forEach((q) => M._free(q));
     want(`7.11 a ${b.length}-byte name (${nm.slice(-8)}) cut`, got === exp ? `${n} B as the SPEC` : got, `${exp.length} B as the SPEC`);
@@ -374,7 +379,7 @@ for (const [B, exp] of [
     const e = encode(n, subch, (blocks) => { for (let k = 0; k < blocks.length; k++) blocks[k] = (k * 37 + subch) & 255; }, false);
     drives.update(new Uint8Array(e.drive.buffer));
     const pp = M._lizard_pos_ptr();
-    order.update(M.HEAPU8.subarray(pp, pp + 4 * 320 * subch));
+    order.update(M.HEAPU8.subarray(pp, pp + 4 * 322 * subch));   // ai: LIZARD_SUB 322 coefficients a sub-channel
   }
   console.log(`ladder cells ${cells.digest("hex").slice(0, 16)}  drives ${drives.digest("hex").slice(0, 16)}  order ${order.digest("hex").slice(0, 16)}`);
 }

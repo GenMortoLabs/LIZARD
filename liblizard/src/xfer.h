@@ -10,8 +10,8 @@
 // leaves nothing for a per-source-block check to find, and with no back channel knowing which one failed buys nothing).
 //
 // ---- The block ----
-// Every LIZARD block is 472 bytes (src/lizard_phy.c block_bytes, the same in every format and at every rate; with its CRC-64
-// the 3840 data bits of the 3/4, 2/3 and 1/2 codes): the id, 96 bits in bytes 0 to 11, then XFER_PAYLOAD = 460 bytes of
+// Every LIZARD block is 376 bytes (src/lizard_phy.c block_bytes, the same in every format and at every rate; with its CRC-64
+// the 3,072 data bits of every code, 24 columns of z = 128): the id, 96 bits in bytes 0 to 11, then XFER_PAYLOAD = 364 bytes of
 // payload. Bytes 0 to 4 are the bare id below, 40 bits little-endian (xfer_id_get); bytes 5 to 10 the TOI, 48 bits
 // little-endian (xfer_toi_get); byte 11 reserved, written 0 and ignored.
 //
@@ -23,14 +23,17 @@
 // Why a TOI: every block says which object it belongs to, so a receiver that sees two senders at once (two screens in
 // a camera's view, a large file sent as parts over several codes) files each block with its own, as an address does a
 // Wi-Fi frame or a PID an MPEG transport packet.
-// Why a file's TOI is its content's (xfer_toi_of): the first 48 bits of BLAKE3's key derivation over the file's root,
-// length and source block size, so the same bytes in the same source blocks are the same object whoever sends them, in
-// whichever session, and after a sender starts again: RaptorQ's symbols of a source block are a function of its bytes and
-// size alone, so a receiver pools every sender's blocks of it. Two different objects share a TOI 1 time in 2^48 a pair.
+// Why a file's TOI is its description's (xfer_toi_of): the first 48 bits of BLAKE3's key derivation over the description's
+// bytes, the whole CBOR map as its session header carries it (its k, length, root, name, compression and any other key),
+// so one description is one object whoever sends it, in whichever session, and after a sender starts again (the senders
+// write the deterministic form: one description, one string of bytes), and a receiver pools every sender's blocks of it;
+// the same bytes under another name, another compression or any other field are another object, filed and kept apart.
+// The TOI commits to the whole description: a receiver holding a TOI's blocks knows which description they are of.
+// Two different objects share a TOI 1 time in 2^48 a pair.
 // A session header's TOI is the session's own, drawn by its sender (the reference senders from the send's seed): two
 // senders in one view share one 1 time in 2^48 a pair. The test stream's is drawn too.
 // Why 24 bits of symbol: RaptorQ's whole ESI (RFC 6330 3.2). A sender that runs out of ids wraps and repeats ones a
-// receiver may already hold; 2^24 is 460 times the source symbols of a 16 MiB source block, so a receiver has to miss 99.8% of
+// receiver may already hold; 2^24 is 364 times the source symbols of a 16 MiB source block, so a receiver has to miss 99.7% of
 // a source block's blocks before the sender repeats one.
 // Why 16 bits of source block: 65,535 source blocks, about 1 TiB at 16 MiB a source block; a larger file goes as parts, each its own
 // object and TOI.
@@ -46,7 +49,7 @@
 // bytes and every source block's source symbols follow from the file's length: a receiver builds any source block's decoder from the
 // session header.
 //
-// ---- The session header (bare id XFER_ID_HEADER = 0xffff000000 under the session's TOI), 460 bytes ----
+// ---- The session header (bare id XFER_ID_HEADER = 0xffff000000 under the session's TOI), 364 bytes ----
 // A send's one plain block, its bootstrap (2026-11-20 evening): the session's description, one CBOR map (RFC 8949) from
 // byte 0, the rest of the block free (0, ignored); read from this one block. The map's keys are small integers, any
 // order, each at most once: an unsigned key is critical (one a receiver does not know keeps the file from being
@@ -56,14 +59,16 @@
 // address, a public key: none defined, the map left open) are keys beside the file's. Nothing is reserved: a field
 // that comes later is a key of its own, unsigned where an older receiver must not ignore it, negative where it may
 // (the extended session header and the session's instance, tabled 2026-11-20 with
-// archive/extended-session-header-2026-11-20/, would come back so). The file's TOI derived (xfer_toi_of), never
+// archive/extended-session-header-2026-11-20/, would come back so). The file's TOI derived from the map less its sender (xfer_toi_of), never
 // stated (key 1 a file map's until 2026-11-22, now unknown and so critical): XFER_K_LOG2 (3, k:
 // source blocks of 2^k bytes), XFER_K_LENGTH (4, u40), XFER_K_ROOT (5, BLAKE3, a 32-byte string), XFER_K_NAME (6,
 // UTF-8, to 255 bytes: xfer_name_cut), XFER_K_COMPRESSION (-1, elective: the bytes are a compressor's stream, the name
 // its file's with the compressor's extension; XFER_COMP_ZSTD the default client's zstd frames, "<name>.zst"). A
 // receiver that knows the value strips that extension and decompresses; one that does not (an unknown value, or a
 // receiver without the key) keeps the file as it came, "<name>.zst", which any zstd reads (2026-11-22; key 2,
-// critical, earlier that day and "encoding" from 2026-11-20). No media type (key 7 until 2026-11-22; a receiver takes
+// critical, earlier that day and "encoding" from 2026-11-20). XFER_K_SENDER (-2, elective, 2026-11-28): the sender's
+// name, UTF-8, 0 to XFER_SENDER_MAX bytes (xfer_sender_cut), what a receiver may show of who sends; the one key the file's
+// TOI leaves out (xfer_toi_of), so one file from senders of other names is one object. No media type (key 7 until 2026-11-22; a receiver takes
 // a type from the name's extension where it needs one): unsigned keys 2 and 7 are unknown, so critical. The hash is BLAKE3:
 // another would come as a key that must be understood (unsigned). The profile: unsigned and negative integers, byte and text
 // strings, arrays, maps, false and true; definite lengths; no tags, floats or other simple values. Senders write RFC
@@ -75,9 +80,9 @@
 // content's), and the session header under the session's TOI. A receiver files every block by its TOI alone; a file's
 // TOI names its bytes, so any description of it describes the same file (xfer_same_file), and a receiver takes the
 // first it holds.
-// The fountain: RaptorQ (RFC 6330), each source block one RaptorQ source block of K = ceil(len / 460) source symbols of 460 bytes
+// The fountain: RaptorQ (RFC 6330), each source block one RaptorQ source block of K = ceil(len / 364) source symbols of 364 bytes
 // (T = XFER_PAYLOAD; one sub-block, Z = N = 1), the last zero padded; symbol s of a source block is its ESI s, so symbols
-// 0 .. K - 1 are the source block's own bytes and the rest repair (src/rq.h). A source block of 460 bytes or less is a source
+// 0 .. K - 1 are the source block's own bytes and the rest repair (src/rq.h). A source block of 364 bytes or less is a source
 // block of K = 1 like any other.
 //
 // ---- The file's check (2026-11-21) ----
@@ -88,7 +93,7 @@
 // before) is gone.
 //
 // ---- The source block size a sender picks (xfer_sb_log2_for) ----
-// 16 MiB (XFER_LOG2_DEFAULT, the largest power of two under RaptorQ's K'_max of 56,403 symbols: 36,473 of 460 bytes),
+// 16 MiB (XFER_LOG2_DEFAULT, the largest power of two under RaptorQ's K'_max of 56,403 symbols: 46,092 of 364 bytes),
 // for a file of up to 65,535 source blocks (about 1 TiB); a file of 16 MiB or less is one source block of its own length. A file waits on its slowest source block, and the
 // fewer and larger the source blocks the less a slow source block costs: the schedule interleaves every source block, so a source block x symbols
 // late holds the file back by x / K of it, whatever the source block count. RaptorQ solves at K, K + 1 or K + 2 (none past in
@@ -113,7 +118,7 @@
 #include <stdint.h>
 
 enum {
-  XFER_ID_BYTES = 12, XFER_PAYLOAD = 460, XFER_BLOCK = XFER_ID_BYTES + XFER_PAYLOAD,
+  XFER_ID_BYTES = 12, XFER_PAYLOAD = 364, XFER_BLOCK = XFER_ID_BYTES + XFER_PAYLOAD,
   XFER_ID_BARE_BYTES = 5, XFER_ID_TOI = 5, XFER_TOI_BYTES = 6, XFER_ID_SPARE = 11,   // the bare id's bytes, the TOI's first and count, the reserved byte
   XFER_ESI_BITS = 24, XFER_SBN_BITS = 16, XFER_TOI_BITS = 48,
   XFER_TOI_NONE = 0,
@@ -124,10 +129,13 @@ enum {
   XFER_NAME_MAX = 255, XFER_EXT_MAX = 32,
   // the description (2026-11-20 evening, CBOR; the file's own map since 2026-11-22): its keys (above); the most it
   // takes, the whole payload; the longest a description is (every key at its widest, the one compression a byte)
-  XFER_K_LOG2 = 3, XFER_K_LENGTH = 4, XFER_K_ROOT = 5, XFER_K_NAME = 6, XFER_K_COMPRESSION = -1,
+  XFER_K_LOG2 = 3, XFER_K_LENGTH = 4, XFER_K_ROOT = 5, XFER_K_NAME = 6, XFER_K_COMPRESSION = -1, XFER_K_SENDER = -2,
   XFER_COMP_NONE = 0, XFER_COMP_ZSTD = 1,
+  // the sender's name at most: what the payload leaves past the longest file's fields (a 255-byte name), its key and a
+  // two-byte head, so every description fits its one block whole
+  XFER_SENDER_MAX = 52,
   XFER_DESC_MAX = XFER_PAYLOAD,
-  XFER_DESC_LONGEST = 1 + 3 + 10 + 35 + 3 + XFER_NAME_MAX + 2,
+  XFER_DESC_LONGEST = 1 + 3 + 10 + 35 + 3 + XFER_NAME_MAX + 2 + 3 + XFER_SENDER_MAX,
   // what the parses return besides 0
   XFER_ERR = -1,
 };
@@ -163,8 +171,10 @@ static inline void xfer_toi_put(uint8_t *block, xfer_toi_t toi) {
   block[XFER_ID_SPARE] = 0;
 }
 // A file's TOI: the first six bytes, little-endian, of BLAKE3's key derivation under the context "LIZARD TOI" over its
-// root (32 bytes), length (five bytes, little-endian) and source block size (sb_log2, one byte); 1 where they are 0.
-xfer_toi_t xfer_toi_of(const uint8_t root[32], uint64_t length, int sb_log2);
+// description's bytes (desc, len: the CBOR map as the session header carries it, xfer_desc_write's) less its sender:
+// the map's head counting one pair fewer (its shortest form) and every pair but XFER_K_SENDER's, in the order they
+// come; 1 where those are 0; XFER_TOI_NONE where desc is no map whose pairs parse.
+xfer_toi_t xfer_toi_of(const uint8_t *desc, size_t len);
 
 // A file's description, as the session header's map carries it (xfer_desc_write, xfer_desc_read).
 typedef struct {
@@ -175,6 +185,8 @@ typedef struct {
   uint8_t name[XFER_NAME_MAX];
   uint8_t compression; // the bytes' compression on air (XFER_COMP_*; a value this build does not know kept, 255 past it), 0 none
   uint8_t critical;    // 1 where its map carries an unsigned (critical) key this build does not know
+  uint8_t sender_len;  // the sender's name (XFER_K_SENDER), 0 none; no part of the TOI
+  uint8_t sender[XFER_SENDER_MAX];
 } xfer_header_t;
 
 // ceil(length / 2^sb_log2), or 0 where that is past XFER_MAX_SOURCE_BLOCKS or sb_log2 is out of range (an empty file
@@ -184,7 +196,7 @@ uint32_t xfer_source_blocks(uint64_t length, int sb_log2);
 int xfer_sb_log2_for(uint64_t length);
 // Bytes of source block `index` under h, 0 past the last.
 size_t xfer_sb_len(const xfer_header_t *h, uint32_t index);
-// The source symbols of `len` bytes, ceil(len / 460): a source block's K.
+// The source symbols of `len` bytes, ceil(len / 364): a source block's K.
 uint32_t xfer_symbols(size_t len);
 
 // Fills a description for a file of `length` bytes: hash, source block count; everything else is the caller's (the root,
@@ -194,7 +206,7 @@ int xfer_header_init(xfer_header_t *h, uint64_t length, int sb_log2);
 typedef struct {
   size_t at, len;
 } xfer_session_t;
-// The session header's 460 bytes: the description (desc, len bytes, at most XFER_DESC_MAX), then 0: 0, or -1 where it
+// The session header's 364 bytes: the description (desc, len bytes, at most XFER_DESC_MAX), then 0: 0, or -1 where it
 // is longer.
 int xfer_session_write(uint8_t *payload, const uint8_t *desc, size_t len);
 // A session header read into s: the description's offset (0) and bytes, those of the CBOR map at its start. 0, or
@@ -211,13 +223,13 @@ int xfer_root(const uint8_t *cvs, uint32_t source_blocks, uint8_t root[XFER_CV])
 int xfer_root_check(const uint8_t *cvs, uint32_t source_blocks, const uint8_t root[XFER_CV]);
 
 // ---- The session's description (SPEC 7.11): the file's own CBOR map (above) ----
-// The description of h (its TOI its content's, xfer_toi_of, not written) into out (room for XFER_DESC_LONGEST bytes,
+// The description of h (its TOI the description's, xfer_toi_of over these bytes, not written) into out (room for XFER_DESC_LONGEST bytes,
 // which the session header always holds), in the deterministic form: its byte count, or -1 where h is inconsistent or
 // its compression unknown.
 int xfer_desc_write(const xfer_header_t *h, uint8_t *out);
 // The description desc (len bytes, one CBOR map to its last byte) read into h (critical 1 where it carries an unsigned
 // key this build does not know, keys 1, 2 and 7 among them since 2026-11-22; a compression it does not know read as it
-// is, elective) and its TOI, derived from its k, length and root (xfer_toi_of), into *toi (may be NULL). 0, or -1 where
+// is, elective) and its TOI, derived from its bytes (xfer_toi_of(desc, len)), into *toi (may be NULL). 0, or -1 where
 // it is not one map to its last byte, does not parse, carries a key twice, or (self_toi, the session header's TOI, not
 // 0) names the session's own TOI as its file's.
 int xfer_desc_read(const uint8_t *desc, size_t len, xfer_toi_t self_toi, xfer_header_t *h, xfer_toi_t *toi);
@@ -225,8 +237,12 @@ int xfer_desc_read(const uint8_t *desc, size_t len, xfer_toi_t self_toi, xfer_he
 // A longer name is cut in its stem, at a character's start, its extensions kept whole: the bytes from the earlier of
 // its last two '.' (not its first byte) that leaves at most XFER_EXT_MAX with the dot (".tar.zst" kept whole), else
 // from its last; a name with no extension (or a longer one) is cut at its end, at a character's start. A file's description always fits the session header
-// with a name of XFER_NAME_MAX bytes (XFER_DESC_LONGEST, 309 bytes at the most), so nothing is cut for room.
+// with a name of XFER_NAME_MAX bytes and a sender's of XFER_SENDER_MAX (XFER_DESC_LONGEST, the whole payload at the
+// most), so nothing is cut for room.
 size_t xfer_name_cut(const uint8_t *name, size_t len, uint8_t out[XFER_NAME_MAX]);
+// The sender's name a description carries for one of len bytes (UTF-8) into out: at most XFER_SENDER_MAX bytes, cut at
+// its end at a character's start; its byte count.
+size_t xfer_sender_cut(const uint8_t *sender, size_t len, uint8_t out[XFER_SENDER_MAX]);
 
 // The chaining value of source block `index` of 2^sb_log2 bytes, len being its bytes (the source block size, or less for the
 // last). Not the root: a file of one source block is checked with xfer_b3_hash.

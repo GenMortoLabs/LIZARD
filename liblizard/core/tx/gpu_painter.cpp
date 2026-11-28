@@ -115,13 +115,14 @@ void GpuPainter::setClock(int fps, int delay) {
   dev_->upload(*BORDER_, 0, t_.border.data(), t_.border.size());
 }
 
-std::string GpuPainter::configure(int subch, int span, int fps, int frames, int codes, int gap, int aheadFrames, uint64_t aheadBytes, int margin, bool ringOnly) {
+std::string GpuPainter::configure(int subch, int span, int fps, int frames, int codes, int gap, int aheadFrames, uint64_t aheadBytes, int margin, bool ringOnly, int share45, int share23,
+                                  const int* shares) {
   if (fReady_) { lizard_free(&f_); fReady_ = false; }
   // ai: the format's picture (src/lizard_phy.h lizard_n_for)
   const int n = lizard_n_for(subch);
   // ai: the format as the logs name it: the ring the code's name, its sub-channels an attribute
   const std::string named = "LIZARD-" + std::to_string(span / 2) + ", " + std::to_string(subch) + " sub-channels";
-  if (lizard_init(&f_, n, subch, span)) return "the codec refused " + named;
+  if (shares ? lizard_init_shares(&f_, n, subch, span, shares) : lizard_init_share(&f_, n, subch, span, share45, share23)) return "the codec refused " + named;
   fReady_ = true;
   fps_ = fps;
   try {
@@ -252,6 +253,8 @@ GpuPainter::Pending GpuPainter::submit(const uint8_t* blocks, int count, int par
   const auto stage = [&](int k) { if (staged_) { if (k) enc.endPass(); enc.beginComputePass(qs, 2 * k, 2 * k + 1); } };
   enc.beginComputePass(qs, 0, 1);
   if (fill) fill(enc);
+  // ai: an 8-PSK block's 1,707 coefficients fill no whole words of SD: its edge words ORed into a cleared SD
+  if (t.psk8) enc.clearBuffer(*SD_);
   enc.setPipeline(*paint_); enc.setBindGroup(*gPaint_); enc.dispatch(V, 1, RZ);
   stage(1);
   enc.setPipeline(*irows_); enc.setBindGroup(*gIrows_); enc.dispatch(t.Vr, 1, RZ);
@@ -371,7 +374,10 @@ GpuPainter::Check GpuPainter::check(const uint8_t* blocks, int count) {
         const uint8_t* want = blocks + (f0 + i) * perFrame + cd * per;
         for (int b = 0; b < t.blocks; b++) {
           c.readBlocks++;
-          if (b >= fr.total || !rok[static_cast<size_t>(b)] || std::memcmp(rb.data() + static_cast<size_t>(b) * BB, want + static_cast<size_t>(b) * t.blockBytes, static_cast<size_t>(t.blockBytes))) c.readBad++;
+          if (b >= fr.total || !rok[static_cast<size_t>(b)] || std::memcmp(rb.data() + static_cast<size_t>(b) * BB, want + static_cast<size_t>(b) * t.blockBytes, static_cast<size_t>(t.blockBytes))) {
+            c.readBad++;
+            if (getenv("LIZ_CHECK_BLOCKS")) fprintf(stderr, "check: frame %d code %d block %d of %d not read (total %d, ok %d)\n", i, cd, b, t.blocks, fr.total, b < fr.total ? int(rok[static_cast<size_t>(b)]) : -1);
+          }
         }
         if (cd + 1 < t.codes) for (int y = 0; y < t.W; y++) for (int x = 0; x < t.gap; x++)
           if (got[i][static_cast<size_t>(y) * t.FW + x0 + t.W + x] != rgba[4 * (static_cast<size_t>(y) * t.W + t.W - 1)]) c.borderDiff++;

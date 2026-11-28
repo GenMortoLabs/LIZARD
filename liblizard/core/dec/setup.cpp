@@ -46,14 +46,14 @@ std::vector<std::string> variantsIn(const std::string& root, const std::vector<s
 
 // ai: The tree made (build.cpp) with no back half yet: buildBack makes the one in use. LIZ_CAP=<n> (lab): SELECT's
 // ai: cap in place of plan.h CAP.
-std::unique_ptr<Setup> Setup::load(wg::Device& d, ReadFile read, const std::string& variant) {
+std::unique_ptr<Setup> Setup::load(wg::Device& d, ReadFile read, const std::string& variant, bool smart) {
   auto s = std::make_unique<Setup>();
   s->dev = &d;
   s->read = read;
   s->variant = variant;
   const char* cap = getenv("LIZ_CAP");
   try {
-    s->made = build::make(read, variant, {}, cap ? atoi(cap) : 0);
+    s->made = build::make(read, variant, {}, cap ? atoi(cap) : 0, smart);
   } catch (const wg::Error&) {
     throw;
   } catch (const std::exception& e) {

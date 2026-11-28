@@ -295,14 +295,14 @@ static bool trialVariant(FrontHalf& fh, FormRecord& rec, const std::function<con
   return true;
 }
 
-bool buildTrialled(GpuDecoder& d, const DeviceMaker& make, ReadFile read, const std::vector<std::string>& variants, double budget, FormRecord& rec, Log log, std::string& why) {
+bool buildTrialled(GpuDecoder& d, const DeviceMaker& make, ReadFile read, const std::vector<std::string>& variants, double budget, FormRecord& rec, Log log, std::string& why, bool smart) {
   std::unique_ptr<TrialFrames> frames;
   for (const auto& v : variants) {
     rec.setup(v, read(setupName(v)));
     while (!rec.refused(v, "")) {
       try {
         if (!d.dev) d.dev = make();
-        d.fh = FrontHalf::create(*d.dev, read, v, budget, log);
+        d.fh = FrontHalf::create(*d.dev, read, v, budget, log, smart);
         auto paint = [&]() -> const TrialFrames& {
           if (!frames) {
             frames = std::make_unique<TrialFrames>(paintTrial(d.fh->S->tree["pictures"]));

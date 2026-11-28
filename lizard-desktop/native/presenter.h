@@ -91,9 +91,7 @@ class Presenter {
   void setSize(double size, double edge);
   // ai: Scaling (the enum above), taken from the next picture filled.
   void setScaling(Scaling s);
-  // ai: Paused: the last picture stays (no new pictures taken; presents go on a few times a second, uncounted).
-  void setPaused(bool on);
-  // ai: The picture on screen (2026-11-02; the app's window shows it as a still while paused): its RGBA bytes (the
+  // ai: The picture on screen (2026-11-02; the app's window shows it as a still while resized by hand): its RGBA bytes (the
   // ai: code's colours in it since 2026-11-16; grey bytes before), w x 4 a row, read back from its slot (Lanczos's grey
   // ai: words coloured on the CPU) on the
   // ai: presenter's thread. false where none is on screen or the thread did not answer within a second (stopped, or failed).
@@ -105,7 +103,7 @@ class Presenter {
   // ai: measured, else the mode's, else 60), modeHz (XRandR's for the monitor holding the window, 0 unknown), held
   // ai: ({"refreshes": pictures}), missed (refreshes the loop missed), behind (pictures due and not yet painted),
   // ai: queued and queuedMin (presents between one submitted and the last on screen, the mean and the least: the
-  // ai: chain's slack; 0 without present_wait), images (the swapchain's), paused, surface and frame ("WxH": the
+  // ai: chain's slack; 0 without present_wait), images (the swapchain's), surface and frame ("WxH": the
   // ai: swapchain's, the picture on screen's), presentWait, device, error, secs (the window's length), vsync and
   // ai: modeFrom (the monitor's refresh before VSync moved it, 0 where it did not).
   std::string stats();

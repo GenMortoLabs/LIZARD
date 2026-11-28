@@ -41,6 +41,10 @@ struct ReceiverConfig {
   // ai: replay beside the app's camera and screen, the screen's 99th percentile frame 23 to 81 ms to 17 to 19, as with
   // ai: no decoder, for 5.92 to 6.38 ms of GPU a half, every half decoded)
   bool yieldGpu = true;
+  // ai: Smart decoding (2026-11-27, Receive's Performance): the LDPC's learned stop, the GPU's at the cap 30 and the C's at
+  // ai: 60; off, the classical decode a standard would state: the GPU's every block to the cap 30, the C's the stall rule
+  // ai: at 30 (src/lizard_phy.h lizard_t classic). A decoder's choice, nothing the format states.
+  bool smart = true;
   std::function<void(const std::string&)> log;
 };
 
