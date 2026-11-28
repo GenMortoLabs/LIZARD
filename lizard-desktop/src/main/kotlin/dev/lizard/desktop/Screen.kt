@@ -74,10 +74,10 @@ class DesktopSend(private val app: App) : SendHost {
         val vRing = sm?.ring ?: (if (s.ring == -1) Ladder.RING_DEFAULT else s.ring)
         val vCodes = sm?.codes ?: s.codes
         val vFps = sm?.fps ?: s.fps
-        // ai: Blocks a frame (send.html #blocks): a version 1 to 72, committed on release (its first step auto until
-        // ai: 2026-11-07); Blocks or Density and the ring's names by Show statistics (lizard-ui SendRows, 2026-11-07); in the
-        // ai: Band since 2026-11-28 (Code's first row before), over the band its blocks split
-        val density = greyedUnless(!held, Slide(SendRows.blocksTitle(stats), SendRows.blocksText(Native.blocksFor(Ladder.STEP * vBlocks), stats), vBlocks.toFloat(),
+        // ai: Bandwidth (send.html #blocks): a version 1 to 72, committed on release (its first step auto until 2026-11-07);
+        // ai: its value and the ring's names by Show statistics (lizard-ui SendRows); in the Band since 2026-11-28 (Code's
+        // ai: first row before), over the band its blocks split
+        val density = greyedUnless(!held, Slide(SendRows.BANDWIDTH, SendRows.bandwidthText(Ladder.STEP * vBlocks, Native.blocksFor(Ladder.STEP * vBlocks), stats), vBlocks.toFloat(),
             Ladder.VERSION_MIN.toFloat()..Ladder.VERSION_MAX.toFloat(), Ladder.VERSION_MAX - Ladder.VERSION_MIN - 1, done = { s.repick() }) { s.chooseBlocks(it.roundToInt()) })
         return mapOf(
         FoldKey.SendCode to listOfNotNull(

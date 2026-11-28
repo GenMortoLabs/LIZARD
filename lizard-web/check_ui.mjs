@@ -208,25 +208,25 @@ const SIZES = [
       // ai: (DOMContentLoaded, the module still awaiting the wasm; the inline script's, from build/blocks.js), and the
       // ai: label after: the blocks of 480 sub-channels under the default senders' layout both times, the fill version 30 of 1 to the C's last (96)
       await s.send("Page.addScriptToEvaluateOnNewDocument", { source: `document.addEventListener("DOMContentLoaded", () => { window.__firstBlocks = document.getElementById("blocksOut")?.textContent ?? null; window.__firstFill = document.getElementById("blocks")?.style.getPropertyValue("--f") ?? null; });` });
-      // ai: Show statistics off (the default): Density and the bytes alone, the ring Thin, Medium, Thick (the 256, 128, 64);
-      // ai: on (the receiver's key, recv:stats, one switch for both pages): Blocks with the count, the ring by its cells
+      // ai: Show statistics off (the default): Bandwidth and the bytes alone, the ring Thin, Medium, Thick (the 256, 128, 64);
+      // ai: on (the receiver's key, recv:stats, one switch for both pages): Bandwidth with the sub-channels, the ring by its cells
       const labels = `[window.__firstBlocks, document.getElementById("blocksOut").textContent, document.getElementById("blocksTitle").textContent,
         [...document.getElementById("ring").options].map((o) => o.value + ":" + o.text).join(" "), [...document.getElementById("codes").options].map((o) => o.text).join(" ")].join(" / ")`;
       await navigate(s, SEND);
-      await until(s, `typeof window.__firstBlocks === "string" && document.getElementById("blocksOut").textContent === "${KB480}"`, 10000, "the density label").catch(() => {});
+      await until(s, `typeof window.__firstBlocks === "string" && document.getElementById("blocksOut").textContent === "${KB480}"`, 10000, "the bandwidth label").catch(() => {});
       const off = await evaluate(s, labels);
-      check(off === `${KB480} / ${KB480} / Density / 256:Thin 128:Medium 64:Thick / 1 2`, `send ${z.name}: Show statistics off, the labels before the first paint and after the codec, 480 sub-channels (${off})`);
+      check(off === `${KB480} / ${KB480} / Bandwidth / 256:Thin 128:Medium 64:Thick / 1 2`, `send ${z.name}: Show statistics off, the labels before the first paint and after the codec, 480 sub-channels (${off})`);
       const fill0 = await evaluate(s, `window.__firstFill`);
       check(Math.abs(+fill0 - 29 / (VERSIONS[VERSIONS.length - 1] / STEP - 1)) < 1e-9, `send ${z.name}: the size slider's fill drawn before the first paint, 480 sub-channels (${fill0})`);
       await evaluate(s, `localStorage.setItem("recv:stats", "1")`);
       await navigate(s, SEND);
-      await until(s, `typeof window.__firstBlocks === "string" && document.getElementById("blocksOut").textContent === "${B480}, ${KB480}"`, 10000, "the blocks label").catch(() => {});
+      await until(s, `typeof window.__firstBlocks === "string" && document.getElementById("blocksOut").textContent === "480 sub-channels, ${KB480}"`, 10000, "the bandwidth label").catch(() => {});
       const on = await evaluate(s, labels + ` + " / " + document.getElementById("stats").value`);
-      check(on === `${B480}, ${KB480} / ${B480}, ${KB480} / Blocks / 64:64 128:128 256:256 / 1 2 / 1`, `send ${z.name}: Show statistics on (the receiver's key), the labels before the first paint and after the codec (${on})`);
+      check(on === `480 sub-channels, ${KB480} / 480 sub-channels, ${KB480} / Bandwidth / 64:64 128:128 256:256 / 1 2 / 1`, `send ${z.name}: Show statistics on (the receiver's key), the labels before the first paint and after the codec (${on})`);
       const ringWas = await evaluate(s, `document.getElementById("ring").value`);   // ai: the kept ring (remembered above leaves one)
       await evaluate(s, `(() => { const e = document.getElementById("stats"); e.value = "0"; e.dispatchEvent(new Event("change")); })()`);
       const back = await evaluate(s, `[localStorage.getItem("recv:stats"), document.getElementById("blocksTitle").textContent, document.getElementById("blocksOut").textContent, document.getElementById("ring").value].join(" / ")`);
-      check(back === `0 / Density / ${KB480} / ${ringWas}`, `send ${z.name}: Show statistics turned off on the sender, kept under the receiver's key, the labels redrawn, the ring kept at ${ringWas} (${back})`);
+      check(back === `0 / Bandwidth / ${KB480} / ${ringWas}`, `send ${z.name}: Show statistics turned off on the sender, kept under the receiver's key, the labels redrawn, the ring kept at ${ringWas} (${back})`);
       // ai: Refresh's delays (2026-11-17, the C's rule through ob.mjs; Rate refresh 2026-11-12): four sliders 1 to 30 in Refresh after
       // ai: FPS (6/7, 3/4, 2/3, 1/2; 6/7 and 3/4 one until 2026-11-22), 1 each by default; one moved to 13 kept over a reload (send:refresh67), its
       // ai: label 13 before the first paint (the inline script's) and after the codec; set back to 1 for the steps after

@@ -565,7 +565,7 @@ Released in 0.4.1 (its senders and receivers read none of 0.4.0's words or block
   and never mixes its blocks with the first. An optional sender's name (up to 52 bytes, an elective key) stays out of
   the hash, so the same file from two senders is still one transfer.
 - **The apps.** Pause in place of Stop on Send and Receive (a pause keeps everything, and Start goes on); Send's Band
-  with a box for each rate, its share typed, and Refresh's delays typed beneath; Send's settings in the folds Control,
+  with a box for each rate, its share typed, and Refresh's delays typed beneath; the format's size titled Bandwidth; Send's settings in the folds Control,
   Band, Layout and Performance; the file's name, size and count shown before Start; Smart decoding (the LDPC's learned
   stop, or the classical decode); a finished file no longer reopened as an empty transfer at the next Start.
 

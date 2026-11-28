@@ -832,10 +832,10 @@ internal class AndroidSend(private val a: MainActivity) : SendHost {
         val vBlocks = sm?.blocks ?: s.blocks
         val vCodes = sm?.codes ?: s.codes
         val vFps = sm?.fps ?: s.rate
-        // ai: the slider sets the format's size (its version, sub-channels / 16); its title the blocks that size carries,
-        // ai: Blocks or Density and the ring's names by Show statistics (lizard-ui SendRows, 2026-11-07); in the Band
-        // ai: since 2026-11-28 (Code's first row before), over the band its blocks split
-        val density = greyedUnless(!held, Slide(SendRows.blocksTitle(stats), SendRows.blocksText(Native.blocksFor(Ladder.STEP * vBlocks), stats), vBlocks.toFloat(),
+        // ai: the slider sets the format's size (its version, sub-channels / 16), Bandwidth; its value and the ring's names
+        // ai: by Show statistics (lizard-ui SendRows); in the Band since 2026-11-28 (Code's first row before), over the band
+        // ai: its blocks split
+        val density = greyedUnless(!held, Slide(SendRows.BANDWIDTH, SendRows.bandwidthText(Ladder.STEP * vBlocks, Native.blocksFor(Ladder.STEP * vBlocks), stats), vBlocks.toFloat(),
             Ladder.VERSION_MIN.toFloat()..Ladder.VERSION_MAX.toFloat(), Ladder.VERSION_MAX - Ladder.VERSION_MIN - 1, { s.settle() }) { v -> s.chooseBlocks(v.roundToInt()) })
         return mapOf(
         FoldKey.SendCode to listOfNotNull(

@@ -244,20 +244,18 @@ function showBlocks() {
   $("blocks").value = String(b);
   $("blocksOut").textContent = blocksText(b);
 }
-// ai: the title says "Blocks a frame", so the value is the count and its bytes alone, which fit beside it in the 20rem column
-// ai: "57, 26.2 KB": the blocks a frame of the slider's size carries under the default senders' layout (57 at version
-// ai: 30, 480 sub-channels; the rate profile's from 2026-10-07, 54 there then) and what they hold, under the title "Blocks" (2026-10-05; "60 blocks, ..." before); with Show
-// ai: statistics off (2026-11-07) the title "Density" and the bytes alone, "26.2 KB"; send.html's inline script draws the
-// ai: same before the first paint, from build/blocks.js (the C's counts, written beside build/format.mjs)
+// ai: Bandwidth's value: what the blocks a frame of the slider's size carry under the default senders' layout hold,
+// ai: "26.6 KB" (480 sub-channels, version 30), with Show statistics on the sub-channels first, "480 sub-channels, 26.6
+// ai: KB" (the title Bandwidth since 2026-11-28; Blocks with it on and Density off before); send.html's inline script
+// ai: draws the same before the first paint, from build/blocks.js (the C's counts, written beside build/format.mjs)
 const statsOn = () => $("stats").value === "1";
-const blocksText = (v) => { const b = blocksFor(STEP * v), kb = `${((b * PAYLOAD) / 1000).toFixed(1)} KB`; return statsOn() ? `${b}, ${kb}` : kb; };
-// ai: The labels Show statistics sets (2026-11-07): on, Blocks and the ring by its cells, 64, 128, 256; off, Density and
-// ai: the ring by its border's look, Thin (the 256, its border 3% of the side), Medium (128) and Thick (64, 9%), in that
+const blocksText = (v) => { const b = blocksFor(STEP * v), kb = `${((b * PAYLOAD) / 1000).toFixed(1)} KB`; return statsOn() ? `${(STEP * v).toLocaleString("en-US")} sub-channels, ${kb}` : kb; };
+// ai: The labels Show statistics sets (2026-11-07): on, Bandwidth's sub-channels and the ring by its cells, 64, 128,
+// ai: 256; off, the bytes alone and the ring by its border's look, Thin (the 256, its border 3% of the side), Medium (128) and Thick (64, 9%), in that
 // ai: order. The menu's values stay the cells, so a kept ring and ?ring= presets read alike either way.
 const RING_LOOK = { 64: "Thick", 128: "Medium", 256: "Thin" };
 function showStatsLabels() {
   const on = statsOn(), r = $("ring"), v = r.value;
-  $("blocksTitle").textContent = on ? "Blocks" : "Density";
   r.innerHTML = (on ? [...RINGS] : [...RINGS].reverse()).map((x) => `<option value="${x}">${on ? x : RING_LOOK[x]}</option>`).join("");
   r.value = v;
   showBlocks();
