@@ -1,0 +1,5 @@
+- Files and codes go with the new block and format word: this release and 0.4.0 or earlier do not read each other's files or codes.
+- A 376-byte block and six code rates: QPSK at 6/7, 3/4, 2/3 and 1/2, and 8-PSK at 4/5 and 2/3 for close, clean screens (the senders paint QPSK alone by default).
+- Every layout fills the frame exactly; versions 1 to 72.
+- A file's object number comes from its whole description, so another name or compression is another transfer; an optional sender's name.
+- Pause in place of Stop; the Band's rate boxes and Refresh boxes; Smart decoding; a finished file no longer reopened at the next Start.

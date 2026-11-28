@@ -6,7 +6,7 @@ carries about 4 to 5 MB/s (see [Status](#status)).
 
 - **Demo:** [fosslabs.dev](https://fosslabs.dev)
 - **How it works:** [an example on video](https://www.youtube.com/shorts/pjcAtQ7GcVQ)
-- **Apps:** [0.4.0 (beta)](https://github.com/GenMortoLabs/LIZARD/releases/tag/v0.4.0): the Android app, and the desktop app for Linux, Windows and macOS, which sends, and receives through a USB or built-in camera, a machine vision camera (USB3 Vision or GigE Vision) or an Android phone on a cable; every app, the web's too, also reads an image or a video file in place of a camera
+- **Apps:** [0.4.1 (beta)](https://github.com/GenMortoLabs/LIZARD/releases/tag/v0.4.1): the Android app, and the desktop app for Linux, Windows and macOS, which sends, and receives through a USB or built-in camera, a machine vision camera (USB3 Vision or GigE Vision) or an Android phone on a cable; every app, the web's too, also reads an image or a video file in place of a camera
 
 ## The idea
 
@@ -43,33 +43,35 @@ received archive into a folder, and the web receiver offers it as the `.tar` it 
 1. **Compress where it helps, then split.** A file that compresses well is first packed as a stream of zstd frames
    and sent as `<name>.zst`, its description saying so, which the receiving app unpacks; a receiver that does not
    know it keeps the `.zst`, which any zstd tool reads; compression is the app's, not part of the code. The file is then split into source blocks of 16 MiB (a sender may choose a smaller power of two; the apps call them chunks).
-2. **Fountain-code each source block** (RaptorQ, RFC 6330). The encoder can produce as many 460-byte symbols as needed, and
+2. **Fountain-code each source block** (RaptorQ, RFC 6330). The encoder can produce as many 364-byte symbols as needed, and
    any set as large as the source block rebuilds it, at most a symbol or two more, whichever symbols they are. A missed frame costs only time, and nothing
    ever has to go back to the sender.
-3. **Describe the file** in a session header (one CBOR map of its length, source block size, BLAKE3 root, name and, where it
-   was packed, its compression), sent in the same stream as the data, about one block in 190. The receiver hashes each
+3. **Describe the file** in a session header (one CBOR map of its length, source block size, BLAKE3 root, name, where it
+   was packed its compression and, if the sender gives one, the sender's name), sent in the same stream as the data, about one block in 190. The receiver hashes each
    source block as it rebuilds it and checks the whole file against that root at the end.
-4. **Make blocks.** A block is a 12-byte id (which file, by a 48-bit number taken from its content, its TOI; which source block; which symbol), 460 bytes of
+4. **Make blocks.** A block is a 12-byte id (which file, by a 48-bit number taken from its description, its TOI; which source block; which symbol), 364 bytes of
    payload and a 64-bit CRC (CRC-64/LIZARD, from a BCH code: every error of up to 11 bits is caught).
 5. **Add error correction.** Each block becomes one LDPC codeword. How much protection it gets depends on where it
    will sit in the spectrum:
 
    | where in the spectrum | what it looks like in the picture | survives blur and distance | code rate |
    |---|---|---|---|
-   | lowest frequencies | broad, smooth shading | best | 6/7 (1 bit in 7 is protection) |
+   | lowest frequencies (extended rates) | broad, smooth shading | best | 8-PSK at 4/5, then 8-PSK at 2/3 |
+   | low | | | 6/7 (1 bit in 7 is protection) |
    | lower middle | | | 3/4 |
    | upper middle | | | 2/3 |
    | highest frequencies | the finest grain | worst | 1/2 (half the bits are protection) |
 
    The code rate is the share of the sent bits that is data. The sender decides how many blocks each code rate gets
    and states the counts in every frame's format word, so no receiver has to work the layout out. The default
-   senders put about 26% of the picture's slots at 3/4, 15% at 2/3, 20% at 1/2 and the rest at 6/7; a sender may
+   senders put about 26% of the picture's slots at 3/4, 15% at 2/3, 20% at 1/2 and the rest at 6/7, and none at
+   the two extended rates, which carry three bits a frequency for a close, clean screen and camera; a sender may
    choose another split for its screen and its audience. The blocks are packed one after another from the lowest
-   frequency, and the few frequencies left at the top carry no data.
+   frequency, and their counts fill the picture exactly: no frequency is left without data.
 6. **Interleave and scramble.** Each codeword's bits are spread over all of its frequencies by a fixed permutation,
    then XORed with a pseudo-random sequence, so that neither a burst of damage nor repetitive data lines up.
 7. **Turn bits into waves.** Each pair of bits picks one of four phases (QPSK) for one frequency, the lowest
-   frequencies first. Two known symbols in every sub-channel, the **pilots**, sit apart from the blocks: a count pilot
+   frequencies first; on the extended rates each three bits pick one of eight (8-PSK). Two known symbols in every sub-channel, the **pilots**, sit apart from the blocks: a count pilot
    and a reference pilot.
 8. **Make the picture.** An inverse 2D FFT adds all the waves into one grey image; the rare extremes are clipped, the
    image is scaled onto the screen's pixels, and the anchors are painted over it.
@@ -112,7 +114,7 @@ A receiver collects whatever blocks verify, from any frames, and drops repeats b
 its frames for its audience without telling any receiver.
 
 - **Refresh.** The frame rate is the clock, and each code rate's block places take a new block only every n pictures
-  (1 to 30; Send › Refresh in the apps and the web page, a delay each code rate; the pilots are apart from the
+  (1 to 30; Send › Band in the apps and Send › Refresh on the web page, a delay typed for each code rate; the pilots are apart from the
   blocks, so every place's delay is free). Each frame's word states the frame rate and the largest delay. A camera
   too slow for the screen, whose every capture spans two or more pictures, still reads the places that held still. In
   simulation (a physical model of the S26's camera, a sender at 60 pictures a second), a 30 a second camera with a
@@ -120,8 +122,9 @@ its frames for its audience without telling any receiver.
   KB/s) when the 2/3 and 1/2 places held for 2 or 4 pictures. Delays of 1, 1, 2 and 4 (6/7, 3/4, 2/3, 1/2) left no
   dead phase for any camera tried, at about 90% of the full rate on a 60 a second phone: a kiosk that has to serve
   every phone can layer its places this way, and one for recent phones sends every place fresh.
-- **The split.** How many blocks each code rate gets is the sender's choice, stated in each frame's word: more at
-  6/7 for a short distance and a steady camera, more at 1/2 for a far or shaky one.
+- **The split.** How many blocks each code rate gets is the sender's choice, stated in each frame's word (Send › Band
+  in the apps, a share typed for each rate): the extended rates or more at 6/7 for a short distance and a steady
+  camera, more at 1/2 for a far or shaky one.
 - **Stream files.** A sender can paint its frames ahead into a `.lizard` stream file (Send › Control › Export, with
   the laps of the file it holds and a size limit; Hide codes stops showing the frames while it exports) and play that
   file later (Send › Control › Source › Stream), so a weak kiosk computer only shows frames it already has. Any
@@ -135,7 +138,7 @@ decode at the camera's rate, and a PC whose own camera is poor. Each frame goes 
 [Replays](#replays-lizard-files)), about three quarters of its raw bytes; where the link carries fewer frames than the
 camera makes, the phone skips evenly and sends the rest in runs of four, so the phase lock still sees neighbouring
 captures. Packing a frame costs the phone about 1.4 ms of a big core for a 960 x 960 half; Receive › Settings ›
-Compression (shown with the PC decoder) turns it off for a phone too weak or too warm, and the frames then go raw. Start and Stop on either end start and stop both, and either end stops when it has not heard from the other
+Compression (shown with the PC decoder) turns it off for a phone too weak or too warm, and the frames then go raw. Start and Pause on either end start and pause both, and either end stops when it has not heard from the other
 for 3 seconds.
 
 **Over a USB tether** (no driver on Linux or Windows):
@@ -315,7 +318,7 @@ grows with its frequency), which is turned back before decoding.
 - **The sender decides; the word states integers.** Each frame's word gives its version and how many blocks each
   code rate has, as broadcast signalling states each stream's blocks: no receiver repeats a sender's choice to find
   the layout, so every implementation reads the same one, and a sender can change its split without any receiver
-  changing. The word carries only what decoding needs, enumerated into one index that fits its 40 bits, with no CRC
+  changing. The word carries only what decoding needs, enumerated into one index that fits its 48 bits, with no CRC
   and no magic byte of its own: a false read costs a frame, never data, since every block carries its own CRC, and
   every byte that would only check goes to Reed-Solomon. A fixed mask over the word keeps a blank band from reading as
   a word, and the picture has no extension: a format that changes it is another format, masking its word with a
@@ -343,12 +346,12 @@ grows with its frequency), which is turned back before decoding.
 | frame | one picture shown on the screen | symbol |
 | module | the border's unit square | module (as in QR) |
 | picture | the grey square inside the border | data area |
-| coefficient | one 2D spatial frequency of the picture, carrying two bits as one of four phases | subcarrier carrying a QPSK symbol |
-| sub-channel | 320 consecutive coefficients, ordered from coarse to fine | group of subcarriers |
-| block | 472 bytes (a 12-byte id and 460 of payload) plus a 64-bit CRC, sent as one LDPC codeword over 2,240 to 3,840 consecutive frequencies by its code rate | codeword, packet |
+| coefficient | one 2D spatial frequency of the picture, carrying two bits as one of four phases (three as one of eight on the extended rates) | subcarrier carrying a QPSK or 8-PSK symbol |
+| sub-channel | 322 consecutive coefficients, ordered from coarse to fine: 320 carrying blocks and the two pilots | group of subcarriers |
+| block | 376 bytes (a 12-byte id and 364 of payload) plus a 64-bit CRC, sent as one LDPC codeword over 1,280 to 3,072 consecutive frequencies by its code rate | codeword, packet |
 | code rate | the share of the sent bits that is data | code rate |
 | rate profile | which code rate each block gets, by its frequencies | unequal error protection |
-| version | how much a frame holds: a code with k sub-channels (16 to 1,072, in steps of 16) is version k / 16, 1 to 67; 592 sub-channels hold 71 blocks at the default split, about 32.7 KB of payload | QR version (capacity) |
+| version | how much a frame holds: a code with k sub-channels (16 to 1,152, in steps of 16) is version k / 16, 1 to 72; 592 sub-channels hold 90 blocks at the default split, about 32.8 KB of payload | QR version (capacity) |
 | ring, LIZARD-64, -128, -256 | the border's size, and the code's name: 64, 128 or 256 band cells a side, LIZARD-128 by default. It does not depend on the version: any ring can carry any picture. A larger ring gives the picture more of the screen but asks for a steadier camera | none (a QR code's size follows its version) |
 | format word | the short Reed-Solomon-coded header in the border: the frame's version, its block counts and the sender's clock (pictures a second and the largest refresh delay), as one index | format information |
 | timing track | the known pattern in the border's band | timing pattern |
@@ -359,10 +362,10 @@ grows with its frequency), which is turned back before decoding.
 | registration | working out where each point of the code falls in the camera image | deskewing, geometric correction |
 | soft values | how confident the receiver is of each bit | log-likelihood ratios (LLRs) |
 | source block | a piece of the file, 16 MiB unless the sender chooses a smaller power of two, with its own fountain; a chunk in the apps | source block |
-| symbol | one 460-byte piece of a source block, made by its fountain, the payload of one block | encoding symbol |
-| TOI | the 48-bit number each block names its file by, taken from the file's content, so the same file from any sender is one transfer | transport object identifier |
+| symbol | one 364-byte piece of a source block, made by its fountain, the payload of one block | encoding symbol |
+| TOI | the 48-bit number each block names its file by, hashed from the file's description less the sender's name, so the same file from any sender is one transfer and the same content under another name or compression another | transport object identifier |
 | fountain | an erasure code that rebuilds a source block from any set of symbols slightly larger than it | fountain (rateless) code |
-| session header | the one control block, which describes the send's one file: its length, source block size, BLAKE3 root, name and compression | |
+| session header | the one control block, which describes the send's one file: its length, source block size, BLAKE3 root, name and compression, and the sender's name where given | |
 | refresh delay | how many pictures a block place keeps its block before taking a new one | |
 | 2:1 | two codes side by side, read as the two halves of each camera frame | |
 | test stream | frames of known content, used for measuring | |
@@ -464,8 +467,8 @@ A beta since 0.1 (0.0.1 and the builds before it were alphas); the format may st
 | desktop app, a 2013 Logitech C930e webcam (a worst case: MJPEG, its focus set by hand) | 75 to 127 KB/s median (2026-11-16, logged) |
 
 No current figure exists for one code alone (1:1), nor for the web receiver on a phone. The runs above predate the
-current format (its word, its pilots apart from the blocks, the block's id and CRC); a block then carried 471 bytes of
-payload, 460 now.
+current format (its word, its pilots apart from the blocks, the block's id and CRC, its size); a block then carried 471
+or 460 bytes of payload, 364 now.
 
 Once the Android app's phase lock holds, the rate stays. What moves it from there is the camera and the screen, not
 the decoder: the app asks the camera for its picture with no sharpening, noise reduction or other enhancement (each is
@@ -547,6 +550,24 @@ Released in 0.4.0 (its senders and receivers read none of 0.3.0's words):
 - **Senders tuned per deployment:** Refresh's delays, stream files and the split ([Tuning a sender](#tuning-a-sender));
   the native senders make the fountain's symbols on the GPU, and the desktop sender can scale its picture with
   Lanczos-3.
+
+Released in 0.4.1 (its senders and receivers read none of 0.4.0's words or blocks):
+
+- **A smaller block and six code rates.** The block is 376 bytes (a 12-byte id and 364 of payload) plus its CRC, one
+  LDPC codeword of 24 columns, so each decodes with more of its work in parallel. Beside the four QPSK rates (6/7,
+  3/4, 2/3, 1/2) come two extended rates, 8-PSK at the 4/5 and 2/3 codes, three bits a frequency, for a close, clean
+  screen and camera; the default senders paint QPSK alone.
+- **Every layout fills the frame exactly.** Each block takes a whole number of 512-slot units and the word's counts
+  fill the frame's data slots with nothing left over: no padding. The word is 48 bits under RS(n, 6): the version (1
+  to 72, up to 1,152 sub-channels), the six counts and the sender's clock enumerated into one index.
+- **A file's TOI from its description.** The TOI is a BLAKE3 hash of the file's whole description (its length, source
+  block size, root, name and compression), so the same content under another name or compression is another transfer
+  and never mixes its blocks with the first. An optional sender's name (up to 52 bytes, an elective key) stays out of
+  the hash, so the same file from two senders is still one transfer.
+- **The apps.** Pause in place of Stop on Send and Receive (a pause keeps everything, and Start goes on); Send's Band
+  with a box for each rate, its share typed, and Refresh's delays typed beneath; Send's settings in the folds Control,
+  Band, Layout and Performance; the file's name, size and count shown before Start; Smart decoding (the LDPC's learned
+  stop, or the classical decode); a finished file no longer reopened as an empty transfer at the next Start.
 
 Before 1.0: the format's test vectors for 1.0; then the format freezes.
 
