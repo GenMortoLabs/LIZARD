@@ -1,5 +1,5 @@
-// ai: The native GPU decoder's checks, on any Vulkan device: the desktop's (the 4090 for
-// ai: blocks, the iGPU for times, lavapipe for a small device) and the phone's over adb.
+// ai: The native GPU decoder's checks, on any Vulkan device (the desktop's: the 4090 for blocks, the iGPU for times,
+// ai: lavapipe for a small device; the phone's over adb) and on Metal (macOS; bench Vulkan's alone).
 //
 //   lizard_gpu_check info                         the device, its features, and the variants it can run
 //   lizard_gpu_check build [variant] [B]          every pipeline and buffer of a variant built, timed
@@ -29,7 +29,8 @@
 //                                                 (research/build/print-2026-11-18)
 //   lizard_gpu_check probe <variant> <job.json> <dir>   frames through the decoder a batch at a time, every lane
 //                                                 buffer a stage left written out after each (the self-test's
-//                                                 reference remake: scripts/gpu/native/selftest_ref.mjs)
+//                                                 reference remake: scripts/gpu/native/selftest_ref.mjs); job.json
+//                                                 "trial": the receiver's known frames painted here and probed
 //   lizard_gpu_check kernel <variant> <dir>       pipelines of the tree run alone on given buffers, the buffers named
 //                                                 written back (the nets' kernel checks: scripts/gpu/native/)
 //   lizard_gpu_check trial [dir] [variant]        the forms' trial as a receiver runs it at its start (dec/trial.h):
@@ -195,24 +196,46 @@ static void writeFile(const std::string& path, const void* p, size_t n) {
 // ai: BCOUNTS) are written whole, B frame strides each, to <dir>/batch<k>/<name>.bin, each frame as the ring held it to
 // ai: input-<i>.gray, and <dir>/probe.json: the device, the variant and its nets, each batch's lane shape (B, W, H, gx,
 // ai: gy, the levels, cap; the back half's B and blocksMax; RESULT, COUNTERS, COUNTS) and frames (index, tag, w, h,
-// ai: verified ids).
+// ai: verified ids, and the finder's found, ring and the word's version).
+// ai: job.json "trial" (2026-12-10, the Metal decoder reading nothing on CI's virtual Mac): the receiver's known frames
+// ai: (dec/trial.h paintTrial at LIZ_TRIAL_NOISE, TRIAL_NOISE unless set) painted here, each written to
+// ai: <dir>/frames/trial-<i>.gray with <dir>/frames/job.json naming them, so another device probes the same bytes
+// ai: (its "dir" this machine's path: a copy elsewhere gets its own) and the two dumps are held stage by stage.
 static int probe(Ctx& c, const std::string& v, const std::string& jobPath, const std::string& dir) {
-  auto jb = readAll(jobPath);
-  const json job = json::parse(jb.begin(), jb.end());
-  const std::string src = job.at("dir");
   std::vector<std::vector<uint8_t>> px;
   std::vector<std::pair<uint32_t, uint32_t>> wh;
   uint32_t W = 1, H = 1;
-  for (auto& f : job.at("frames")) {
-    const std::string name = f.at("name");
-    px.push_back(readAll(src + "/" + name));
-    const uint32_t w = f.at("w"), h = f.at("h");
-    if (px.back().size() != (size_t)w * h) throw wg::Error(name + ": " + std::to_string(px.back().size()) + " bytes for " + std::to_string(w) + " x " + std::to_string(h));
-    wh.push_back({w, h});
-    W = std::max(W, w); H = std::max(H, h);
+  auto fh = open(c, v);
+  if (jobPath == "trial") {
+    const double noise = std::stod(env("LIZ_TRIAL_NOISE", std::to_string(TRIAL_NOISE).c_str()));
+    TrialFrames t = paintTrial(fh->S->tree["pictures"], noise);
+    const std::string fd = dir + "/frames";
+    std::filesystem::create_directories(fd);
+    json jf = json::array();
+    for (size_t i = 0; i < t.frames.size(); i++) {
+      auto& f = t.frames[i];
+      const std::string name = "trial-" + std::to_string(i) + ".gray";
+      writeFile(fd + "/" + name, f.px.data(), f.px.size());
+      jf.push_back({{"name", name}, {"w", f.side}, {"h", f.side}, {"ring", f.ring}, {"subch", f.subch}, {"blocks", f.blocks.size()}});
+      px.push_back(std::move(f.px));
+      wh.push_back({f.side, f.side});
+    }
+    const std::string js = json({{"dir", std::filesystem::absolute(fd).string()}, {"noise", noise}, {"frames", jf}}).dump(1);
+    writeFile(fd + "/job.json", js.data(), js.size());
+  } else {
+    auto jb = readAll(jobPath);
+    const json job = json::parse(jb.begin(), jb.end());
+    const std::string src = job.at("dir");
+    for (auto& f : job.at("frames")) {
+      const std::string name = f.at("name");
+      px.push_back(readAll(src + "/" + name));
+      const uint32_t w = f.at("w"), h = f.at("h");
+      if (px.back().size() != (size_t)w * h) throw wg::Error(name + ": " + std::to_string(px.back().size()) + " bytes for " + std::to_string(w) + " x " + std::to_string(h));
+      wh.push_back({w, h});
+    }
   }
   if (px.empty()) throw wg::Error(jobPath + ": no frames");
-  auto fh = open(c, v);
+  for (auto& [w, h] : wh) { W = std::max(W, w); H = std::max(H, h); }
   fh->plan(W, H);
   const json& bk = fh->S->back();
   json out = {{"variant", v}, {"device", c.dev->name}, {"driver", c.dev->driver}, {"precision", fh->S->tree["precision"]},
@@ -245,7 +268,9 @@ static int probe(Ctx& c, const std::string& v, const std::string& jobPath, const
       for (auto& r : fo.records) ids.push_back(r.id);
       std::sort(ids.begin(), ids.end());
       if (!fo.luma.empty()) writeFile(bd + "/input-" + std::to_string(i) + ".gray", fo.luma.data(), fo.luma.size());
-      fr.push_back({{"index", k + i}, {"tag", fo.tag}, {"w", wh[k + i].first}, {"h", wh[k + i].second}, {"empty", fo.empty}, {"kept", !fo.luma.empty()}, {"ids", ids}});
+      fr.push_back({{"index", k + i}, {"tag", fo.tag}, {"w", wh[k + i].first}, {"h", wh[k + i].second}, {"empty", fo.empty}, {"kept", !fo.luma.empty()},
+                    {"found", fo.finder.found}, {"ring", fo.finder.ring}, {"version", fo.hasWord ? fo.word.version : 0}, {"ids", ids}});
+      printf("frame %zu: found %.0f ring %.0f version %d, %zu blocks\n", k + i, fo.finder.found, fo.finder.ring, fo.hasWord ? fo.word.version : 0, ids.size());
     }
     out["batches"].push_back({{"dir", "batch" + std::to_string(out["batches"].size())}, {"nb", nb},
       {"shape", {{"B", ln.B}, {"W", ln.W}, {"H", ln.H}, {"gx", ln.gx}, {"gy", ln.gy}, {"cap", fh->cap}, {"levels", levels}}},
@@ -657,6 +682,7 @@ static int receive(Ctx& c, const std::string& run, double fps, const std::string
   return rx->file().empty() || last["state"] == "error" ? 1 : 0;
 }
 
+#if LIZ_VK
 // ai: bench: the packed int8 dot product today's int8 kernels use, a kernel of multiply-adds in registers
 // ai: (core/tools/bench_dot.slang), timed by timestamps: its ceiling on the device; then what a dispatch costs.
 static int bench(Ctx& c) {
@@ -724,6 +750,7 @@ static int bench(Ctx& c) {
   }
   return 0;
 }
+#endif
 
 // ai: The self-test: the eight frames in one batch, as the archived WebGPU page ran them, against the reference.
 static int selftest(Ctx& c, std::string v) {
@@ -1234,7 +1261,9 @@ int main(int argc, char** argv) {
       if (argc < 3) throw wg::Error("receive <run> [fps] [store dir] [1:1|2:1]");
       rc = receive(c, argv[2], argc > 3 ? atof(argv[3]) : 60, argc > 4 ? argv[4] : "/tmp", argc > 5 ? argv[5] : "1:1");
     }
+#if LIZ_VK
     else if (cmd == "bench") rc = bench(c);
+#endif
     else if (cmd == "dump") {
       if (argc < 4) throw wg::Error("dump <variant> <dir>");
       rc = dump(c, argv[2], argv[3]);

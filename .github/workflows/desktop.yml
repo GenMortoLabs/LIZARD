@@ -497,6 +497,32 @@ jobs:
           sys.exit(0 if blocks > 0 else 1)
           EOF
 
+      # The GPU decoder's stages on Metal (lizard_gpu_check probe): the receiver's known frames painted on the runner and
+      # decoded a batch at a time in f32 and f16, every lane buffer a stage left and each frame as the ring held it
+      # written out (probe-macos), to hold stage by stage against a Vulkan device's decode of the same frames. A finding,
+      # not a gate: it never fails the job.
+      - name: The GPU decoder's stages probed on Metal
+        if: ${{ !cancelled() && steps.native.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          cmake --build lizard-desktop/build/native --target lizard_gpu_check -j"$(sysctl -n hw.ncpu)"
+          check=$(find lizard-desktop/build/native -name lizard_gpu_check -type f | head -1)
+          mkdir -p probe
+          for v in f32 f16; do
+            rc=0
+            LIZ_OUT=liblizard/out "$check" probe "$v" trial "probe/$v" > "probe/$v.txt" 2>&1 || rc=$?
+            grep -v ' to compile$' "probe/$v.txt" | tail -20
+            echo "probe $v: exit $rc"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.native.outcome == 'success' }}
+        with:
+          name: probe-macos
+          path: probe/
+          if-no-files-found: ignore
+
       # The receiver's checks (native/checks.h): AVFoundation's (its list on a runner with no camera, its frames'
       # conversions on test buffers), the conversions, TurboJPEG and the clock's sleep, the simulated screen and
       # camera, the session on the CPU decoder. Every check runs; any one's failure fails the step after the last, and

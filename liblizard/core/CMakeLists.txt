@@ -85,11 +85,9 @@ target_link_libraries(lizard_gpu_tree PRIVATE dec lizard_tx)
 # ai: the C decoder's learned stop (src/ldpc_stop.h) from the stop files, through the fold the GPU's stops take
 add_executable(lizard_ldpc_stop tools/ldpc_stop.cpp)
 target_link_libraries(lizard_ldpc_stop PRIVATE dec)
-# ai: the GPU decoder's Vulkan checks and benches (specialisation constants, Vulkan's alone): not on Metal
-if(NOT APPLE)
-  add_executable(lizard_gpu_check tools/gpu_check.cpp)
-  target_link_libraries(lizard_gpu_check PRIVATE dec lizard_rx)
-endif()
+# ai: the GPU decoder's checks, on Vulkan and Metal (bench, specialisation constants, Vulkan's alone)
+add_executable(lizard_gpu_check tools/gpu_check.cpp)
+target_link_libraries(lizard_gpu_check PRIVATE dec lizard_rx)
 endif()
 
 # ai: The transfer (rx/xfer_rx.h): src's xfer (with the test stream, BLAKE3's since 2026-11-15; shake.c before) and rq (RaptorQ, RFC 6330, since 2026-11-14; Wirehair V2 before),
