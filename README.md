@@ -6,7 +6,7 @@ carries about 4 to 5 MB/s (see [Status](#status)).
 
 - **Demo:** [fosslabs.dev](https://fosslabs.dev)
 - **How it works:** [an example on video](https://www.youtube.com/shorts/pjcAtQ7GcVQ)
-- **Apps:** [0.4.1 (beta)](https://github.com/GenMortoLabs/LIZARD/releases/tag/v0.4.1): the Android app, and the desktop app for Linux, Windows and macOS, which sends, and receives through a USB or built-in camera, a machine vision camera (USB3 Vision or GigE Vision) or an Android phone on a cable; every app, the web's too, also reads an image or a video file in place of a camera
+- **Apps:** [0.5.0 (beta)](https://github.com/GenMortoLabs/LIZARD/releases/tag/v0.5.0): the Android app ([.apk](https://github.com/GenMortoLabs/LIZARD/releases/download/v0.5.0/lizard-0.5.0-beta.apk)), and the desktop app for Windows ([.msi](https://github.com/GenMortoLabs/LIZARD/releases/download/v0.5.0/lizard-0.5.0-beta-windows-x64.msi)), macOS on Apple Silicon ([.dmg](https://github.com/GenMortoLabs/LIZARD/releases/download/v0.5.0/lizard-0.5.0-beta-macos-arm64.dmg)) and Linux ([.deb](https://github.com/GenMortoLabs/LIZARD/releases/download/v0.5.0/lizard-0.5.0-beta-linux-amd64.deb)), which sends, and receives through a USB or built-in camera, a machine vision camera (USB3 Vision or GigE Vision) or an Android phone on a cable; every app, the web's too, also reads an image or a video file in place of a camera
 
 ## The idea
 
@@ -351,8 +351,8 @@ grows with its frequency), which is turned back before decoding.
 | block | 376 bytes (a 12-byte id and 364 of payload) plus a 64-bit CRC, sent as one LDPC codeword over 1,280 to 3,072 consecutive frequencies by its code rate | codeword, packet |
 | code rate | the share of the sent bits that is data | code rate |
 | rate profile | which code rate each block gets, by its frequencies | unequal error protection |
-| version | how much a frame holds: a code with k sub-channels (16 to 1,152, in steps of 16) is version k / 16, 1 to 72; 592 sub-channels hold 90 blocks at the default split, about 32.8 KB of payload | QR version (capacity) |
-| ring, LIZARD-64, -128, -256 | the border's size, and the code's name: 64, 128 or 256 band cells a side, LIZARD-128 by default. It does not depend on the version: any ring can carry any picture. A larger ring gives the picture more of the screen but asks for a steadier camera | none (a QR code's size follows its version) |
+| version | how much a frame holds: a code with k sub-channels (16 to 1,536, in steps of 16) is version k / 16, 1 to 96; 592 sub-channels hold 90 blocks at the default split, about 32.8 KB of payload | QR version (capacity) |
+| ring, LIZARD-64, -128, -256 | the border's size, and the code's name: 64, 128 or 256 band modules a side, LIZARD-128 by default. It does not depend on the version: any ring can carry any picture. A larger ring gives the picture more of the screen but asks for a steadier camera | none (a QR code's size follows its version) |
 | format word | the short Reed-Solomon-coded header in the border: the frame's version, its block counts and the sender's clock (pictures a second and the largest refresh delay), as one index | format information |
 | timing track | the known pattern in the border's band | timing pattern |
 | corner mark | the square at each corner of the border | finder pattern |
@@ -551,23 +551,31 @@ Released in 0.4.0 (its senders and receivers read none of 0.3.0's words):
   the native senders make the fountain's symbols on the GPU, and the desktop sender can scale its picture with
   Lanczos-3.
 
-Released in 0.4.1 (its senders and receivers read none of 0.4.0's words or blocks):
+Released in 0.5.0 (its senders and receivers read none of 0.4.0's words or blocks):
 
+- **The border on whole modules.** The rim, the dark ring, the gap and the band are a module deep each and the corner
+  marks 7 modules a side, so the border is 8 modules deep and a code is its ring plus 16 modules a side (80, 144 and
+  272). The guard stays the picture's own wrap, 1.5 modules, stretched with it; the picture and its anchors are
+  painted as before, half a module further in. The GPU decoder's patch classifier is retrained on it.
 - **A smaller block and six code rates.** The block is 376 bytes (a 12-byte id and 364 of payload) plus its CRC, one
   LDPC codeword of 24 columns, so each decodes with more of its work in parallel. Beside the four QPSK rates (6/7,
   3/4, 2/3, 1/2) come two extended rates, 8-PSK at the 4/5 and 2/3 codes, three bits a frequency, for a close, clean
   screen and camera; the default senders paint QPSK alone.
 - **Every layout fills the frame exactly.** Each block takes a whole number of 512-slot units and the word's counts
   fill the frame's data slots with nothing left over: no padding. The word is 48 bits under RS(n, 6): the version (1
-  to 72, up to 1,152 sub-channels), the six counts and the sender's clock enumerated into one index.
+  to 96, up to 1,536 sub-channels, pictures to 1728 samples), the six counts and the sender's clock enumerated into one
+  index.
 - **A file's TOI from its description.** The TOI is a BLAKE3 hash of the file's whole description (its length, source
   block size, root, name and compression), so the same content under another name or compression is another transfer
-  and never mixes its blocks with the first. An optional sender's name (up to 52 bytes, an elective key) stays out of
-  the hash, so the same file from two senders is still one transfer.
+  and never mixes its blocks with the first. An optional sender's name (an elective key) stays out of the hash, so the
+  same file from two senders is still one transfer; it takes the room the file's name leaves, up to 255 bytes, the two
+  names 307 bytes together.
 - **The apps.** Pause in place of Stop on Send and Receive (a pause keeps everything, and Start goes on); Send's Band
   with a box for each rate, its share typed, and Refresh's delays typed beneath; the format's size titled Bandwidth; Send's settings in the folds Control,
   Band, Layout and Performance; the file's name, size and count shown before Start; Smart decoding (the LDPC's learned
-  stop, or the classical decode); a finished file no longer reopened as an empty transfer at the next Start.
+  stop, or the classical decode); a finished file no longer reopened as an empty transfer at the next Start, nor held
+  at 100% by another file seen in part earlier (that one waits under Unfinished). The desktop packages carry JetBrains Runtime, on which full screen leaves
+  cleanly, and full screen's settings column opens at once.
 
 Before 1.0: the format's test vectors for 1.0; then the format freezes.
 

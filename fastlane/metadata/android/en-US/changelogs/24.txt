@@ -1,0 +1,6 @@
+- Files and codes go with the new border, block and format word: this release and 0.4.0 or earlier do not read each other's files or codes.
+- The border on whole modules: 8 modules deep, the corner marks 7 a side; the GPU decoder's classifier retrained on it.
+- A 376-byte block and six code rates: QPSK at 6/7, 3/4, 2/3 and 1/2, and 8-PSK at 4/5 and 2/3 for close, clean screens (the senders paint QPSK alone by default).
+- Every layout fills the frame exactly; versions 1 to 96.
+- A file's object number comes from its whole description; an optional sender's name of up to 255 bytes.
+- Pause in place of Stop; the Band's rate boxes and Refresh boxes; Smart decoding; no more hang at 100%.
