@@ -1,5 +1,11 @@
 package dev.lizard.desktop
 
+import javax.swing.SwingUtilities
+import java.awt.AWTEvent
+import java.awt.Toolkit
+import java.awt.event.AWTEventListener
+import java.awt.event.MouseEvent
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,7 +38,6 @@ import dev.lizard.ui.ToolHost
 import dev.lizard.ui.ToolRail
 import dev.lizard.ui.sideWidthOf
 import javax.swing.JWindow
-import java.awt.Frame
 import java.awt.MouseInfo
 import java.awt.Window
 import kotlin.math.roundToInt
@@ -48,38 +53,33 @@ import kotlinx.coroutines.delay
 // ai: which gives the window back as it was, maximized or not; Windows the window's frame off over its monitor
 // ai: (win32Fullscreen, 2026-10-24); macOS Compose's placement. The window is found through itself.
 // ai:
-// ai: On X11 a window the app makes full screen is maximized first, where it is not already, and unmaximized after it
-// ai: leaves (2026-11-13; a manager refuses to maximize a full-screen window, Muffin's recalc_features). Leaving full
-// ai: screen, Muffin updates the frame's extents before the restored size (meta_window_unmake_fullscreen); AWT, which
-// ai: counts it as Mutter, answers an extents change by requesting the bounds it last knew
-// ai: (XDecoratedPeer.handleCorrectInsets), the full-screen rectangle, and Muffin makes a window asking for exactly its
-// ai: monitor's rectangle full screen again ("Treating resize request of legacy application ... as a fullscreen
-// ai: request"; window-x11.c, no opt-out): every leave came back full screen. AWT skips that request for a maximized
-// ai: frame, maximized read from _NET_WM_STATE whether or not it is also full screen (XNETProtocol.getStateImpl), and
-// ai: Muffin keeps the window's own rectangle through the maximize and the full screen (meta_window_save_rect), so the
-// ai: unmaximize after the leave gives the window back its size. The unmaximize waits for the window to say it left
-// ai: (seen, at its resize), the app's own leave and the manager's alike: AWT reads _NET_WM_STATE as it handles each
-// ai: change, so with the unmaximize asked right behind the leave it read the window unmaximized as the extents came
-// ai: (JDK 25 on Xvfb) and asked for the full-screen rectangle anyway. A full screen the manager makes itself (its own
-// ai: shortcut) gets no maximize: the manager refuses it there. Setting the window's bounds after the leave instead
-// ai: (b53a843, a9c11cf) raced AWT's toolkit thread and lost.
+// ai: On X11 full screen is the manager's state alone. Until 2026-11-28 a window the app made full screen was maximized
+// ai: under it and unmaximized after it left: Temurin's AWT answered the frame's extents during a leave by asking for the
+// ai: bounds it last knew (XDecoratedPeer.handleCorrectInsets), the monitor's rectangle, and Muffin makes a window asking
+// ai: for exactly its monitor's rectangle full screen again ("Treating resize request of legacy application ... as a
+// ai: fullscreen request"; window-x11.c, no opt-out), so a leave came back full screen; AWT skips that request for a
+// ai: maximized frame. The bundled runtime is JetBrains Runtime since that day, whose AWT leaves such a window as it
+// ai: was (research/build/jbr-2026-11-28/wmonly.sh: a full screen the manager made and left, Temurin 5 of 5 back to
+// ai: full screen, JetBrains 4 of 4 left), the manager's own leave included, which the maximize never covered.
 class FullScreen {
     var on by mutableStateOf(false)
         private set
     // ai: the edge strip shown: the pointer came within EDGE_NEAR of the main area's left edge (edgeModifier; Send's code
     // ai: canvas hears it over itself)
-    var edgeRail by mutableStateOf(false)
+    private var edgeRailState by mutableStateOf(false)
+    var edgeRail: Boolean get() = edgeRailState; set(v) { edgeRailState = v; placed?.invoke() }
     // ai: the column over the main area, open from the strip's collapser until its own collapser or a change of full screen
-    var sideOver by mutableStateOf(false)
+    private var sideOverState by mutableStateOf(false)
+    var sideOver: Boolean get() = sideOverState; set(v) { sideOverState = v; placed?.invoke() }
+    // ai: the popups placed at once at either change (EdgeRail sets it): a move as the state changes, not in the
+    // ai: popups' next frame, which while sending came 125 to 150 ms late
+    var placed: (() -> Unit)? = null
     // ai: a full screen's own sizes come for a while after a change: not resizes by hand (SendState.resizing)
     private var settleUntil = 0L
     val settling get() = System.nanoTime() < settleUntil
 
     private var window: ComposeWindow? = null
     private var ws: WindowState? = null
-    private val x11 = !Native.windows && !Native.mac
-    // ai: the window maximized by this class under its full screen (to be unmaximized as it leaves)
-    private var maxedUnder = false
     private var before = WindowPlacement.Floating
 
     // ai: the window, once made (LizardWindow)
@@ -87,24 +87,21 @@ class FullScreen {
 
     fun toggle() = set(!on)
 
-    // ai: asked on or off: on X11 on with the window maximized first where it is not (one connection, in that order); off
-    // ai: full screen alone, the maximize removed once the window says it left (seen)
+    // ai: asked on or off: the manager's full-screen state (Native.windowState), else Compose's placement (macOS)
     fun set(v: Boolean) {
         changed(v)
         val w = window ?: return
-        val under = v && x11 && w.extendedState and Frame.MAXIMIZED_BOTH != Frame.MAXIMIZED_BOTH
-        if (runCatching { Native.windowState(top(w), v, true, under) }.getOrDefault(false)) { if (v) maxedUnder = under }
-        else ws?.let { s -> if (v) { before = s.placement; s.placement = WindowPlacement.Fullscreen } else s.placement = before }
+        if (!runCatching { Native.windowState(top(w), v, true, false) }.getOrDefault(false))
+            ws?.let { s -> if (v) { before = s.placement; s.placement = WindowPlacement.Fullscreen } else s.placement = before }
     }
 
-    // ai: at each resize of the window: the manager's word followed (nothing asked); a window the app maximized under its
-    // ai: full screen unmaximized once it is no longer full screen, whoever left (the app, the manager's own shortcut)
+    // ai: at each resize of the window: the manager's word followed (nothing asked), whoever entered or left (the app, the
+    // ai: manager's own shortcut)
     fun seen() {
         val w = window ?: return
         val t = top(w)
         if (t == 0L) return
         val full = Native.windowStateOf(t) and WM_FULL != 0
-        if (!full && maxedUnder) { Native.windowState(t, false, false, true); maxedUnder = false }
         if (full != on) changed(full)
     }
 
@@ -139,7 +136,8 @@ fun edgeModifier(full: FullScreen): Modifier = Modifier.composed {
 
 // ai: Full screen's edge strip (2026-10-23 Send's, 2026-11-13 both screens'): the screen's collapsed rail (lizard-ui
 // ai: ToolRail) over the window's left edge while the pointer is within EDGE_NEAR of it or over the strip, in a window of
-// ai: its own (nothing of Compose draws over Send's heavyweight code canvas), over the main area rather than beside it
+// ai: its own (nothing of Compose draws over Send's heavyweight code canvas; since 2026-11-28 two, the strip's and the
+// ai: column's, below), over the main area rather than beside it
 // ai: so the area and Send's format stay as they are. Mapped for as long as full screen lasts, parked off every screen
 // ai: while hidden, so a show is a move (a window mapped and drawn at each show took 0.5 to 1.1 s). Its collapser opens
 // ai: the column over the main area (lizard-ui SideOver, 2026-11-07): the window as wide as the column, open until the
@@ -154,45 +152,86 @@ fun edgeModifier(full: FullScreen): Modifier = Modifier.composed {
 @Composable
 fun EdgeRail(full: FullScreen, h: ToolHost, owner: ComposeWindow) {
     val host = rememberUpdatedState(h)
-    val win = remember(owner) {
-        JWindow(owner).apply { type = Window.Type.POPUP; focusableWindowState = true; background = java.awt.Color.WHITE }
-    }
-    DisposableEffect(win) {
-        val panel = ComposePanel()
-        panel.setContent { AppTheme { EdgeRailContent(full, host.value, owner, win) } }
-        win.contentPane = panel
-        win.setBounds(-10000, -10000, 57, owner.graphicsConfiguration.bounds.height)
-        win.isVisible = true
-        onDispose { win.dispose() }
+    // ai: two popups, each one width for as long as full screen lasts, shown by a move (2026-11-28; one popup before,
+    // ai: widened from the strip to the column and back: each change of width rebuilt its drawing surface, the next
+    // ai: frame 450 to 630 ms late, 650 to 780 ms while sending, on a Linux desktop under Muffin; research/build/jbr-2026-11-28/
+    // ai: realcheck.sh with the timing lines of that day): two, 20 to 33 ms idle and 125 to 150 sending in their next
+    // ai: frame, then moved at once at each change (FullScreen.placed: 0.06 to 0.18 ms)
+    val strip = remember(owner) { popup(owner, false) }
+    val column = remember(owner) { popup(owner, true) }
+    val columnW = remember(owner) { intArrayOf(0) }   // ai: the column's width in screen px, set as it is composed
+    // ai: the column's focus dropped (ColumnContent sets it): a press on the full-screen window (the code), which the
+    // ai: column's composition never sees, takes a field's value and lets it go as a press beside it in the column does
+    // ai: (lizard-ui outsideDrops; 2026-11-28: the code pressed, the field held its focus and its value untaken)
+    val drop = remember(owner) { arrayOfNulls<() -> Unit>(1) }
+    DisposableEffect(strip, column) {
+        val press = AWTEventListener { e ->
+            if (e is MouseEvent && e.id == MouseEvent.MOUSE_PRESSED &&
+                (e.component === owner || SwingUtilities.getWindowAncestor(e.component) === owner)) drop[0]?.invoke()
+        }
+        Toolkit.getDefaultToolkit().addAWTEventListener(press, AWTEvent.MOUSE_EVENT_MASK)
+        full.placed = {
+            place(strip, owner, 57, full.edgeRail && !full.sideOver)
+            if (columnW[0] > 0) place(column, owner, columnW[0], full.sideOver)
+        }
+        val sp = ComposePanel()
+        sp.setContent { AppTheme { StripContent(full, host.value, owner, strip) } }
+        val cp = ComposePanel()
+        cp.setContent { AppTheme { ColumnContent(full, host.value, owner, column, columnW, drop) } }
+        strip.contentPane = sp
+        column.contentPane = cp
+        for (w in listOf(strip, column)) { w.setBounds(-10000, -10000, 57, owner.graphicsConfiguration.bounds.height); w.isVisible = true }
+        onDispose { Toolkit.getDefaultToolkit().removeAWTEventListener(press); full.placed = null; strip.dispose(); column.dispose() }
     }
 }
 
-// ai: the strip or the column, and the window placed for it: full screen covers the window's monitor, the strip at its
-// ai: left edge, as tall as it (2026-11-13: placed by the window's content before, which AWT counts a title bar off while
-// ai: the window is maximized under its full screen, the column's top cut off); the width the rail's
-// ai: or the column's, and its divider, in the screen's pixels
+// ai: focusable: the column's (its fields take the keys through the owner's focus); the strip's not (it holds no field)
+private fun popup(owner: ComposeWindow, focusable: Boolean) =
+    JWindow(owner).apply { type = Window.Type.POPUP; focusableWindowState = focusable; background = java.awt.Color.WHITE }
+
+// ai: a popup at its width w (screen px) over the window's monitor's left edge while shown, else parked off every
+// ai: screen at the same size, so a show or a hide is a move: full screen covers the window's monitor, the popup as
+// ai: tall as it (2026-11-13: placed by the window's content before, which AWT counts a title bar off while the window
+// ai: is maximized under its full screen, the column's top cut off); its size set only where it changes (the monitor's)
+private fun place(win: JWindow, owner: ComposeWindow, w: Int, shown: Boolean) {
+    val m = owner.graphicsConfiguration.bounds
+    val x = if (shown && owner.isShowing) m.x else -10000
+    val y = if (shown && owner.isShowing) m.y else -10000
+    if (win.width != w || win.height != m.height) win.setBounds(x, y, w, m.height) else win.setLocation(x, y)
+}
+
+// ai: the strip: the screen's collapsed rail and its divider, shown while the pointer is within EDGE_NEAR of the edge or
+// ai: over it and the column is not open; hidden once the pointer is off it (read a few times a second: the area below
+// ai: hears nothing while the pointer is over the strip, nor once it goes past the screen's edge)
 @Composable
-private fun EdgeRailContent(full: FullScreen, h: ToolHost, owner: ComposeWindow, win: JWindow) {
-    val shown = full.edgeRail || full.sideOver
-    val over = full.sideOver
-    // ai: the column's width as the landscape layout takes it on this screen (sideWidthOf)
-    val sideDp = sideWidthOf(h, (owner.graphicsConfiguration.bounds.width / owner.graphicsConfiguration.defaultTransform.scaleX).toFloat().dp).value
-    SideEffect {
-        val m = owner.graphicsConfiguration.bounds
-        val scale = owner.graphicsConfiguration.defaultTransform.scaleX
-        val w = if (over) ((sideDp + 1) * scale).roundToInt() else 57
-        if (shown && owner.isShowing) win.setBounds(m.x, m.y, w, m.height) else win.setBounds(-10000, -10000, w, m.height)
-    }
-    LaunchedEffect(shown, over) {
-        while (shown && !over) {
+private fun StripContent(full: FullScreen, h: ToolHost, owner: ComposeWindow, win: JWindow) {
+    val shown = full.edgeRail && !full.sideOver
+    SideEffect { place(win, owner, 57, shown) }
+    LaunchedEffect(shown) {
+        while (shown) {
             delay(150)
             val p = MouseInfo.getPointerInfo()?.location
             if (p == null || !win.bounds.contains(p)) { full.edgeRail = false; break }
         }
     }
-    if (over) SideOver(h, sideDp.dp) { full.sideOver = false }
-    else Row(Modifier.fillMaxSize().background(Bg)) {
+    Row(Modifier.fillMaxSize().background(Bg)) {
         Rail(onClick = { full.sideOver = true }) { ToolRail(h) }
         VerticalDivider(color = Line)
     }
+}
+
+// ai: the column over the main area (lizard-ui SideOver), its width the landscape layout's on this screen
+// ai: (sideWidthOf) and its divider, in the screen's pixels: open from the strip's collapser until its own collapser or
+// ai: full screen left; composed for as long as full screen lasts, so an open draws nothing new
+@Composable
+private fun ColumnContent(full: FullScreen, h: ToolHost, owner: ComposeWindow, win: JWindow, width: IntArray, drop: Array<(() -> Unit)?>) {
+    val focus = LocalFocusManager.current
+    SideEffect { drop[0] = { focus.clearFocus() } }
+    val shown = full.sideOver
+    val sideDp = sideWidthOf(h, (owner.graphicsConfiguration.bounds.width / owner.graphicsConfiguration.defaultTransform.scaleX).toFloat().dp).value
+    SideEffect {
+        width[0] = ((sideDp + 1) * owner.graphicsConfiguration.defaultTransform.scaleX).roundToInt()
+        place(win, owner, width[0], shown)
+    }
+    SideOver(h, sideDp.dp) { full.sideOver = false }
 }

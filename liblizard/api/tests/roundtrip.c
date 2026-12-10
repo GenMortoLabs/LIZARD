@@ -1,5 +1,5 @@
 /* ai: The C API end to end, through lizard.h alone (2026-10-03):
- * ai:   1. every format (72 sizes, LIZ_MIN_BLOCKS to LIZ_MAX_BLOCKS, x LIZ_RINGS rings x 1 or 2 codes): an encoder
+ * ai:   1. every format (96 sizes, LIZ_MIN_BLOCKS to LIZ_MAX_BLOCKS, x LIZ_RINGS rings x 1 or 2 codes): an encoder
  * ai:      made, its geometry the arithmetic's; a size of 0 or past LIZ_MAX_BLOCKS refused;
  * ai:   2. the picker and the room against the web's (a table tests/pick_ref.mjs printed from sim/ob.mjs), when
  * ai:      its path is given;
@@ -107,19 +107,6 @@ static void formats(void) {
       }
     }
     CHECK(same == LIZ_MAX_BLOCKS - LIZ_MIN_BLOCKS + 1, "the default's shares give the default layout at every size: %d", same);
-    // ai: shares under the whole read as their proportions: a fifth, a quarter and a half of a set give the set's layout
-    int scaled = 0, scaledTried = 0;
-    for (int b = LIZ_MIN_BLOCKS; b <= LIZ_MAX_BLOCKS; b++) {
-      static const int SET[3][6] = {{0, 0, 400, 200, 200, 200}, {100, 200, 100, 300, 100, 200}, {0, 400, 0, 0, 0, 600}};
-      static const int DIV[3] = {5, 4, 2};
-      for (int k = 0; k < 3; k++) for (int d = 0; d < 3; d++) {
-        int part[6], c0[6], s0[6], c1[6], s1[6];
-        for (int t = 0; t < 6; t++) part[t] = SET[k][t] / DIV[d];
-        scaledTried++;
-        if (liz_tiers_share(b, SET[k], c0, s0) > 0 && liz_tiers_share(b, part, c1, s1) > 0 && !memcmp(c0, c1, sizeof c0)) scaled++;
-      }
-    }
-    CHECK(scaled == scaledTried, "shares under the whole read as their proportions: %d of %d", scaled, scaledTried);
     CHECK(filled == tried, "a sender's own shares fill the frame exactly: %d of %d", filled, tried);
     printf("tiers: the default's shares the default layout at %d sizes; %d of %d random share sets filled exactly\n", same, filled, tried);
   }

@@ -223,21 +223,22 @@ fun refreshOf(text: String?): IntArray {
 fun refreshText(every: IntArray): String = every.joinToString(",")
 
 // ai: A sender's own shares (2026-11-27, the Band's hints): six thousandths of the slots (tenths of a percent), 8-PSK 4/5
-// ai: to 1/2, summing to 1000 at most (under it, read by the C as their proportions), kept as their percents "a,b,c,d,e,f" ("39.5"; whole percents as kept before read the
+// ai: to 1/2, each as typed (a set past or short of 1000 in all kept as typed, mid-edit: a send takes six making
+// ai: 1000, sharesWhole), kept as their percents "a,b,c,d,e,f" ("39.5"; whole percents as kept before read the
 // ai: same); null (none kept, or a text that is not six such) the default senders' layout. The sender takes them as
 // ai: they are (core/tx/sender.h TxFormat shares, lizard_tiers_shares).
 fun sharesOf(text: String?): IntArray? {
     val v = text?.split(',')?.map { hintOf(it) ?: return null } ?: return null
-    return if (v.size == 6 && v.sum() in 1..1000) v.toIntArray() else null
+    return if (v.size == 6 && v.sum() > 0) v.toIntArray() else null
 }
 fun sharesText(p: IntArray?): String = p?.joinToString(",") { hintText(it) }.orEmpty()
 // ai: a hint (thousandths) as its percent: whole, or one decimal ("39", "39.5")
 fun hintText(t: Int): String = if (t % 10 == 0) "${t / 10}" else "${t / 10}.${t % 10}"
 // ai: a percent typed (any decimals, a comma for the point, a "%" after it) to thousandths, kept to tenths (half up);
-// ai: null for no number from 0 to 100
+// ai: null for no number from 0 to under 1000 (a hint's three digits; 100 at most until 2026-11-28)
 fun hintOf(text: String): Int? {
     val d = text.trim().removeSuffix("%").trim().replace(',', '.').toDoubleOrNull() ?: return null
-    return if (d.isNaN() || d < 0.0 || d > 100.0) null else kotlin.math.floor(d * 10 + 0.5).toInt()
+    return if (d.isNaN() || d < 0.0 || d >= 1000.0) null else kotlin.math.floor(d * 10 + 0.5).toInt()
 }
 
 // ai: Receive's Focus (2026-11-16, both apps' Camera fold, after Zoom; the camera's "focus" control, the session's set

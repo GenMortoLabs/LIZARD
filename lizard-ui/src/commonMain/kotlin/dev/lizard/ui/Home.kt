@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.lizard.readout.Readout
 import java.text.DateFormat
@@ -128,6 +129,16 @@ interface HomeHost {
     val note: String                 // ai: a Save's or a filing's failure, a dialog (NoteDialog, 2026-11-07; a red line before); "" none (a Save that works says nothing, 2026-11-06)
     fun clearNote() {}               // ai: its OK
     val about: String
+    // ai: Exit under Send and Receive (2026-11-28, the desktop's: the app closed as its window's close does); null none
+    // ai: (the phone's, which leaves through the system's back and recents)
+    val exit: (() -> Unit)? get() = null
+}
+
+// ai: Home's Exit, a text button centred under the two tiles, where the host has one
+@Composable
+private fun ExitRow(h: HomeHost, top: Dp) {
+    val exit = h.exit ?: return
+    Box(Modifier.fillMaxWidth().padding(top = top), contentAlignment = Alignment.Center) { Btn("Exit", Kind.Text) { exit() } }
 }
 
 // ai: Home (the web's index.html; both apps' since 2026-10-31): Send and Receive side by side, the unfinished transfers
@@ -149,6 +160,7 @@ private fun HomeColumn(h: HomeHost) {
             HomeTile(Icons.monitor, "Send", solid = h.sendSolid, modifier = Modifier.weight(1f)) { h.goSend() }
             HomeTile(Icons.camera, "Receive", solid = !h.sendSolid, modifier = Modifier.weight(1f)) { h.goReceive() }
         }
+        ExitRow(h, 8.dp)
         Spacer(Modifier.height(16.dp))
         val partials = h.partials
         if (partials.isNotEmpty()) ListFold(h, "Unfinished", partials.size, FoldKey.HomeUnfinished,
@@ -271,7 +283,8 @@ private fun HomeWide(h: HomeHost) {
                         BigTile(Icons.monitor, "Send", solid = h.sendSolid, modifier = Modifier.weight(1f)) { h.goSend() }
                         BigTile(Icons.camera, "Receive", solid = !h.sendSolid, modifier = Modifier.weight(1f)) { h.goReceive() }
                     }
-                    Spacer(Modifier.height(56.dp))
+                    ExitRow(h, 16.dp)
+                    Spacer(Modifier.height(if (h.exit != null) 40.dp else 56.dp))
                     if (partials.isNotEmpty()) {
                         Heading("Unfinished")
                         Columns("Progress", "Started")

@@ -77,7 +77,7 @@ class DesktopSend(private val app: App) : SendHost {
         // ai: Bandwidth (send.html #blocks): a version 1 to 72, committed on release (its first step auto until 2026-11-07);
         // ai: its value and the ring's names by Show statistics (lizard-ui SendRows); in the Band since 2026-11-28 (Code's
         // ai: first row before), over the band its blocks split
-        val density = greyedUnless(!held, Slide(SendRows.BANDWIDTH, SendRows.bandwidthText(Ladder.STEP * vBlocks, Native.blocksFor(Ladder.STEP * vBlocks), stats), vBlocks.toFloat(),
+        val density = greyedUnless(!held, Slide(SendRows.BANDWIDTH, SendRows.bandwidthText(Ladder.STEP * vBlocks), vBlocks.toFloat(),
             Ladder.VERSION_MIN.toFloat()..Ladder.VERSION_MAX.toFloat(), Ladder.VERSION_MAX - Ladder.VERSION_MIN - 1, done = { s.repick() }) { s.chooseBlocks(it.roundToInt()) })
         return mapOf(
         FoldKey.SendCode to listOfNotNull(

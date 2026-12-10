@@ -20,7 +20,10 @@ const want = (name, got, exp) => { const ok = got === exp; if (!ok) fails++; con
 const setup = (n, subch, span = 128) => M._lizard_setup(n, subch, span);
 // ai: The tree's ladder (2^k and 3 x 2^k since 2026-09-27, 1152 and 1280 since 2026-10-29): a build from before it
 // ai: cannot build the sizes added since.
-const { N_FOR: nFor, VERSIONS } = await import(resolve("sim/ob.mjs"));
+// ai: the border's depths (src/layout.h through the build): the band's rows the two inside OB_THIN, the reserve and the
+// ai: picture's first depth OB_MARGIN
+const { N_FOR: nFor, VERSIONS, OB_MARGIN, OB_THIN } = await import(resolve("sim/ob.mjs"));
+const TD = OB_THIN - 2;
 console.log(`${path}: lizard_setup takes ${M._lizard_setup.length} arguments`);
 
 // ai: (int)(v * 255 + 0.5) clamped, in float32 as lizard_paint_rgba's scalar path does it (SPEC 6.8, Painting).
@@ -66,8 +69,9 @@ function cellMap(subch, B, layout = null, clock = [60, 1]) {
   [pDims, pX, pY, pK, pMark].forEach((p) => M._free(p));
   return { S, kind };
 }
-// ai: module t of side s's band at depth 5 (0 top, 1 right, 2 bottom, 3 left; t counted as 4.1 counts a side's modules)
-const bandAt = (S, s, t) => [[t, 5], [S - 6, t], [t, S - 6], [5, t]][s];
+// ai: module t of side s's band at its outer row, depth TD (6; 5 before 2026-11-28) (0 top, 1 right, 2 bottom, 3 left; t
+// ai: counted as 4.1 counts a side's modules)
+const bandAt = (S, s, t) => [[t, TD], [S - 1 - TD, t], [t, S - 1 - TD], [TD, t]][s];
 // ai: each side's word cells in order, dark = 1 (a cell two modules along the band)
 function wordCells({ S, kind }) {
   const sides = [];
@@ -81,7 +85,7 @@ function wordCells({ S, kind }) {
 const nibbles = (bits) => bits.join("").match(/.{1,4}/g).join(" ");
 
 // ai: 4.7, the timing track: the hash's four steps for side 0's pair 0, cells 0 to 15 of each side by the hash, and every
-// ai: track cell of 64 sub-channels (version 4) painted in each ring held to the hash (a band cell from module 15 of its side, OB_THIN_RESERVE,
+// ai: track cell of 64 sub-channels (version 4) painted in each ring held to the hash (a band cell from module OB_MARGIN, 16, of its side, OB_THIN_RESERVE,
 // ai: two modules a cell, the word's cells skipped, track cell j the j-th of the rest).
 {
   const steps = (s, p) => {
@@ -98,7 +102,7 @@ const nibbles = (bits) => bits.join("").match(/.{1,4}/g).join(" ");
     let n = 0, off = 0;
     for (let s = 0; s < 4; s++) {
       let j = 0;
-      for (let t = 15; t < L.S - 15; t += 2) {
+      for (let t = OB_MARGIN; t < L.S - OB_MARGIN; t += 2) {
         const [x, y] = bandAt(L.S, s, t), k = L.kind[y * L.S + x];
         if (k & 8) continue;
         if (((k & 3) === 2 ? 1 : 0) !== dark(s, j)) off++;
@@ -111,46 +115,47 @@ const nibbles = (bits) => bits.join("").match(/.{1,4}/g).join(" ");
 
 // ai: 4.9, one corner: 64 sub-channels (version 4) in the 64 ring at the counts 0/5/2/3/0/1 (the default senders' until
 // ai: 2026-11-27 evening, pinned since), 60 a second, delay 1. The top-left
-// ai: corner, modules x 0 to 37 and y 0 to 17, and the band at depth 5 along each side, drawn from the cell map: W / w a
-// ai: word cell dark / light; T / t a track cell (the band, depth 5 or 6, from module 15 to S - 16 of its side); # / .
-// ai: any other dark / light module; g a guard module (depth 12 to 14, LIZARD_CP), P the picture (depth 15 on).
+// ai: corner, modules x 0 to 37 and y 0 to 17, and the band's outer row along each side, drawn from the cell map: W / w a
+// ai: word cell dark / light; T / t a track cell (the band, depth TD or TD + 1, from module OB_MARGIN to S - OB_MARGIN - 1); # / .
+// ai: any other dark / light module; g a guard module (a picture cell short of OB_MARGIN: depth 13 to 15, LIZARD_CP), P
+// ai: the picture (depth OB_MARGIN on).
 {
   const L = cellMap(64, 64, V4), S = L.S;
-  const band = (x, y) => ([5, 6, S - 7, S - 6].includes(y) && x >= 15 && x < S - 15) || ([5, 6, S - 7, S - 6].includes(x) && y >= 15 && y < S - 15);
+  const rows = [TD, TD + 1, S - 2 - TD, S - 1 - TD], band = (x, y) => (rows.includes(y) && x >= OB_MARGIN && x < S - OB_MARGIN) || (rows.includes(x) && y >= OB_MARGIN && y < S - OB_MARGIN);
   const ch = (x, y) => {
     const k = L.kind[y * S + x], d = Math.min(x, y, S - 1 - x, S - 1 - y);
     if (k & 8) return (k & 3) === 2 ? "W" : "w";
     if ((k & 3) === 2) return band(x, y) ? "T" : "#";
     if ((k & 3) === 1) return band(x, y) ? "t" : ".";
-    return d >= 15 ? "P" : d >= 12 ? "g" : "?";
+    return d >= OB_MARGIN ? "P" : "g";
   };
   const corner = Array.from({ length: 18 }, (_, y) => Array.from({ length: 38 }, (_, x) => ch(x, y)).join(""));
   want("4.9 corner, x 0..37, y 0..17", corner.join("|"), [
     "......................................",
-    ".#####################################",
-    ".#####################################",
-    ".##...................................",
-    ".##...................................",
-    ".##..######....TTttTTttwwwwwwwwTTttTTt",
-    ".##..######....TTttTTttwwwwwwwwTTttTTt",
-    ".##..######...........................",
-    ".##..######...........................",
-    ".##..######...........................",
-    ".##..######...........................",
-    ".##...................................",
-    ".##.........gggggggggggggggggggggggggg",
-    ".##.........gggggggggggggggggggggggggg",
-    ".##.........gggggggggggggggggggggggggg",
-    ".##..tt.....gggPPPPPPPPPPPPPPPPPPPPPPP",
-    ".##..tt.....gggPPPPPPPPPPPPPPPPPPPPPPP",
-    ".##..TT.....gggPPPPPPPPPPPPPPPPPPPPPPP",
+    "......................................",
+    "..####################################",
+    "..####################################",
+    "..##..................................",
+    "..##..................................",
+    "..##..######....TTttTTttwwwwwwwwTTttTT",
+    "..##..######....TTttTTttwwwwwwwwTTttTT",
+    "..##..######..........................",
+    "..##..######..........................",
+    "..##..######..........................",
+    "..##..######..........................",
+    "..##..................................",
+    "..##.........ggggggggggggggggggggggggg",
+    "..##.........ggggggggggggggggggggggggg",
+    "..##.........ggggggggggggggggggggggggg",
+    "..##..tt.....gggPPPPPPPPPPPPPPPPPPPPPP",
+    "..##..tt.....gggPPPPPPPPPPPPPPPPPPPPPP",
   ].join("|"));
   [
-    ".##..######....TTttTTttwwwwwwwwTTttTTttwwwwwwwwTTttttTTWWwwWWWWTTttTTttwwwwWWWWTTttttTTWWWWwwwwTTttttTTWWwwWWwwttTTttTTWWWWWWWWttTTTTttWWwwWWWW....######..##.",
-    ".##..######....TTttTTttwwwwwwwwttTTTTttwwwwwwwwTTttTTttwwwwWWwwttTTTTttWWWWwwwwTTttttTTwwwwwwWWttTTttTTWWwwWWwwttTTTTttwwWWwwwwTTttttTTWWWWwwWW....######..##.",
-    ".##..######....ttTTttTTwwwwWWWWttTTTTttWWWWWWwwTTttTTttWWwwWWwwttTTttTTwwWWwwwwTTttTTttwwWWWWwwttTTTTttwwWWWWwwttTTttTTwwwwWWWWttTTttTTWWWWWWww....######..##.",
-    ".##..######....ttTTTTttwwwwWWwwTTttttTTwwwwWWWWttTTttTTwwwwwwWWttTTTTttWWWWwwwwttTTTTttwwwwwwwwTTttTTttwwWWWWWWttTTTTttwwwwwwwwttTTTTttWWwwwwww....######..##.",
-  ].forEach((exp, s) => want(`4.9 band at depth 5, side ${s}`, Array.from({ length: S }, (_, t) => ch(...bandAt(S, s, t))).join(""), exp));
+    "..##..######....TTttTTttwwwwwwwwTTttTTttwwwwwwwwTTttttTTWWwwWWWWTTttTTttwwwwWWWWTTttttTTWWWWwwwwTTttttTTWWwwWWwwttTTttTTWWWWWWWWttTTTTttWWwwWWWW....######..##..",
+    "..##..######....TTttTTttwwwwwwwwttTTTTttwwwwwwwwTTttTTttwwwwWWwwttTTTTttWWWWwwwwTTttttTTwwwwwwWWttTTttTTWWwwWWwwttTTTTttwwWWwwwwTTttttTTWWWWwwWW....######..##..",
+    "..##..######....ttTTttTTwwwwWWWWttTTTTttWWWWWWwwTTttTTttWWwwWWwwttTTttTTwwWWwwwwTTttTTttwwWWWWwwttTTTTttwwWWWWwwttTTttTTwwwwWWWWttTTttTTWWWWWWww....######..##..",
+    "..##..######....ttTTTTttwwwwWWwwTTttttTTwwwwWWWWttTTttTTwwwwwwWWttTTTTttWWWWwwwwttTTTTttwwwwwwwwTTttTTttwwWWWWWWttTTTTttwwwwwwwwttTTTTttWWwwwwww....######..##..",
+  ].forEach((exp, s) => want(`4.9 band at depth ${TD}, side ${s}`, Array.from({ length: S }, (_, t) => ch(...bandAt(S, s, t))).join(""), exp));
 }
 
 // ai: 5.3, the placement: 5.2's fourth and fifth vectors (64 sub-channels at the counts 0/5/2/3/0/1, 60 a second, delay
@@ -162,7 +167,7 @@ for (const [B, exp] of [
 ]) wordCells(cellMap(64, B, V4)).forEach((bits, s) => want(`5.3 ring ${B} side ${s} word cells`, nibbles(bits), exp[s]));
 
 // ai: 5.2's words, each symbol painted in the ring named, the word read back out of the layout's cells: word cell c
-// ai: of side s is the c-th CELL_WORD cell along the band (depth 5), dark = 1, and shows bit 7 - c mod 8 of byte
+// ai: of side s is the c-th CELL_WORD cell along the band (depth TD), dark = 1, and shows bit 7 - c mod 8 of byte
 // ai: 4 floor(c / 8) + s (5.3).
 {
   // ai: [subch, ring, layout (null the default senders'; the six counts through _lizard_layout_set), the clock
@@ -188,58 +193,61 @@ for (const [B, exp] of [
     want(`5.2 ${subch} sub-channels, ring ${B}${layout ? ` layout ${layout}` : ""} clock ${clock} (${sides[0].length} word cells a side)`, hex(cw), exp);
   }
 }
-// ai: 6.12 P2, 64 sub-channels (version 4), every payload byte zero: n 384 in the 128 ring: side 572, pxm 2, the picture resampled by 4/3
-// ai: from pixel 30, the resampled square [24, 548) (modules 12 to 273: the picture and its 3-module guard,
-// ai: LIZARD_CP = 3), the anchors (SPEC 6.13) 5 x 5 of 6 modules from modules 38, 89, 140, 191, 242 (7 x 7 of 4 until
-// ai: 2026-11-09).
+// ai: 6.12 P2, 64 sub-channels (version 4), every payload byte zero: n 384 in the 128 ring: side 576, pxm 2, the picture resampled by 4/3
+// ai: from pixel 32, the resampled square [26, 550) (modules 13 to 274: the picture and its 3-module guard,
+// ai: LIZARD_CP = 3), the anchors (SPEC 6.13) 5 x 5 of 6 modules from modules 39, 90, 141, 192, 243 (7 x 7 of 4 until
+// ai: 2026-11-09). On the border of 2026-11-28 every picture vector here is the one before it a module further in
+// ai: (side 572, the picture from pixel 30 and its square [24, 548) on the border of 15): the picture, guard and anchors
+// ai: byte for byte, the border alone moved.
 // ai: (32 sub-channels at n 256 in the 64 ring until 2026-11-01, 16 sub-channels until 2026-10-31.)
 {
   const e = encode(384, 64, () => {}, true, 256);
   want("P2 slot bits sha256", sha(e.slots), "39d4954fbe9a72623fe05f9c6d3c1cedb9a662d23165b1e2b4f4fec9c87125d5");
   want("P2 packed first 16", hex(pack(e.slots).subarray(0, 16)), "01003e000fbc43e2faffffde808c1807");
-  want("P2 drive side", String(e.side), "572");
-  want("P2 drive row 30 cols 30..33", Array.from(e.drive.subarray(30 * 572 + 30, 30 * 572 + 34), (v) => v.toFixed(7)).join(", "), "0.7240761, 0.8344430, 0.9512076, 1.0000000");
-  want("P2 grey row 30 cols 30..45", greyRow(e, 30, 30, 16), "185 213 243 255 255 181 116 140 215 254 223 157 113 129 178 199");
-  want("P2 grey row 345 cols 345..360", greyRow(e, 345, 345, 16), "134 44 59 144 191 173 144 149 157 119 53 30 80 154 198 215");
-  want("P2 grey row 81 cols 74..89 (anchor 0, 0)", greyRow(e, 81, 74, 16), "125 144 255 255 0 0 0 255 255 0 0 0 255 255 26 9");
-  const sq = greySquare(e, 24, 548);
+  want("P2 drive side", String(e.side), "576");
+  want("P2 drive row 32 cols 32..35", Array.from(e.drive.subarray(32 * 576 + 32, 32 * 576 + 36), (v) => v.toFixed(7)).join(", "), "0.7240761, 0.8344430, 0.9512076, 1.0000000");
+  want("P2 grey row 32 cols 32..47", greyRow(e, 32, 32, 16), "185 213 243 255 255 181 116 140 215 254 223 157 113 129 178 199");
+  want("P2 grey row 347 cols 347..362", greyRow(e, 347, 347, 16), "134 44 59 144 191 173 144 149 157 119 53 30 80 154 198 215");
+  want("P2 grey row 83 cols 76..91 (anchor 0, 0)", greyRow(e, 83, 76, 16), "125 144 255 255 0 0 0 255 255 0 0 0 255 255 26 9");
+  const sq = greySquare(e, 26, 550);
   want("P2 square sha256", sha(sq), "775a1f194bb5ca4ae4e422e7e82e9b72fefba49f34c58e1fad9eb672b5f93e9f");
   want("P2 square zeros / 255s", `${sq.filter((v) => v === 0).length} / ${sq.filter((v) => v === 255).length}`, "5973 / 6568");
   // ai: (2026-11-18: the border's word moved with its 32 bits, version, counts and CRC-4; 9c086111... with a rate code that
   // ai: day, 8dd1f3c8... the RS(n, 5) word before)
-  want("P2 whole drive sha256", sha(greySquare(e, 0, 572)), "7d5ee1d25f3bb5cd79b8432f22d8de01bcd09a5d32e8b1516a545b3ef8c449ca");
+  want("P2 whole drive sha256", sha(greySquare(e, 0, 576)), "9a9d53b583287f134a95de8670f4fe0e067b4332f0de0747c632af2ecb694c2b");   // ai: (7d5ee1d2... on the border of 15 before 2026-11-28)
 }
-// ai: 6.12 P3, 64 sub-channels (version 4), every payload byte zero: n 384 in the 64 ring, side 474, pxm 3 (a copy), the picture
-// ai: from pixel 45, the resampled square [36, 438), the anchors (SPEC 6.13) 3 x 3 of 4 modules from modules 34, 77,
-// ai: 120 (7 x 7 of 2 until 2026-11-09).
+// ai: 6.12 P3, 64 sub-channels (version 4), every payload byte zero: n 384 in the 64 ring, side 480, pxm 3 (a copy), the picture
+// ai: from pixel 48, the resampled square [39, 441), the anchors (SPEC 6.13) 3 x 3 of 4 modules from modules 35, 78,
+// ai: 121 (7 x 7 of 2 until 2026-11-09; side 474, pixel 45, [36, 438) and 34, 77, 120 on the border of 15).
 {
   const e = encode(nFor(64), 64, () => {});
   want("P3 slot bits sha256", sha(e.slots), "39d4954fbe9a72623fe05f9c6d3c1cedb9a662d23165b1e2b4f4fec9c87125d5");
   want("P3 packed first 16 (P2's)", hex(pack(e.slots).subarray(0, 16)), "01003e000fbc43e2faffffde808c1807");
-  want("P3 drive side", String(e.side), "474");
-  want("P3 grey row 45 cols 45..60", greyRow(e, 45, 45, 16), "186 231 255 247 137 135 236 255 173 115 151 186 151 101 107 143");
-  want("P3 grey row 107 cols 100..115 (anchor 0, 0)", greyRow(e, 107, 100, 16), "117 156 255 255 0 0 0 255 255 0 0 0 255 255 204 91");
-  want("P3 square sha256", sha(greySquare(e, 36, 438)), "b4d90ff9edc29115b7121b50a42d63573ada123b8e13093c8c71133d39769dfc");
-  want("P3 whole drive sha256", sha(greySquare(e, 0, 474)), "fc34b3b668ab86b6a80c0d46a29592d6237b2760e88fb68340cc9e16dfd2c4ed");   // ai: (0472f801... with a rate code 2026-11-18, 6e1dd56c... before)
+  want("P3 drive side", String(e.side), "480");
+  want("P3 grey row 48 cols 48..63", greyRow(e, 48, 48, 16), "186 231 255 247 137 135 236 255 173 115 151 186 151 101 107 143");
+  want("P3 grey row 110 cols 103..118 (anchor 0, 0)", greyRow(e, 110, 103, 16), "117 156 255 255 0 0 0 255 255 0 0 0 255 255 204 91");
+  want("P3 square sha256", sha(greySquare(e, 39, 441)), "b4d90ff9edc29115b7121b50a42d63573ada123b8e13093c8c71133d39769dfc");
+  want("P3 whole drive sha256", sha(greySquare(e, 0, 480)), "d7e147cb618f2ba3c0997939ef4f561d1b66e337843f51087820e4ad25ba2c87");   // ai: (fc34b3b6... on the border of 15 before 2026-11-28; 0472f801... with a rate code 2026-11-18, 6e1dd56c... before)
 }
-// ai: 6.12 P4, 64 sub-channels (version 4), every payload byte zero: n 384 in the 256 ring, side 542, pxm 1, the picture resampled by 4/3
-// ai: into 512 pixels from pixel 15 (P2's picture pixels but where the anchors differ), the resampled square [12, 530),
-// ai: the anchors (SPEC 6.13) 7 x 7 of 8 modules from modules 48, 121, 194, 267, 340, 413, 486, the word RS(64, 6).
+// ai: 6.12 P4, 64 sub-channels (version 4), every payload byte zero: n 384 in the 256 ring, side 544, pxm 1, the picture resampled by 4/3
+// ai: into 512 pixels from pixel 16 (P2's picture pixels but where the anchors differ), the resampled square [13, 531),
+// ai: the anchors (SPEC 6.13) 7 x 7 of 8 modules from modules 49, 122, 195, 268, 341, 414, 487, the word RS(64, 6) (side
+// ai: 542, pixel 15, [12, 530) and 48 to 486 on the border of 15).
 {
   const e = encode(384, 64, () => {}, true, 512);
   const g = M._malloc(32); M._lizard_anchor_geom_get(g);
-  want("P4 anchors: side, first modules", Array.from(M.HEAP32.subarray(g >> 2, (g >> 2) + 8)).join(" "), "8 48 121 194 267 340 413 486");
+  want("P4 anchors: side, first modules", Array.from(M.HEAP32.subarray(g >> 2, (g >> 2) + 8)).join(" "), "8 49 122 195 268 341 414 487");
   M._free(g);
   want("P4 slot bits sha256 (P3's)", sha(e.slots), "39d4954fbe9a72623fe05f9c6d3c1cedb9a662d23165b1e2b4f4fec9c87125d5");
-  want("P4 drive side", String(e.side), "542");
-  want("P4 drive row 15 cols 15..18 (P2's at 30, 30)", Array.from(e.drive.subarray(15 * 542 + 15, 15 * 542 + 19), (v) => v.toFixed(7)).join(", "), "0.7240761, 0.8344430, 0.9512076, 1.0000000");
-  want("P4 grey row 15 cols 15..30", greyRow(e, 15, 15, 16), "185 213 243 255 255 181 116 140 215 254 223 157 113 129 178 199");
-  want("P4 grey row 300 cols 300..315", greyRow(e, 300, 300, 16), "127 157 153 161 219 255 255 255 198 130 77 30 3 36 123 200");
-  want("P4 grey row 51 cols 46..57 (anchor 0, 0)", greyRow(e, 51, 46, 12), "223 137 255 255 0 255 255 0 255 255 214 207");
-  const sq = greySquare(e, 12, 530);
+  want("P4 drive side", String(e.side), "544");
+  want("P4 drive row 16 cols 16..19 (P2's at 32, 32)", Array.from(e.drive.subarray(16 * 544 + 16, 16 * 544 + 20), (v) => v.toFixed(7)).join(", "), "0.7240761, 0.8344430, 0.9512076, 1.0000000");
+  want("P4 grey row 16 cols 16..31", greyRow(e, 16, 16, 16), "185 213 243 255 255 181 116 140 215 254 223 157 113 129 178 199");
+  want("P4 grey row 301 cols 301..316", greyRow(e, 301, 301, 16), "127 157 153 161 219 255 255 255 198 130 77 30 3 36 123 200");
+  want("P4 grey row 52 cols 47..58 (anchor 0, 0)", greyRow(e, 52, 47, 12), "223 137 255 255 0 255 255 0 255 255 214 207");
+  const sq = greySquare(e, 13, 531);
   want("P4 square sha256", sha(sq), "3664c813fb0280629663f993dcf857b94f03cec0345d7da76b9231f9c4f2d674");
   want("P4 square zeros / 255s", `${sq.filter((v) => v === 0).length} / ${sq.filter((v) => v === 255).length}`, "4985 / 6944");
-  want("P4 whole drive sha256", sha(greySquare(e, 0, 542)), "642afaef94381a4319c9c41418b13dcbea4981e9e4d81e962203d9db17ebaee5");
+  want("P4 whole drive sha256", sha(greySquare(e, 0, 544)), "b1ab8063194dd23b85fa492bbb49e39a623fbfdb2bd95bef4b3d0ad2db12abd6");   // ai: (642afaef... on the border of 15 before 2026-11-28)
 }
 // ai: 7.4, 64 sub-channels, version 4 (6/7 x 5, 3/4 x 3, 2/3 x 1 and 1/2 x 1 from data slots 0, 3,584, 7,168, 10,752,
 // ai: 14,336, 17,920, 22,016, 26,112, 30,208 and 34,816 to the frame's 40,960: the default senders' since 2026-11-27,

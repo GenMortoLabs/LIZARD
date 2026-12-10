@@ -239,19 +239,20 @@ function gpuGiveUp(e) {
 // ai: first step from 2026-10-05: the largest the room held, sim/ob.mjs pickVersion). The slider commits on
 // ai: release (a re-pick for every step dragged would rebuild the encoder each time).
 function showBlocks() {
-  $("blocks").max = String(VERSIONS[VERSIONS.length - 1] / STEP);   // ai: the C's last version (send.html's max the same)
+  $("blocks").max = String(VERSIONS[VERSIONS.length - 1] / STEP);   // ai: the C's last version (send.html's first paint takes the same from build/blocks.js)
   const b = +$("subch").value / STEP;
   $("blocks").value = String(b);
   $("blocksOut").textContent = blocksText(b);
 }
 // ai: Bandwidth's value: what the blocks a frame of the slider's size carry under the default senders' layout hold,
-// ai: "26.6 KB" (480 sub-channels, version 30), with Show statistics on the sub-channels first, "480 sub-channels, 26.6
-// ai: KB" (the title Bandwidth since 2026-11-28; Blocks with it on and Density off before); send.html's inline script
+// ai: the subchannels first, "480 subchannels, 26.6 KB" (version 30), whatever Show statistics says (the title Bandwidth
+// ai: since 2026-11-28; Blocks with it on and Density off before; the apps put the bytes beside their Band's blocks,
+// ai: which the page has not); send.html's inline script
 // ai: draws the same before the first paint, from build/blocks.js (the C's counts, written beside build/format.mjs)
 const statsOn = () => $("stats").value === "1";
-const blocksText = (v) => { const b = blocksFor(STEP * v), kb = `${((b * PAYLOAD) / 1000).toFixed(1)} KB`; return statsOn() ? `${(STEP * v).toLocaleString("en-US")} sub-channels, ${kb}` : kb; };
-// ai: The labels Show statistics sets (2026-11-07): on, Bandwidth's sub-channels and the ring by its cells, 64, 128,
-// ai: 256; off, the bytes alone and the ring by its border's look, Thin (the 256, its border 3% of the side), Medium (128) and Thick (64, 9%), in that
+const blocksText = (v) => { const b = blocksFor(STEP * v), kb = `${((b * PAYLOAD) / 1000).toFixed(1)} KB`; return `${(STEP * v).toLocaleString("en-US")} subchannels, ${kb}`; };
+// ai: The labels Show statistics sets (2026-11-07): on, the ring by its cells, 64, 128,
+// ai: 256; off, the ring by its border's look, Thin (the 256, its border 3% of the side), Medium (128) and Thick (64, 9%), in that
 // ai: order. The menu's values stay the cells, so a kept ring and ?ring= presets read alike either way.
 const RING_LOOK = { 64: "Thick", 128: "Medium", 256: "Thin" };
 function showStatsLabels() {
@@ -296,7 +297,7 @@ function spec() {
 // link pointless. The format is the user's (Density, #subch; the page picked the largest the window held until
 // 2026-11-07); the size on screen is the room's.
 //
-// The symbol is the picture resampled into its ring's span (SPAN) plus a 15-module border a side
+// The symbol is the picture resampled into its ring's span (SPAN) plus a 16-module border a side
 // (sim/ob.mjs OB_MARGIN), so SAMPLES(n) samples, and the margin the codec paints outside that (src/lizard_phy.h
 // LIZARD_QUIET), which ROOM_FOR counts. Downscaling a format below the room it needs throws the outer rings away,
 // which is the whole payload above the first few, so the canvas stretches up to fill the room (an upscale only
@@ -649,7 +650,7 @@ function stop() {
 // A resize, a rotation or going fullscreen changes what fits, and both numbers are picked from it.
 // ai: Re-pick; the receiver reads the new version from the next frame's word.
 // This is safe mid-transfer because block_bytes is the same at every rate
-// (src/lizard_phy.h LIZARD_BLOCK, 472 B at every rate), not from n or the sub-channel
+// (src/lizard_phy.h LIZARD_BLOCK, 376 B at every rate), not from n or the sub-channel
 // count, so bytes per block does not move and the fountain, being rateless, does not mind that a frame now carries a
 // different number of blocks. The check below refuses the change if that ever stops being true.
 //

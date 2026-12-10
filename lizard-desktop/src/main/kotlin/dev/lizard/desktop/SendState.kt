@@ -254,12 +254,14 @@ class SendState(val full: FullScreen) {
     var psk45 by mutableStateOf(-1)
     var psk23 by mutableStateOf(-1)
     // ai: the Band's shares (2026-11-27, lizard-ui Band's hints): six thousandths, null the default senders' layout;
-    // ai: kept (Prefs.shares); taken at the next configure (chooseShares: at once while sending)
+    // ai: kept (Prefs.shares), the typed ones even mid-edit; taken at the next configure once they make the whole
+    // ai: (lizard-ui sharesWhole: at once while sending), sharesSent the set the send took, held meanwhile
     var shares by mutableStateOf(sharesOf(Prefs.shares))
+    private var sharesSent: IntArray? = null
     fun chooseShares(p: IntArray?) {
         if (p?.contentEquals(shares) == true || (p == null && shares == null)) return
         shares = p?.copyOf(); Prefs.shares = sharesText(p)
-        if (phase == Phase.On) configure()
+        if (phase == Phase.On && sharesWhole(p)) configure()
     }
     // ai: Developer Tools' Seed (2026-11-14, lizard-ui seedSetting): a file's schedule drawn from it at each Start (txSeed,
     // ai: before the first frame), so a send can be repeated; "" a random one each send; kept
@@ -313,7 +315,7 @@ class SendState(val full: FullScreen) {
     // ai: a stream file is what plays: Source Stream with the test stream off (Control's Test stream, 2026-11-19, sends
     // ai: the test stream whatever Source says)
     val playing get() = source == "stream" && !test
-    val canStart get() = !sending && (if (playing) stream != null else (test || (choice != null && !reading)))
+    val canStart get() = !sending && (if (playing) stream != null else (sharesWhole(shares) && (test || (choice != null && !reading))))
     // ai: Export offered: files painted as they go (a stream is painted already), not the test stream (it has no cycle)
     val canExport get() = source != "stream" && !test
     // ai: the run exports with no screen: the code area blank, no presenter
@@ -782,9 +784,10 @@ class SendState(val full: FullScreen) {
         if (h == 0L) return false
         // ai: a stream's format is its own (the native side takes it from the file; these say it to the presenter's room)
         val sm = if (runPlay) stream?.meta else null
+        if (sharesWhole(shares)) sharesSent = shares?.copyOf()
         val f = if (sm != null) Format(Ladder.STEP * sm.blocks, Ladder.span(sm.ring), sm.fps, sm.codes, 0, 0)
             else Format(Ladder.STEP * blocks, Ladder.span(ringIndex), fps, codes, if (codes > 1) Room.gapOf(spacing) else 0,
-                when (enc) { "cpu" -> 0; "gpu" -> 1; else -> 2 }, psk45, psk23, shares?.toList())
+                when (enc) { "cpu" -> 0; "gpu" -> 1; else -> 2 }, psk45, psk23, sharesSent?.toList())
         if (f == fmt) return true
         val threads = min(8, maxOf(1, Runtime.getRuntime().availableProcessors() - 2))
         val err = Native.txConfigure(h, f.subch, f.span, f.fps, f.codes, f.gap, threads, f.painter, Native.assets, f.psk45, f.psk23, f.shares?.toIntArray())

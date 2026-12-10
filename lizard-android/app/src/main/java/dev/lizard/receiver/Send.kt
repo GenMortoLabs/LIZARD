@@ -247,11 +247,14 @@ class SendState(private val a: MainActivity) {
     var refresh by mutableStateOf(refreshOf(prefs.getString("sendRates", null)))
     // ai: the Band's shares (2026-11-27, lizard-ui Band's hints; the desktop's): six thousandths, null the default
     // ai: senders' layout, kept ("sendShares"); taken at the next configure, at once while sending
+    // ai: the typed ones kept even mid-edit, taken once they make the whole (lizard-ui sharesWhole), sharesSent the set
+    // ai: the send took, held meanwhile (2026-11-28)
     var shares by mutableStateOf(sharesOf(prefs.getString("sendShares", null)))
+    private var sharesSent: IntArray? = null
     fun chooseShares(p: IntArray?) {
         if (p?.contentEquals(shares) == true || (p == null && shares == null)) return
         shares = p?.copyOf(); prefs.edit().putString("sendShares", sharesText(p)).apply()
-        unsettled = true; settle()
+        if (sharesWhole(p)) { unsettled = true; settle() }
     }
     // ai: Developer Tools' Seed (2026-11-14, lizard-ui seedSetting): a file's schedule drawn from it at each Start (txSeed,
     // ai: before the first frame), so a send can be repeated; "" a random one each send; kept (sendSeed)
@@ -630,10 +633,11 @@ class SendState(private val a: MainActivity) {
         if (h == 0L || (room <= 0 && !blind)) return
         // ai: a stream's format is its own (the native side takes it from the file)
         val pm = if (runPlay) playMeta else null
+        if (sharesWhole(shares)) sharesSent = shares?.copyOf()
         val subch = Ladder.STEP * (pm?.blocks ?: blocks)
         val threads = min(4, maxOf(1, Runtime.getRuntime().availableProcessors() - 2))
         val err = Native.txConfigure(h, subch, Ladder.span(pm?.ring ?: ringIndex), fps, threads, if (pm != null) 0 else when (painter) { "cpu" -> 0; "gpu" -> 1; else -> 2 },
-            assets, pm?.codes ?: codes, gap, vsynced, vsyncOn, if (pm != null) null else shares?.copyOf())
+            assets, pm?.codes ?: codes, gap, vsynced, vsyncOn, if (pm != null) null else sharesSent?.copyOf())
         if (err.isNotEmpty()) { phase = Phase.Error(err); stop(); return }
         configured = maxOf(1, room)
         picked = subch
@@ -791,7 +795,7 @@ internal class AndroidSend(private val a: MainActivity) : SendHost {
     override fun goOther() = a.go(Screen.Receive)
     override val on get() = s.phase == SendState.Phase.On
     override val busy get() = on || s.phase == SendState.Phase.Preparing
-    override val canStart get() = s.phase != SendState.Phase.Preparing && (if (s.playing) s.stream != null else (s.test || s.ready))
+    override val canStart get() = s.phase != SendState.Phase.Preparing && (if (s.playing) s.stream != null else (sharesWhole(s.shares) && (s.test || s.ready)))
     override fun start() { columnShown = false; s.start() }
     override fun stop() = s.stop()
     // ai: what goes as elements from Start until Stop (lizard-ui SendRows.details, 2026-11-07; the state line "Sending
@@ -835,7 +839,7 @@ internal class AndroidSend(private val a: MainActivity) : SendHost {
         // ai: the slider sets the format's size (its version, sub-channels / 16), Bandwidth; its value and the ring's names
         // ai: by Show statistics (lizard-ui SendRows); in the Band since 2026-11-28 (Code's first row before), over the band
         // ai: its blocks split
-        val density = greyedUnless(!held, Slide(SendRows.BANDWIDTH, SendRows.bandwidthText(Ladder.STEP * vBlocks, Native.blocksFor(Ladder.STEP * vBlocks), stats), vBlocks.toFloat(),
+        val density = greyedUnless(!held, Slide(SendRows.BANDWIDTH, SendRows.bandwidthText(Ladder.STEP * vBlocks), vBlocks.toFloat(),
             Ladder.VERSION_MIN.toFloat()..Ladder.VERSION_MAX.toFloat(), Ladder.VERSION_MAX - Ladder.VERSION_MIN - 1, { s.settle() }) { v -> s.chooseBlocks(v.roundToInt()) })
         return mapOf(
         FoldKey.SendCode to listOfNotNull(

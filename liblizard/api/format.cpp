@@ -24,7 +24,7 @@ static int ringIndex(int ring) {
   return ring;
 }
 static int spanOf(int r) { return 2 * LIZARD_RING[r]; }
-static int modulesOf(int r) { return spanOf(r) + 2 * OB_MARGIN; }   // ai: the border 15 deep (layout.h)
+static int modulesOf(int r) { return spanOf(r) + 2 * OB_MARGIN; }   // ai: the border OB_MARGIN deep, 16 (layout.h)
 static void needBlocks(int blocks) { need(blocks >= LIZ_MIN_BLOCKS && blocks <= LIZ_MAX_BLOCKS, "blocks is " + std::to_string(LIZ_MIN_BLOCKS) + " to " + std::to_string(LIZ_MAX_BLOCKS) + " (16 to " + std::to_string(16 * LIZ_MAX_BLOCKS) + " sub-channels), not " + std::to_string(blocks)); }
 
 liz_geometry geometryOf(const liz_format& f) {

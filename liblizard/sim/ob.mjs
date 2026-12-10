@@ -46,6 +46,10 @@ export const versionOf = (subch) => subch / F.STEP;   // ai: what the format wor
 export const QUIET = F.QUIET, OB_QUIET = F.QUIET, OB_MARGIN = F.OB_MARGIN, LIZARD_BITMAP = F.BITMAP, SUB_SLOTS = F.SUB_SLOTS;
 export const BLOCK_SLOTS = F.BLOCK_SLOTS, PICTURE_SIZES = F.PICTURE_SIZES, RINGS = F.RINGS, RING_DEFAULT = F.RING_DEFAULT;
 export const BLOCKS_DEFAULT = F.BLOCKS_DEFAULT;
+// ai: the border's depths in modules (src/layout.h): a corner mark's side, the line's inner edge, the band's inner edge
+export const OB_THIN_CORNER = F.OB_THIN_CORNER, OB_THIN_GAP = F.OB_THIN_GAP, OB_THIN = F.OB_THIN;
+// ai: a corner mark's centres in modules from its corner (src/acquire.c ob_mark_geom): the gapped core's, the merged square's
+export const MARK_GAPPED_MID = F.MARK_GAPPED_MID, MARK_MERGED_MID = F.MARK_MERGED_MID;
 // ai: the gap between two codes of a frame, in modules, where none is set (lizard.h LIZ_GAP_MODULES: the native painter's,
 // ai: gpu/encoder.mjs's and send-worker.mjs's; the page's slider gives another)
 export const GAP_MODULES = F.GAP_MODULES;
@@ -71,7 +75,7 @@ export const idPut = (b, o, id, toi = 0) => {
 export const hex = (a) => Array.from(a, (v) => v.toString(16).padStart(2, "0")).join("");
 export const PAINTED_MARGIN = () => F.QUIET;
 const ver = (subch) => (Number.isInteger(subch / F.STEP) ? F.versions[subch / F.STEP - F.VERSION_MIN] : undefined);
-const of = (subch) => { const v = ver(subch); if (!v) throw new Error(`${subch} sub-channels: no format (16 to 1072 in 16s)`); return v; };
+const of = (subch) => { const v = ver(subch); if (!v) throw new Error(`${subch} sub-channels: no format (${F.STEP * F.VERSION_MIN} to ${F.STEP * F.VERSION_MAX} in ${F.STEP}s)`); return v; };
 // ai: the picture size a format takes (lizard_n_for: the first picture size at least three times its radius); a count
 // ai: off the ladder (a harness's) through the codec, after init()
 export const N_FOR = (subch) => ver(subch)?.n ?? needM(`a picture for ${subch} sub-channels`)._lizard_n_for(subch);
@@ -190,7 +194,7 @@ export function blake3(bytes) {
   return r;
 }
 // ai: A session header's or a frame's blocks read by the C's receiving end (lizard.h liz_rx, in memory), for a check
-// ai: that wants what the light said: frame(blocks) takes a frame's 472-byte blocks; header the description's name,
+// ai: that wants what the light said: frame(blocks) takes a frame's 376-byte blocks; header the description's name,
 // ai: root (hex) and length once a session header was read, else null; data the file once whole, else null.
 export class Receiver {
   constructor() { this.h = needM("Receiver")._liz_rx_new(0); if (!this.h) throw lastError(); this.buf = 0; this.cap = 0; this.v = M._malloc(20); }
@@ -413,11 +417,11 @@ export function blockJudge(payload = PAYLOAD) {
 // ai: A receiver told nothing (src/lizard_phy.h lizard_acquire_ring, src/wasm.c lizard_any_rx): it registers against the
 // ai: rings (src/lizard_phy.h LIZARD_RING), reads the word there, and finishes the frame at the picture the word names, in whichever ring it was
 // ai: painted (any ring may carry any picture). nmax: the largest picture it decodes, the ladder's largest unless given
-// ai: (1536, PICTURE_SIZES' last; a frame whose word names a larger picture is
+// ai: (PICTURE_SIZES' last, 1728; a frame whose word names a larger picture is
 // ai: found and its word read, but not finished). Its codecs are the module's own, apart from Lizard's, and replaced by
 // ai: the next LizardAny.
 export class LizardAny {
-  constructor(nmax = 1536) {
+  constructor(nmax = PICTURE_SIZES.at(-1)) {
     this.blockBytes = M._lizard_any_setup(nmax);
     if (this.blockBytes < 0) throw new Error(`lizard any to n = ${nmax} rejected`);
     this.nmax = nmax;

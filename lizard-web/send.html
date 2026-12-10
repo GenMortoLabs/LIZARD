@@ -108,9 +108,9 @@
       <div class="grid">
         <!-- ai: the format's size, a slider of versions 4 to 64 (16 sub-channels a step; its first step auto, the largest
              that fit the room, until 2026-11-07); #subch the value the page reads (the sub-channels), the slider a
-             view over it (send.mjs); titled Bandwidth, its value the bytes a frame under the default layout, the
-             sub-channels before them with Show statistics on (#blocksOut) -->
-        <div class="blocks"><span class="row"><span id="blocksTitle">Bandwidth</span><span id="blocksOut"></span></span><input id="blocks" type="range" min="1" max="72" step="1" value="30" data-view aria-label="Bandwidth"><input id="subch" type="hidden" value="480"></div>
+             view over it (send.mjs); titled Bandwidth, its value the subchannels and the bytes a frame under the
+             default layout (#blocksOut; the page has no Band, so the bytes stay here) -->
+        <div class="blocks"><span class="row"><span id="blocksTitle">Bandwidth</span><span id="blocksOut"></span></span><input id="blocks" type="range" min="1" max="96" step="1" value="30" data-view aria-label="Bandwidth"><input id="subch" type="hidden" value="480"></div>
         <!-- ai: the display rate, 1 to 60, which the word states -->
         <div class="blocks"><span class="row"><span>FPS</span><span id="fpsOut">60</span></span><input id="fps" type="range" min="1" max="60" step="1" value="60" aria-label="FPS"></div>
         <!-- ai: Refresh's delays (2026-11-17; the C's rule, core/tx/refresh.h; the native sender's setRefresh): FPS above is the clock, each
@@ -186,12 +186,14 @@
         if (v !== null && (el.tagName !== "SELECT" || [...el.options].some((o) => o.value === v))) el.value = v;
       }
       const v = +$("subch").value / 16;   // ai: a version is 16 sub-channels (sim/ob.mjs STEP); one that is no format send.mjs puts back
+      // ai: the slider's range the C's table's (build/blocks.js), the markup's only a placeholder
+      if (globalThis.LIZARD_BLOCKS) { const T = globalThis.LIZARD_BLOCKS; $("blocks").min = String(T.min); $("blocks").max = String(T.min + T.blocks.length - 1); }
       $("blocks").value = String(v);
-      // ai: Show statistics on: Bandwidth's sub-channels and bytes, the ring by its cells; off: the bytes alone, the ring by
+      // ai: Bandwidth's subchannels and bytes either way; Show statistics on: the ring by its cells; off: the ring by
       // ai: its border's look (send.mjs showStatsLabels)
       const stats = $("stats").value === "1", B = globalThis.LIZARD_BLOCKS;
       if (stats) { const r = $("ring"), rv = r.value; r.innerHTML = [64, 128, 256].map((x) => `<option value="${x}">${x}</option>`).join(""); r.value = rv; }
-      if (B) { const n = B.blocks[v - B.min] ?? 0, kb = `${((n * B.payload) / 1000).toFixed(1)} KB`; $("blocksOut").textContent = stats ? `${(16 * v).toLocaleString("en-US")} sub-channels, ${kb}` : kb; }
+      if (B) { const n = B.blocks[v - B.min] ?? 0, kb = `${((n * B.payload) / 1000).toFixed(1)} KB`; $("blocksOut").textContent = `${(16 * v).toLocaleString("en-US")} subchannels, ${kb}`; }
       $("fpsOut").textContent = `${+$("fps").value}`;
       for (const k of ["845", "823", "67", "34", "23", "12"]) $(`refresh${k}Out`).textContent = `${Math.max(1, Math.min(60, Math.round(+$(`refresh${k}`).value) || 1))}`;
       $("sizeOut").textContent = `${+$("size").value}%`;

@@ -412,7 +412,7 @@ fun TextInput(value: String, placeholder: String, enabled: Boolean = true, done:
         cursorBrush = SolidColor(Fg),
         modifier = Modifier.fillMaxWidth().heightIn(min = target).clip(RoundedCornerShape(8.dp)).background(Soft)
             .onPreviewKeyEvent { e -> if (e.key == Key.Enter && e.type == KeyEventType.KeyUp) { done(text.trim()); true } else false }
-            .onFocusChanged { if (!it.isFocused && text.trim() != value) done(text.trim()) },
+            .onFocusChanged { if (!it.isFocused && text.trim() != value) done(text.trim()) }.outsideDrops(),
         decorationBox = { inner ->
             Box(Modifier.padding(horizontal = 12.dp).heightIn(min = target), contentAlignment = Alignment.CenterStart) {
                 if (text.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = Muted)

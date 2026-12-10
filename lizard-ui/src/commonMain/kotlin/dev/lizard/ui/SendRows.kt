@@ -7,9 +7,9 @@ import kotlin.math.floor
 
 // ai: The sender's format rows as Show statistics names them (2026-11-07; the receiver's switch, one for both screens,
 // ai: shown in Send's Developer Tools too). The format's size is Bandwidth either way (2026-11-28; Blocks with Show
-// ai: statistics on and Density with it off before), the occupied sub-channels (16 a version): on, its value the
-// ai: sub-channels and the bytes ("480 sub-channels, 26.6 KB"), and the ring by its cells, 64, 128, 256. Off, the bytes
-// ai: alone ("26.6 KB"), and the ring by its border's look, Thin (the
+// ai: statistics on and Density with it off before), its value the occupied subchannels (16 a version) either way,
+// ai: "480 subchannels" (a fact of the format, not a debugging figure; the bytes a frame stand beside the Band's blocks,
+// ai: kbOf). Show statistics on: the ring by its cells, 64, 128, 256; off, by its border's look, Thin (the
 // ai: 256, its border 3% of the symbol's side), Medium (the 128) and Thick (the 64, 9%), in that order. Codes 1 and 2
 // ai: either way. A choice stays a ring index, so a kept ring reads alike in both. The web sender's are send.mjs
 // ai: showStatsLabels and blocksText.
@@ -21,11 +21,11 @@ object SendRows {
 
     const val BANDWIDTH = "Bandwidth"
 
-    // ai: a format's sub-channels and what its blocks hold, 1 KB = 1000 B (Readout's)
-    fun bandwidthText(subch: Int, blocks: Int, stats: Boolean): String {
-        val kb = "${String.format(Locale.ROOT, "%.1f", blocks * Ladder.PAYLOAD / 1000.0)} KB"
-        return if (stats) "${String.format(Locale.ROOT, "%,d", subch)} sub-channels, $kb" else kb
-    }
+    // ai: Bandwidth's value: the format's subchannels
+    fun bandwidthText(subch: Int) = "${String.format(Locale.ROOT, "%,d", subch)} subchannels"
+
+    // ai: what a frame's blocks hold, 1 KB = 1000 B (Readout's): the Band's line beside its blocks
+    fun kbOf(blocks: Int) = "${String.format(Locale.ROOT, "%.1f", blocks * Ladder.PAYLOAD / 1000.0)} KB"
 
     private val LOOK = mapOf(64 to "Thick", 128 to "Medium", 256 to "Thin")
     fun rings(stats: Boolean): List<Pair<Int, String>> =

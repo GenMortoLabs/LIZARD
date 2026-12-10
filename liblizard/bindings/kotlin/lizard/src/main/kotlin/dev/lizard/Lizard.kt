@@ -13,7 +13,7 @@ class LizardException(val code: Int, message: String) : RuntimeException(message
 
 enum class PixelFormat(internal val code: Int, val bytes: Int) { GREY(1, 1), RGBX(2, 4), RGBA(3, 4), BGRA(4, 4) }
 
-// ai: blocks, the format's size (1 to 72, the word's version: 16 to 1,152 sub-channels, 16 x blocks; a symbol carries the rate profile's blocks, the
+// ai: blocks, the format's size (1 to 96, the word's version: 16 to 1,536 sub-channels, 16 x blocks; a symbol carries the rate profile's blocks, the
 // ai: geometry's frameBlocks over codes); ring 0 to RINGS - 1 (the 64, 128 or 256 ring) or RING_DEFAULT; the
 // ai: display rate its word states; codes, 1 or 2 symbols side by side; qpsk, the default senders' layout without its
 // ai: 8-PSK 3/4 tier (a sender's downgrade: fewer blocks, a cheaper decode)
@@ -32,7 +32,7 @@ object Lizard {
   const val ID_BYTES = 12
   const val PAYLOAD = 364
   const val MIN_BLOCKS = 1
-  const val MAX_BLOCKS = 72
+  const val MAX_BLOCKS = 96
   const val RINGS = 3
   const val RING_DEFAULT = -1
   const val GAP_MODULES = 12
@@ -71,7 +71,7 @@ abstract class Handle internal constructor(protected var h: Long, private val re
 class Encoder(format: Format) : Handle(Native.encoderNew(format.blocks, format.ring, format.fps, format.codes, if (format.qpsk) 1 else 0), Native::encoderFree) {
   val format = format
   val geometry: Geometry = Lizard.geometry(format)
-  // ai: one frame: blocks, frameBlocks x 472 bytes; picture, the frame's count (mod 4 the pilots); out, width x height
+  // ai: one frame: blocks, frameBlocks x 376 bytes; picture, the frame's count (mod 4 the pilots); out, width x height
   // ai: pixels of fmt (made if not given)
   fun paint(blocks: ByteArray, picture: Int, out: ByteArray? = null, fmt: PixelFormat = PixelFormat.GREY): ByteArray {
     val o = out ?: ByteArray(geometry.width * geometry.height * fmt.bytes)
@@ -121,7 +121,7 @@ class Tx private constructor(h: Long) : Handle(h, Native::txFree) {
     // ai: the test stream from firstId (0: a random one)
     fun test(firstId: Int = 0) = Tx(Native.txNewTest(firstId))
   }
-  // ai: the next frame's n blocks (n x 472 bytes)
+  // ai: the next frame's n blocks (n x 376 bytes)
   fun next(n: Int, out: ByteArray = ByteArray(n * Lizard.BLOCK)): ByteArray { Native.txNext(live(), n, out); return out }
   val info: TxInfo get() {
     val l = LongArray(4)

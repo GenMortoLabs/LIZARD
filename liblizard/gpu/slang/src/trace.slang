@@ -1,4 +1,5 @@
-// Defines (core/dec/build.cpp Finder): K, TR_L, TR_MAX, TR_STEP.
+// Defines (core/dec/build.cpp Finder): K, TR_L, TR_MAX, TR_STEP, BAND0 (band cell 0's middle along from a corner),
+// TRACE_DEPTH (the line's inner edge: the layout's, layout.h OB_THIN_GAP).
 #include "lib/frame.slang"
 #include "lib/convert.slang"
 #include "lib/level_bindings.slang"
@@ -77,7 +78,7 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
   float2 U = (B - A) / max(len, 1e-6);
   float2 n = float2(-U.y, U.x);
   if (dot(n, 0.5 * (A + B) - g) < 0.0) { n = -n; }
-  float2 p0 = A + U * (16.0 - dc) * ua + n * (dc - 3.0) * ua;
+  float2 p0 = A + U * (BAND0 - dc) * ua + n * (dc - TRACE_DEPTH) * ua;
   uint np = 0u;
   uint miss = 0u;
   bool live = ua > 0.0;
@@ -86,9 +87,9 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
     float2 tv = float2(0.0);
     float2 v = float2(0.0);
     if (live) {
-      float t = 16.0 + float(TR_STEP) * float(st);
+      float t = BAND0 + float(TR_STEP) * float(st);
       if (np < 2u) {
-        P = A + U * (t - dc) * ua + n * (dc - 3.0) * ua;
+        P = A + U * (t - dc) * ua + n * (dc - TRACE_DEPTH) * ua;
         tv = U;
         if (np == 1u) { P += tp[tr][0] - p0; }
       } else if (np == 2u) {

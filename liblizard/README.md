@@ -28,7 +28,7 @@ bundle and its reader (`Bundle`, `tarEach`, `untar`: `api/tar.cpp`), how several
 
 ## Layers
 
-1. **Format arithmetic.** A format is its size (1 to 72, the version its word states: 16 to 1,152 sub-channels, 16 x
+1. **Format arithmetic.** A format is its size (1 to 96, the version its word states: 16 to 1,536 sub-channels, 16 x
    the size; a symbol of it carries `liz_blocks_for` blocks, the default senders' layout's count, and `liz_tiers_for`
    gives that layout by code rate: each rate's blocks and the slots a block of it takes; `liz_tiers_share` the same at
    a sender's own shares, thousandths a rate, each rounded to whole blocks, the 6/7 or the largest filling the rest,

@@ -11,11 +11,14 @@
 // ai: ways on a phone. It includes acquire.c and links the rest of the codec:
 // ai:   cc -O2 -ffp-contract=off [-msse4.1] -Isrc test/mesh_neon.c src/{layout,fmt,rs,ldpc,fft,lizard_phy,any}.c -lm
 #include "acquire.c"
+#include "lizard_phy.h"
 #include <stdio.h>
 uint32_t ob_debug_hash;
-#define SCALAR_HASH 0x075e7ceef0ceec18ull
-#define NEON_HASH 0xc306eebe767614f6ull
-#define X86_HASH 0x9a2b3a4ab6c2238dull
+// ai: pinned 2026-11-28 (the border on whole cells, the rings' sides from the layout; 075e7cee..., c306eebe..., 9a2b3a4a...
+// ai: on the border of 15); NEON_HASH the S26's that day
+#define SCALAR_HASH 0x1296b3e203bbea6dull
+#define NEON_HASH 0xc34e3fd332a10db3ull
+#define X86_HASH 0x4275d98154289680ull
 static uint64_t hs = 1469598103934665603ull;
 static void mix(const void *p, size_t n) { const uint8_t *b = p; for (size_t i = 0; i < n; i++) { hs ^= b[i]; hs *= 1099511628211ull; } }
 static uint32_t rs = 1;
@@ -27,7 +30,7 @@ static uint32_t rnd2(void) { rs2 = rs2 * 1664525u + 1013904223u; return rs2 >> 8
 #endif
 static float frand(void) { return (float)(rnd() & 0xffff) / 65536.0f; }
 int main(void) {
-  const int iw = 1280, ih = 960, sides[3] = { 158, 286, 542 };
+  const int iw = 1280, ih = 960, sides[3] = { 2 * LIZARD_RING[0] + 2 * OB_MARGIN, 2 * LIZARD_RING[1] + 2 * OB_MARGIN, 2 * LIZARD_RING[2] + 2 * OB_MARGIN };   // ai: the rings' sides (158, 286, 542 by hand until 2026-11-28)
   uint8_t *px = malloc((size_t)iw * ih), *spare = malloc((size_t)iw * ih);   // ai: spare: border_blur's copy, as acquire_core hands it one
   int nfound = 0, ngood = 0, nnodes = 0;
   double tref = 0, tanc = 0, tblur = 0, tfit = 0;

@@ -54,7 +54,8 @@ static void any_counts(int v, int count[OB_TIERS]) {
 // sub-channel, exact fills alone, RS(n, 5); and that day the 24-column block's six tiers, RS(n, 6): the default senders'
 // at versions 32, 64 and 36 QPSK alone, at 4 and 16 with 8-PSK 2/3 at 300, version 72's 6/7 and 1/2 alone and its still
 // of 288 8-PSK 4/5 blocks (the last layout), version 1's 8-PSK 4/5, 6/7 and 3/4; versions to 72 since that evening, the
-// vectors to 67 unchanged by it)
+// vectors to 67 unchanged by it; and 2026-11-28, versions to 96: every word before unchanged (the versions ascend in the
+// index), version 96's 6/7 and 1/2 alone and its still of 384 8-PSK 4/5 blocks (the last layout) added)
 static const struct { int a; ob_fmt_t f; const char *hex; } VEC[] = {
   { 0, { .version = 32, .count = { 0, 0, 32, 22, 12, 11 }, .fps = 60, .delay = 1 }, "0031de15e5474b53e4f360385840978b" },
   { 0, { .version = 64, .count = { 0, 0, 73, 41, 21, 21 }, .fps = 60, .delay = 1 }, "0bbbd2ed196789b68f22bcab54982b98" },
@@ -65,6 +66,8 @@ static const struct { int a; ob_fmt_t f; const char *hex; } VEC[] = {
   { 0, { .version = 72, .count = { 0, 0, 120, 0, 0, 50 }, .fps = 240, .delay = 30 }, "17a077a7d6a89323eb409cffeaf1d9a8" },
   { 0, { .version = 1, .count = { 1, 0, 1, 1, 0, 0 }, .fps = 30, .delay = 2 }, "00003e005837c7e06d912f82efc9fbf1" },
   { 1, { .version = 72, .count = { 288, 0, 0, 0, 0, 0 }, .fps = 0, .delay = 1 }, "19a52f110b8a390d9dd8b662d66ec2efebf53ab1e4ca17e94938ebd3b9cce208" },
+  { 0, { .version = 96, .count = { 0, 0, 120, 0, 0, 90 }, .fps = 240, .delay = 30 }, "82eeced39dc136b04bbe0093d759d890" },
+  { 1, { .version = 96, .count = { 384, 0, 0, 0, 0, 0 }, .fps = 0, .delay = 1 }, "8b458fa1431340d3f9f786ddedd81b2b1c41cf07f2c3863a951ed4dfcdc54407" },
 };
 
 // Soft values as the reader lays them out, q[side * cells + i]: +mag for a dark cell, -mag for a light one.
@@ -136,7 +139,7 @@ int main(int argc, char **argv) {
   // Lengths from the layout, as a receiver takes them from the module count it registered.
   const int r = OB_THIN_RESERVE;
   for (int a = 0; a < NR; a++) {
-    const int S = 2 * RB[a] + 30;
+    const int S = 2 * RB[a] + 2 * OB_MARGIN;
     CHECK(ob_fmt_side_cells(S, r) == WS[a] && ob_fmt_bytes(S, r) == BS[a], "ring %d: W %d, %d bytes", RB[a], ob_fmt_side_cells(S, r), ob_fmt_bytes(S, r));
   }
   CHECK(ob_fmt_bytes(154, r) == 0 && ob_fmt_side_cells(154, r) == 0, "a side too short for the shortest word");
@@ -152,10 +155,10 @@ int main(int argc, char **argv) {
     CHECK(read_word(q, WS[a], BS[a], &VEC[v].f) == 1, "vector %zu read back", v);
   }
   { const ob_fmt_t f = { .version = 4, .count = { 0, 5, 2, 3, 0, 1 }, .fps = 60, .delay = 1 }, v3 = { .version = 3, .count = { 0, 5, 2, 3, 0, 1 }, .fps = 60, .delay = 1 };
-    const ob_fmt_t v67 = { .version = 67, .count = { 0, 67, 19, 44, 21, 22 }, .fps = 60, .delay = 1 }, v73 = { .version = 73, .count = { 0, 67, 19, 44, 21, 22 }, .fps = 60, .delay = 1 },
-                  v72 = { .version = 72, .count = { g8_max(72), 0, 0, 0, 0, 0 }, .fps = 60, .delay = 1 }, v72x = { .version = 72, .count = { g8_max(72) + 1, 0, 0, 0, 0, 0 }, .fps = 60, .delay = 1 };
+    const ob_fmt_t v67 = { .version = 67, .count = { 0, 67, 19, 44, 21, 22 }, .fps = 60, .delay = 1 }, v97 = { .version = 97, .count = { 0, 67, 19, 44, 21, 22 }, .fps = 60, .delay = 1 },
+                  v96 = { .version = 96, .count = { g8_max(96), 0, 0, 0, 0, 0 }, .fps = 60, .delay = 1 }, v96x = { .version = 96, .count = { g8_max(96) + 1, 0, 0, 0, 0, 0 }, .fps = 60, .delay = 1 };
     const ob_fmt_t full = { .version = 4, .count = { 0, 0, 12, 0, 0, 0 }, .fps = 60, .delay = 1 }, neg = { .version = 4, .count = { 0, 0, 0, 0, -1, 2 }, .fps = 60, .delay = 1 };
-    const ob_fmt_t big = { .version = 72, .count = { 0, 0, 205, 0, 0, 0 }, .fps = 60, .delay = 1 }, most = { .version = 72, .count = { 1, 0, 205, 0, 0, 0 }, .fps = 60, .delay = 1 };
+    const ob_fmt_t big = { .version = 96, .count = { 0, 0, 274, 0, 0, 0 }, .fps = 60, .delay = 1 }, most = { .version = 96, .count = { 0, 0, 273, 0, 1, 0 }, .fps = 60, .delay = 1 };
     const ob_fmt_t none = { .version = 1, .count = { 0, 0, 0, 0, 0, 0 }, .fps = 60, .delay = 1 }, half = { .version = 1, .count = { 0, 0, 0, 0, 0, 1 }, .fps = 60, .delay = 1 };
     CHECK(ob_fmt_encode(&f, cw, 16) == 0 && ob_fmt_encode(&f, cw, 15) < 0 && ob_fmt_encode(&f, cw, OB_FMT_BYTES_MAX + 1) < 0, "encode lengths");
     // ai: the clock: 0 (a still) to 240 pictures a second, a delay of 1 to 30
@@ -172,15 +175,15 @@ int main(int argc, char **argv) {
       g.fps = -1; CHECK(ob_fmt_encode(&g, cw, 16) < 0, "fps -1 refused");
       g.fps = 60; g.delay = OB_FMT_DELAY_MAX + 1; CHECK(ob_fmt_encode(&g, cw, 16) < 0, "delay %d refused", OB_FMT_DELAY_MAX + 1);
       g.delay = 0; CHECK(ob_fmt_encode(&g, cw, 16) < 0, "delay 0 refused"); }
-    CHECK(ob_fmt_encode(&v67, cw, 16) == 0 && ob_fmt_encode(&v3, cw, 16) < 0 && ob_fmt_encode(&v73, cw, 16) < 0, "encode version 67, refuse 73 and counts version 3 cannot hold");
-    CHECK(ob_fmt_encode(&v72, cw, 16) == 0 && ob_fmt_encode(&v72x, cw, 16) < 0, "%d 8-PSK 4/5 blocks at version 72, the last version, not %d", g8_max(72), g8_max(72) + 1);
+    CHECK(ob_fmt_encode(&v67, cw, 16) == 0 && ob_fmt_encode(&v3, cw, 16) < 0 && ob_fmt_encode(&v97, cw, 16) < 0, "encode version 67, refuse 97 and counts version 3 cannot hold");
+    CHECK(ob_fmt_encode(&v96, cw, 16) == 0 && ob_fmt_encode(&v96x, cw, 16) < 0, "%d 8-PSK 4/5 blocks at version 96, the last version, not %d", g8_max(96), g8_max(96) + 1);
     // ai: exact fills alone (units of 512 slots: 5, 6, 7, 8, 9, 12 a block, 20 a version): twelve 6/7 blocks pass version
-    // ai: 4's 80 units (84), 205 fall five short of version 72's 1,440, a count below 0 is none; 205 6/7 blocks and an
-    // ai: 8-PSK 4/5 fill version 72; no blocks and a lone 1/2 block fill nothing
+    // ai: 4's 80 units (84), 274 fall two short of version 96's 1,920, a count below 0 is none; 273 6/7 blocks and a 2/3
+    // ai: fill version 96; no blocks and a lone 1/2 block fill nothing
     CHECK(ob_fmt_encode(&full, cw, 16) < 0 && ob_fmt_encode(&big, cw, 16) < 0 && ob_fmt_encode(&neg, cw, 16) < 0, "encode counts that are no frame");
-    CHECK(ob_fmt_encode(&most, cw, 16) == 0 && ob_fmt_encode(&none, cw, 16) < 0 && ob_fmt_encode(&half, cw, 16) < 0, "205 6/7 blocks and an 8-PSK 4/5 at version 72; no blocks and a lone 1/2 block refused");
-    { const int g222[OB_TIERS] = { 0, 222, 0, 1, 0, 0 }, g223[OB_TIERS] = { 0, 223, 0, 0, 0, 0 }, g240[OB_TIERS] = { 0, 240, 0, 0, 0, 0 };
-      CHECK(ob_fmt_layout(67, g222) && !ob_fmt_layout(67, g223) && ob_fmt_layout(72, g240), "222 8-PSK 2/3 blocks and a 3/4 fill version 67, 223 alone (1,338 of 1,340 units) do not; 240 fill version 72"); }
+    CHECK(ob_fmt_encode(&most, cw, 16) == 0 && ob_fmt_encode(&none, cw, 16) < 0 && ob_fmt_encode(&half, cw, 16) < 0, "273 6/7 blocks and a 2/3 at version 96; no blocks and a lone 1/2 block refused");
+    { const int g222[OB_TIERS] = { 0, 222, 0, 1, 0, 0 }, g223[OB_TIERS] = { 0, 223, 0, 0, 0, 0 }, g320[OB_TIERS] = { 0, 320, 0, 0, 0, 0 };
+      CHECK(ob_fmt_layout(67, g222) && !ob_fmt_layout(67, g223) && ob_fmt_layout(96, g320), "222 8-PSK 2/3 blocks and a 3/4 fill version 67, 223 alone (1,338 of 1,340 units) do not; 320 fill version 96"); }
     { const int one[6][OB_TIERS] = { { 0, 0, 0, 1, 0, 1 }, { 0, 1, 2, 0, 0, 0 }, { 0, 2, 0, 1, 0, 0 }, { 1, 0, 1, 1, 0, 0 }, { 1, 1, 0, 0, 1, 0 }, { 4, 0, 0, 0, 0, 0 } };
       const int two[OB_TIERS] = { 0, 0, 0, 0, 1, 1 }, a[OB_TIERS] = { 0, 0, 2, 0, 0, 0 };
       int all = 1;
@@ -340,13 +343,13 @@ int main(int argc, char **argv) {
         ob_fmt_t g;
         CHECK(ob_fmt_decode(q, W, B, &g) < 0, "index %llu", (unsigned long long)PAST[k]);
       }
-      { const ob_fmt_t w = { .version = 72, .count = { g8_max(72), 0, 0, 0, 0, 0 }, .fps = 60, .delay = 1 };
-        raw_word(c, bits_of(OB_FMT_CONFIGS - 1, 60, 1), nroots, 0); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "the last index: version 72, %d 8-PSK 4/5 blocks", g8_max(72)); }
+      { const ob_fmt_t w = { .version = 96, .count = { g8_max(96), 0, 0, 0, 0, 0 }, .fps = 60, .delay = 1 };
+        raw_word(c, bits_of(OB_FMT_CONFIGS - 1, 60, 1), nroots, 0); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "the last index: version 96, %d 8-PSK 4/5 blocks", g8_max(96)); }
       { const ob_fmt_t w = { .version = 1, .count = { 0, 0, 0, 1, 0, 1 }, .fps = 0, .delay = 1 };
         raw_word(c, bits_of(0, 0, 1), nroots, 0); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "index 0: version 1, a 3/4 and a 1/2 block, a still"); }
       { const ob_fmt_t w = { .version = 4, .count = { 0, 0, 0, 1, 0, 6 }, .fps = 240, .delay = OB_FMT_DELAY_MAX };
         raw_word(c, bits_of((int64_t)ob_fmt_before(4), 240, OB_FMT_DELAY_MAX), nroots, 0); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "version 4's first layout (the layouts of versions 1 to 3 before it): a 3/4 and six 1/2 blocks, fps 240, the largest delay"); }
-      { const ob_fmt_t w = { .version = 72, .count = { g8_max(72), 0, 0, 0, 0, 0 }, .fps = 240, .delay = OB_FMT_DELAY_MAX };
+      { const ob_fmt_t w = { .version = 96, .count = { g8_max(96), 0, 0, 0, 0, 0 }, .fps = 240, .delay = OB_FMT_DELAY_MAX };
         raw_word(c, (uint64_t)OB_FMT_CONFIGS * OB_FMT_CLOCKS - 1, nroots, 0); soften(c, B, W, 0.4f, q); CHECK(read_word(q, W, B, &w) == 1, "the last word"); }
       // ai: another format's words (each word's codeword under the mask's complement): garbage to this reader, taken at
       // ai: about the garbage rate (2.2e-3; at most 5 of 1,000 random words)

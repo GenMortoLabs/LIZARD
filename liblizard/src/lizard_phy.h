@@ -40,8 +40,9 @@ enum { LIZARD_RATE = 6, LIZARD_TIER_845 = 0, LIZARD_TIER_823 = 0, LIZARD_TIER_34
 
 // ai: THE RINGS (64, 128 and 256 band cells a side since 2026-10-25; the 32 ring as well from 2026-09-27, the 96 in the
 // ai: 256's place until 2026-10-10). The dotted band holds LIZARD_RING[r] cells of 2 x 2 modules on a side, the border
-// ai: round it is 15 modules (a 12-module mark, a 3-module guard) and the corner clearance 15, so a side is S = 2 B + 30
-// ai: modules (158, 286, 542) and the picture spans 2 B (128, 256, 512). The ring only locates the symbol and syncs its
+// ai: round it is OB_MARGIN, 16 modules (eight cells: a 14-module mark and the band's clearance 16, the guard's 3 modules
+// ai: from depth 13; 15 before 2026-11-28, the mark 12), so a side is S = 2 B + 32 modules (160, 288, 544) and the picture
+// ai: spans 2 B (128, 256, 512). The ring only locates the symbol and syncs its
 // ai: grid, as 5G's sync block does; which picture is inside is the format word's to say (sub-channels, so n), and any
 // ai: ring may carry any picture: a caller names a ring by its span. With none named the ring is LIZARD_RING_DEFAULT,
 // ai: the 128, whatever the picture: no ring follows the version, even by default.
@@ -51,9 +52,9 @@ enum { LIZARD_RATE = 6, LIZARD_TIER_845 = 0, LIZARD_TIER_823 = 0, LIZARD_TIER_34
 // modules (lizard_encode, Lanczos-3), never shrunk. The decoder reads the picture on its own n-sample grid in module
 // coordinates, a step of 1 / scale modules, and never sees the painter's pixels.
 // ai: A span that divides n has scale == pxm and the resampling is an exact copy (which ones, below).
-// ai: The 64 ring's span (128) divides every picture size, so its pictures are exact copies; the 128 ring's (256)
-// ai: divides all but 384 and 1152; the 256 ring's (512) divides 512, 1024 and 1536 and resamples 384, 768, 1152 and
-// ai: 1280 (scale under 1 at 384: one pixel a module, the picture resampled up).
+// ai: The 64 ring's span (128) divides every picture size but 1600 and 1728, so its pictures are exact copies there; the
+// ai: 128 ring's (256) divides all but 384, 1152, 1600 and 1728; the 256 ring's (512) divides 512, 1024 and 1536 and
+// ai: resamples 384, 768, 1152, 1280, 1600 and 1728 (scale under 1 at 384: one pixel a module, the picture resampled up).
 enum { LIZARD_RINGS = 3, LIZARD_RING_DEFAULT = 1 };
 extern const int LIZARD_RING[LIZARD_RINGS];
 
@@ -81,7 +82,7 @@ enum { LIZARD_BITMAP = 3 };
 // LIZARD_SUB: the coefficients a sub-channel (644 slots: 640 data slots, 1.25 OB_FMT_UNITs, and its two pilots;
 // 320 coefficients and 636 data slots until 2026-11-27), the unit a format counts and
 // the soft values' moments are taken over (a block's slots run across sub-channels as they fall). LIZARD_STEP: the sub-channels a version steps by: a
-// format is a multiple of 16 sub-channels from 16 to 1152 and its word's version is subch / LIZARD_STEP, 1 to 72
+// format is a multiple of 16 sub-channels from 16 to 1536 and its word's version is subch / LIZARD_STEP, 1 to 96
 // (fmt.h OB_FMT_VERSION_MIN, OB_FMT_VERSION_MAX; OB_FMT_SLOTS a version's data slots).
 enum { LIZARD_SUB = 322, LIZARD_STEP = 16, LIZARD_STRIP = 64, LIZARD_TIERS = 6 };
 
@@ -197,11 +198,10 @@ int lizard_tiers_share(int subch, int share45, int share23, lizard_tier_t tier[L
 // those five by -6 to +6 that leaves `absorb` the rest in whole blocks: an exact fill. lizard_tiers_share is it with LIZARD_TIER_34, _23, _OUT and the 6/7 absorbing (its own
 // target unread).
 enum { LIZARD_SHARE_ONE = 1000 };   // ai: a whole frame's share, thousandths (the Band's hints in tenths of a percent: a step
-// ai: of 0.25% already reaches every count of every tier, one block at version 72 being 0.35% at the least)
-int lizard_tiers_target(int subch, const int share[OB_TIERS], int absorb, int whole, lizard_tier_t tier[LIZARD_TIERS]);
-// `whole` the shares' frame (1 to LIZARD_SHARE_ONE): each tier's target is share / whole of the slots.
-// A sender's own six shares, thousandths (2026-11-27, the Band's hints, typed in tenths of a percent; summing under
-// LIZARD_SHARE_ONE, read as shares of their sum, as if scaled to the whole):
+// ai: of 0.25% already reaches every count of every tier, one block at version 96 being 0.26% at the least)
+int lizard_tiers_target(int subch, const int share[OB_TIERS], int absorb, lizard_tier_t tier[LIZARD_TIERS]);
+// A sender's own six shares, thousandths of the whole frame (2026-11-27, the Band's hints, typed in tenths of a
+// percent; under the whole in all, the absorbing tier fills the rest; past it, the trim):
 // lizard_tiers_target with the 6/7 absorbing
 // where it has any share, else the largest share (the first of equals).
 int lizard_tiers_shares(int subch, const int share[OB_TIERS], lizard_tier_t tier[LIZARD_TIERS]);
@@ -213,7 +213,7 @@ int lizard_counts_for(int subch, int psk8, int count[OB_TIERS]);
 int lizard_counts_share(int subch, int share45, int share23, int count[OB_TIERS]);
 int lizard_counts_shares(int subch, const int share[OB_TIERS], int count[OB_TIERS]);
 // The most blocks any layout a word may state gives a frame of subch sub-channels (8-PSK 4/5 blocks alone, the smallest;
-// 288 at version 72): what a receiver's buffers hold.
+// 384 at version 96): what a receiver's buffers hold.
 int lizard_blocks_max_for(int subch);
 // ai: Where the camera's optical axis falls in the image the calling thread decodes next, image px (2026-10-17): where
 // ai: the lens model's centre is first taken (acquire.c lensm_axis) and where the final fit's search for it starts
@@ -262,9 +262,9 @@ int lizard_hand_over(const lizard_t *from, const lizard_t *to);
 // ai: A held registration let go of unfinished (a frame whose picture is not known).
 void lizard_release(const lizard_t *f);
 // The picture size a format takes (sim/ob.mjs N_FOR).
-// ai: LIZARD_PICTURES: the sizes the ladder takes, smallest first (sim/ob.mjs PICTURE_SIZES): 384 to 1536; LIZARD_N_MAX
+// ai: LIZARD_PICTURES: the sizes the ladder takes, smallest first (sim/ob.mjs PICTURE_SIZES): 384 to 1728; LIZARD_N_MAX
 // ai: the largest, the picture every receiver's buffers are sized to (any.h nmax, the C API's decoders, the wasm's).
-enum { LIZARD_NPICTURES = 7, LIZARD_N_MAX = 1536 };
+enum { LIZARD_NPICTURES = 9, LIZARD_N_MAX = 1728 };
 extern const int LIZARD_PICTURES[LIZARD_NPICTURES];
 int lizard_n_for(int subch);
 // The painter's whole pixels a module for picture n in a ring of span modules: ceil(n / span), so no module is split

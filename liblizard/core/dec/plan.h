@@ -8,6 +8,10 @@ namespace lizard::plan {
 // ai: The tree's version: what the host makes and reads of a variant (core/dec/build.cpp) against gen's index of it
 // ai: (setup/<variant>.json treeVersion, liblizard/gen/gen.mjs TREE_VERSION): raised in both places whenever what the
 // ai: host takes from gen changes, so an index of another version is refused before any of it is read.
+// ai: 34: the border on whole cells (2026-11-28): the rim and the marks' separator two modules, the marks 14, the border 16
+// ai: deep, a ring's side 2 B + 32 (the codec's: ringModules, the rings' plans and the marks' geometry from it).
+// ai: 33: versions to 96 again (2026-11-28): pictures 1600 and 1728 (pass 1's PACKED f32 form where float2's exchange
+// ai: passes a 32 KB device), TIER_BLOCKS 384 (version 96's 384 8-PSK 4/5 blocks), NA_N 385.
 // ai: 32: versions to 72 (2026-11-27): pictures to 1536 again (the ladder's seven), TIER_BLOCKS 288 (version 72's 288
 // ai: 8-PSK 4/5 blocks), NA_N 289; the 24-column codes' learned stops (STOPS, trained that evening).
 // ai: 31: the 24-column block and six tiers (2026-11-27): the block 376 B and its CRC (PAYLOAD, KNOWN 3,072, PW_WORDS,
@@ -43,7 +47,7 @@ namespace lizard::plan {
 // ai: 19: the word's index and the clock (RS(n, 6), five unknown bytes; record word 30 the clock, word 6 the word's
 // ai: last 32 bits), the pilots apart from the blocks (PILOT a frame's four readings, then its shift; EP a vec4 a
 // ai: sub-channel; L in data-slot order, dims.lStride 159 a sub-channel), the block's CRC-64/LIZARD (REC 96 words).
-constexpr int TREE_VERSION = 32;
+constexpr int TREE_VERSION = 34;
 
 // ai: The nets' files (the library's paths, gen's index naming each one's blob): the classifier installed and its
 // ai: int8 twin, the proposer in float and int8, each code's learned LDPC stop by its checks (the 6/7's 640, the
@@ -65,8 +69,7 @@ constexpr int WG_BYTES = 32768;
 constexpr int LEVELS = 5, COUNTERS = 16, RESULT = 32, SEL_WORDS = 4, TS_MAX = 80, TS_PLAIN = 2, RING_SLACK = 4;
 constexpr int B_CEIL = 32, CAP_MS = 400, TWIN_FRAMES = 2, TWIN_ROUNDS = 3, CAP = 256;
 constexpr double TAU = 0.02, TAU_TRACK = 0.15;
-// ai: the finder's
-constexpr double CENTRE[2] = {8, 6};
+// ai: the finder's (the marks' centres are the codec's, core/dec/build.cpp Finder::centres; {8, 6} by hand until 2026-11-28)
 constexpr int K = 4, CELL = 16, ORIENT = 8, BENDS = 2, VOTE_READS = 16, NEAR = 40, SUPPRESS = 10, PEAK_LIST = 512, STATIONS = 32, R2_N = 13;
 constexpr double SMIN = 0.35, RAY_LO = 0.45, RAY_HI = 2.2, RAY_SPREAD = 0.3;
 // ai: F7's (nodes.slang, refit.slang), the pyramid's block, the bank's keep and tile
@@ -78,6 +81,6 @@ constexpr int ARGS_PASS1 = 0, ARGS_REDUCE = 3, ARGS_PASS2 = 6, ARGS_SOFT = 9;
 // ai: the back half's: the rule stage's blocks a workgroup, the reference pilot's
 // ai: coefficient, a frame's pilot readings, the bits a block's payload and CRC fill (the k of the 3/4, 2/3 and 1/2
 // ai: codes), the CRC's powers' words, pass 1's columns a workgroup, the samples the anchors' erase takes round a square
-constexpr int TIER_BLOCKS = 288, PB_REF = 160, PILOT_READ = 4, KNOWN = 3072, PW_WORDS = 192, CPW = 4, ANCH_ERASE = 2;
+constexpr int TIER_BLOCKS = 384, PB_REF = 160, PILOT_READ = 4, KNOWN = 3072, PW_WORDS = 192, CPW = 4, ANCH_ERASE = 2;
 
 }  // namespace lizard::plan

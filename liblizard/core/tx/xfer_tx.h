@@ -93,9 +93,9 @@ class XferTx {
   // ai: after: the ids a carousel in hand gave are not given again).
   bool reseed(uint32_t seed);
   uint32_t seed() const { return seed_s_; }
-  // ai: The sender's name its session header's description carries (src/xfer.h XFER_K_SENDER: at most 52 bytes, cut at
-  // ai: a character's start; "" none), the header written again; the file's TOI unmoved (no part of it). Before the
-  // ai: first frame only (false after).
+  // ai: The sender's name its session header's description carries (src/xfer.h XFER_K_SENDER: at most 255 bytes and
+  // ai: 307 less the file's name, cut at a character's start, xfer_sender_cut; "" none), the header written again; the
+  // ai: file's TOI unmoved (no part of it). Before the first frame only (false after).
   bool setSender(const std::string& sender);
   XferTx(const XferTx&) = delete;
   XferTx& operator=(const XferTx&) = delete;

@@ -41,10 +41,17 @@ enum { CELL_DATA = 0, CELL_LIGHT = 1, CELL_DARK = 2, CELL_WORD = 8 };
 // degrees. Filled through, a mark shows the line and the core as one run, so it cannot be detected, and it lost half
 // the payload at 720 by pulling the side's parabola onto the wrong feature. Edge marks, a centre mark and a 1:1 clock
 // track were raced against this border on 2026-09-20 and 21 and lost (STATUS.md); they left the code on 2026-10-25.
-// OB_THIN_RESERVE: modules kept clear at each end of a side so the mark never meets a read cell, the mark plus 3 of
-// light (2 at least, or blur drags thin_levels' light reference dark): the band's B cells then run exactly beside the
-// picture's 2 B modules (lizard_phy.h LIZARD_RING).
-enum { OB_THIN_CORNER = 12, OB_THIN_RESERVE = OB_THIN_CORNER + 3 };
+// OB_THIN_RESERVE: modules kept clear at each end of a side so the mark never meets a read cell, the mark plus 2 of
+// light (2 at least, or blur drags thin_levels' light reference dark; with the mark's own separator inside it, the band
+// still begins 4 light modules past the core, as with the 12-module mark and 3 before 2026-11-28): the band's B cells
+// then run exactly beside the picture's 2 B modules (lizard_phy.h LIZARD_RING).
+// Since 2026-11-28 every module of the border is on whole cells (OB_CELL, 2 modules): the rim, the line, the gap and
+// the band one cell each, the corner mark 7 (its core 3, its separator 1), the border 8. The guard interval is not
+// modules but the picture's own wrap, resampled with it (LIZARD_CP 3 from depth 13), so the stretched picture's edge
+// need not fall on a cell (12 + 3 = 15 before: the rim, the mark's separator and the light past the band half cells).
+// OB_THIN_RIM: the light modules outside the line (1 until 2026-11-28); OB_MARK_SEP: the light ring between a mark's
+// core and the picture (1 until then).
+enum { OB_THIN_RIM = 2, OB_MARK_SEP = 2, OB_THIN_CORNER = 14, OB_THIN_RESERVE = OB_THIN_CORNER + 2 };
 // How many modules deep every band of the border is that is not the solid line: the light gap, the timing track
 // and the format ring, and the light ring inside a mark, which is the gap carried round it.
 //
@@ -81,17 +88,19 @@ enum { OB_THIN_CORNER = 12, OB_THIN_RESERVE = OB_THIN_CORNER + 3 };
 // Modules a cell of those bands runs ALONG the border. With OB_RING_DEEP it sets the cell's shape; the two are
 // equal so the cell is square.
 #define OB_CELL 2
-enum { OB_THIN_LINE = 2, OB_THIN_PITCH = 16,
-       OB_THIN_GAP = 1 + OB_THIN_LINE,                  // light, between the line and the track
+enum { OB_THIN_LINE = 2, OB_THIN_PITCH = 16,         // the line's thickness, from the rim: depths [OB_THIN_RIM, OB_THIN_GAP)
+       OB_THIN_GAP = OB_THIN_RIM + OB_THIN_LINE,        // light, between the line and the track
        OB_THIN_TRACK = OB_THIN_GAP + OB_RING_DEEP,
        OB_THIN_FMT = OB_THIN_TRACK,                     // ONE band: the track and the word share it, see below
        OB_THIN = OB_THIN_TRACK + OB_RING_DEEP };
 // Modules of guard interval between the picture and the rest of the border: the picture wrapped round its own edge
 // (lizard_phy.c paints it, layout.c marks those cells as the picture's), in the border's spare depths past OB_THIN.
 #define LIZARD_CP 3
-// The border's depth: the corner mark and the guard interval, which cannot share depths (a mark reaching past the
-// guard's inner line is a mark inside the picture, lizard_phy.c THE RULE). 15.
-enum { OB_MARGIN = OB_THIN_CORNER + LIZARD_CP };
+// The border's depth, where the picture begins: the band's reserve, 16, eight cells. The guard runs from 13, so it
+// takes the one module of each corner mark's separator at the mark's inner corner (depth 13 on both axes): the guard
+// wins there (the painter paints the picture's square from margin - LIZARD_CP, layout.c marks it the picture's), so no
+// mark reaches into the picture (lizard_phy.c THE RULE).
+enum { OB_MARGIN = OB_THIN_RESERVE };
 // Cell geometry along the border: the middle of cell i, and the first module of the Manchester PAIR that
 // module t falls in (a pair is two cells, one dark and one light by construction).
 #define OB_CELL_MID (OB_CELL / 2.0f)
@@ -120,8 +129,9 @@ enum { OB_MARGIN = OB_THIN_CORNER + LIZARD_CP };
 // has nothing to hold the picture straight between the corners. Measured the hard way: collapsing the two bands
 // into one moved this line from 3.5 to 2.5, which dropped the band out of the template, and an IDEAL image went
 // from 12 of 12 blocks to 0 with the finder still scoring a perfect quad.
-#define OB_NODE_LINE ((OB_THIN_TRACK + OB_RING_DEEP) / 2.0f)
+#define OB_NODE_LINE ((OB_THIN_RIM + OB_THIN_TRACK + 1) / 2.0f)   // ai: 4.5 (3.5 with the 1-module rim): the template's reach across line, gap and band kept
 // The middle of each band, as a depth to sample at.
+#define OB_LINE_MID (OB_THIN_RIM + OB_THIN_LINE / 2.0f)
 #define OB_GAP_MID (OB_THIN_GAP + OB_RING_DEEP / 2.0f)
 #define OB_TRACK_MID (OB_THIN_TRACK + OB_RING_DEEP / 2.0f)
 #define OB_FMT_MID (OB_THIN_FMT + OB_RING_DEEP / 2.0f)
@@ -129,7 +139,7 @@ int ob_thin_track(int side, int j);          // 1 where TRACK CELL j of side 0..
 int ob_thin_cells(int side, int reserve);    // cells of the band on a side of `side` modules, both kinds
 int ob_track_cells(int side, int reserve);   // of those, the timing track's
 
-// ai: The border round a picture: a square of w = h modules (2 B + 30 in ring B), OB_MARGIN deep, its corner marks
+// ai: The border round a picture: a square of w = h modules (2 B + 32 in ring B), OB_MARGIN deep, its corner marks
 // ai: OB_THIN_CORNER and the band reserve OB_THIN_RESERVE, which every reader takes from here.
 typedef struct {
   int w, h;

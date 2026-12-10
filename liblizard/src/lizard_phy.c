@@ -14,7 +14,7 @@ __attribute__((constructor(101), target("arch=x86-64"))) static void ob_need_v2(
 #endif
 
 // Everything a call writes, allocated once: a frame costs no malloc. Behind a pointer so a const lizard_t can use it.
-enum { SW_TILES = (LIZARD_N_MAX / 64) * (LIZARD_N_MAX / 64) };   // ai: the swing's tiles, 64 samples a side, at most (24 x 24 at 1536)
+enum { SW_TILES = (LIZARD_N_MAX / 64) * (LIZARD_N_MAX / 64) };   // ai: the swing's tiles, 64 samples a side, at most (27 x 27 at 1728)
 struct lizard_ws {
   float *tre, *tim;                 // the spectrum's upper half-plane: vblocks blocks of n rows (u) by bw columns (v). pos indexes it.
                                     // ai: tim inside tre's allocation (ws_init), freed with it
@@ -303,7 +303,7 @@ static void psk8_in(const lizard_t *f, const struct lizard_ws *w, int t, int fir
 #ifdef OB_NEON
 // ai: arm64: turned() on four coefficients p at once, the turned values returned and the spectrum left as it is: (u, v)
 // ai: out of the index by shifts (bw 64) and a division by n as SQDMULH by m = ceil(2^31 / n), floor(2 q m / 2^32):
-// ai: exact, as q m / 2^31 is q / n and less than q / 2^31 more (under 2^-16 for every block row q of 1536), and q / n
+// ai: exact, as q m / 2^31 is q / n and less than q / 2^31 more (under 2^-16 for every block row q of 1728), and q / n
 // ai: falls short of the next whole number by 1 / n at least (a float division and two conversions before); then
 // ai: turned()'s floats
 typedef struct { float32x4_t dx, dy, sc; int32x4_t n, half, low, turns, inv; } turn4_t;
@@ -622,7 +622,7 @@ int lizard_layout(lizard_t *f, const int count[OB_TIERS]) {
 static int init(lizard_t *f, int n, int subch, const int blocks[OB_TIERS], int span) {
   memset(f, 0, sizeof *f);
   f->fmt.fps = LIZARD_CLOCK_FPS; f->fmt.delay = 1;   // ai: the clock until lizard_clock states the sender's
-  // ai: n is a picture size of the ladder (LIZARD_PICTURES): 2^k, 3 x 2^k, 9 x 2^7 (1152) or 5 x 2^8 (1280), the
+  // ai: n is a picture size of the ladder (LIZARD_PICTURES): 2^k, 3 x 2^k, 9 x 2^7 (1152), 5 x 2^8 (1280), 25 x 2^6 (1600) or 27 x 2^6 (1728), the
   // ai: transform's sizes (fft.h), each a whole number of 64-column strips (the
   // ai: encoder's and the sampler's strips, x0 += LIZARD_STRIP) with vblocks * bw at most n / 2 (turn_pack writes rows
   // ai: v and n - v for v below it).
@@ -680,10 +680,11 @@ static int init(lizard_t *f, int n, int subch, const int blocks[OB_TIERS], int s
   // half the blocks at n = 1024. A wider border costs only camera pixels a sample, which is nothing until
   // resolution is short.
   //
-  // A mark and the guard interval cannot share depths. The guard is the picture wrapped outward, so the picture's
+  // A mark and the guard interval cannot share a module. The guard is the picture wrapped outward, so the picture's
   // rectangle really runs from margin - LIZARD_CP, and a mark reaching past that line is a mark inside the picture:
   // at margin 12 with a 12-module mark and a 3-module guard, each corner mark took a 3 x 3 bite out of the guard's
-  // corner. So the border is the mark's size PLUS the guard (layout.h OB_MARGIN).
+  // corner. So the guard keeps every module from margin - LIZARD_CP in: with the border on whole cells (layout.h
+  // OB_MARGIN, 2026-11-28) it reaches one module into each mark's separator, at the mark's inner corner, and takes it.
   f->margin = OB_MARGIN;
   int side = span + 2 * f->margin;
   f->px = side * f->pxm;
@@ -735,11 +736,10 @@ int lizard_tiers_for(int subch, int psk8, lizard_tier_t tier[LIZARD_TIERS]) { re
 int lizard_tiers_share(int subch, int share45, int share23, lizard_tier_t tier[LIZARD_TIERS]) {
   if (share45 < 0 || share23 < 0 || share45 + share23 > 999) return 0;
   const int TGT[OB_TIERS] = { share45, share23, 0, LIZARD_TIER_34, LIZARD_TIER_23, LIZARD_TIER_OUT };
-  return lizard_tiers_target(subch, TGT, OB_TIER_67, LIZARD_SHARE_ONE, tier);
+  return lizard_tiers_target(subch, TGT, OB_TIER_67, tier);
 }
-int lizard_tiers_target(int subch, const int share[OB_TIERS], int absorb, int whole, lizard_tier_t tier[LIZARD_TIERS]) {
+int lizard_tiers_target(int subch, const int share[OB_TIERS], int absorb, lizard_tier_t tier[LIZARD_TIERS]) {
   if (subch < LIZARD_STEP * OB_FMT_VERSION_MIN || subch % LIZARD_STEP || subch > LIZARD_STEP * OB_FMT_VERSION_MAX || absorb < 0 || absorb >= OB_TIERS) return 0;
-  if (whole < 1 || whole > LIZARD_SHARE_ONE) return 0;
   for (int q = 0; q < OB_TIERS; q++) if (share[q] < 0 || share[q] > LIZARD_SHARE_ONE) return 0;
   enum { M = 6, NM = OB_TIERS - 1 };
   int MOV[NM];
@@ -748,7 +748,7 @@ int lizard_tiers_target(int subch, const int share[OB_TIERS], int absorb, int wh
   int slots[OB_TIERS], cnt[OB_TIERS] = { 0 };
   for (int q = 0; q < OB_TIERS; q++) {
     slots[q] = lizard_block_slots(OB_TIER_RATE[q]);
-    if (q != absorb) cnt[q] = (int)((2LL * share[q] * all + (long long)whole * slots[q]) / (2LL * whole * slots[q]));
+    if (q != absorb) cnt[q] = (int)((2LL * share[q] * all + (long long)LIZARD_SHARE_ONE * slots[q]) / (2LL * LIZARD_SHARE_ONE * slots[q]));
   }
   // ai: targets that overrun the frame trimmed a block at a time, the 1/2 first, then the 2/3, the 3/4, the 6/7, the two
   // ai: 8-PSK (the absorbing tier skipped)
@@ -797,12 +797,11 @@ static int share_absorb(const int share[OB_TIERS]) {
   for (int q = 1; q < OB_TIERS; q++) if (share[q] > share[a]) a = q;
   return a;
 }
-// ai: shares summing under the whole read as their proportions (2026-11-27), so a partial plan scales up without its
-// ai: percents edited: each a share of their sum; at the whole or past it, of the whole (past it the trim)
+// ai: each share a share of the whole frame: under it in all, the absorbing tier fills the rest; past it, the trim (the
+// ai: senders start only on shares making the whole, the hints past or short of it while edited; read as their
+// ai: proportions under the whole from 2026-11-27 to 11-28)
 int lizard_tiers_shares(int subch, const int share[OB_TIERS], lizard_tier_t tier[LIZARD_TIERS]) {
-  long long sum = 0;
-  for (int q = 0; q < OB_TIERS; q++) sum += share[q];
-  return lizard_tiers_target(subch, share, share_absorb(share), sum > 0 && sum < LIZARD_SHARE_ONE ? (int)sum : LIZARD_SHARE_ONE, tier);
+  return lizard_tiers_target(subch, share, share_absorb(share), tier);
 }
 // ai: the smallest block's alone (the 8-PSK 4/5's), so no stated layout holds more blocks
 int lizard_blocks_max_for(int subch) {
@@ -1200,9 +1199,9 @@ static void unpack_turn(const lizard_t *f, int x0, const float *z0) {
 // ai: arm64 form reads it, so the blocks' transforms and all after them run in f32 as before. The mean moves DC alone,
 // ai: which nothing reads, and keeps a row's partial sums near the code's own spread, not n times its mean.
 // ai: F16_SCALE 2^-5: the samples are grey / 255, each within 1 of the mean, so a row's transform sums at most
-// ai: 1536 / 32 = 48 of fp16's 65,504 (and a value that small is still normal down to 2^-14 times 32 of grey);
+// ai: 1728 / 32 = 54 of fp16's 65,504 (and a value that small is still normal down to 2^-14 times 32 of grey);
 // ai: unpack_turn16 takes the 32 back (a power of two, exact). The blocks' fp16 spectrum is the picture's at F16_BLOCK
-// ai: 2^-6: a whole picture's transform sums at most 1536^2 / 64 = 36,864 (times the turn's 1/2: 18,432); spec16_to_f32
+// ai: 2^-6: a whole picture's transform sums at most 1728^2 / 64 = 46,656 (times the turn's 1/2: 23,328); spec16_to_f32
 // ai: takes the 64 back.
 #define F16_SCALE 0.03125f
 #define F16_BLOCK 0.015625f
@@ -1865,10 +1864,10 @@ int lizard_acquire_quad(const lizard_t *f, const uint8_t *img, int iw, int ih, f
 // ai: 144 sub-channels at 1024 (2.99). 1152 and 1280 (since 2026-10-29) split the step from 1024 to 1536: 576 to 720
 // ai: sub-channels (versions 36 to 45) and 736 to 880 (46 to 55) paint and read 0.56 and 0.69 of 1536's samples, the CPU painter and the C's sampler and transform
 // ai: the cheaper by that. 384 is the smallest: 256 held only versions 1 and 2, and left the list (2026-11-06); they and
-// ai: version 3 paint at 384. 1536 holds to version 80 (1,280 sub-channels), past the last version, 72 (1600 and 1728,
-// ai: 25 and 27 x 2^6, took versions 81 to 96 from 2026-11-26 to 11-27). A receiver reads n off the word's version
-// ai: through this.
-const int LIZARD_PICTURES[LIZARD_NPICTURES] = { 384, 512, 768, 1024, 1152, 1280, 1536 };
+// ai: version 3 paint at 384. 1536 holds versions 56 to 79; above it the smallest 5-smooth sizes that are whole 64-column
+// ai: strips, 1600 (25 x 2^6) for 80 to 86 and 1728 (27 x 2^6) for 87 to 96, the last version. A receiver reads n off the
+// ai: word's version through this.
+const int LIZARD_PICTURES[LIZARD_NPICTURES] = { 384, 512, 768, 1024, 1152, 1280, 1536, 1600, 1728 };
 int lizard_n_for(int subch) {
   const double r = sqrt(2.0 * LIZARD_SUB * subch / 3.14159265358979323846);
   for (int i = 0; i < LIZARD_NPICTURES; i++) if (LIZARD_PICTURES[i] >= 3 * r) return LIZARD_PICTURES[i];

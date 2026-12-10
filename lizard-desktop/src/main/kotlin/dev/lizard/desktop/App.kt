@@ -104,6 +104,8 @@ class App {
     // ai: the sender first (its presenter stopped while the window still shows its canvas), then the window hidden, then
     // ai: the receiver, whose close waits for its files' work (ReceiveState.close)
     fun close() { send.close(); runCatching { hide?.invoke() }; recv.close() }
+    // ai: Home's Exit (LizardWindow sets it): the window's close, the app closed and the application ended
+    var quit: (() -> Unit)? = null
 }
 
 // ai: The window: the screen shown, the keys while it is Send's or Receive's, full screen and its edge strip; the test
@@ -114,7 +116,7 @@ fun ApplicationScope.LizardWindow(app: App, sendTest: SenderTest?, recvTest: Rec
     val ws = rememberWindowState(width = 1280.dp, height = 800.dp)
     Window(onCloseRequest = { app.close(); exitApplication() }, state = ws, title = "LIZARD", icon = rememberVectorPainter(Icons.appIcon)) {
         // ai: the frame white before Compose's first frame (2026-10-07): AWT's default grey showed until Skia drew
-        remember { window.background = java.awt.Color.WHITE; window.contentPane.background = java.awt.Color.WHITE; whiten(window); app.frame = window; s.frame = window; app.full.attach(window, ws) }
+        remember { window.background = java.awt.Color.WHITE; window.contentPane.background = java.awt.Color.WHITE; whiten(window); app.frame = window; s.frame = window; app.full.attach(window, ws); app.quit = { app.close(); exitApplication() } }
         // ai: Keys wherever the focus is (the canvas takes none), as video players have them (2026-10-23; F11 and Escape
         // ai: before), Send's and Receive's (Receive's since 2026-11-13; Home takes none): F or F11 full screen and back,
         // ai: Escape out of it; Space or K Start and Stop, Send's (SendState.toggle) and Receive's

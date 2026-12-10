@@ -1,5 +1,20 @@
 package dev.lizard.ui
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.composed
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.ScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -99,8 +114,39 @@ fun LizardTheme(target: Dp, scrollbar: @Composable (ScrollState, Modifier) -> Un
                 credits: List<Credit> = emptyList(), browse: (String) -> Unit = {}, content: @Composable () -> Unit) {
     val inter = interFamily()
     val type = remember(inter) { lizardType(inter) }
+    val field = remember { FocusedField() }
     CompositionLocalProvider(LocalTarget provides target, LocalScrollbar provides scrollbar, LocalResizeIcon provides resizeIcon, LocalCredits provides credits,
-        LocalBrowse provides browse) {
-        MaterialTheme(colorScheme = LizardColours, typography = type, content = content)
+        LocalBrowse provides browse, LocalFocusedField provides field) {
+        MaterialTheme(colorScheme = LizardColours, typography = type) {
+            val focus = LocalFocusManager.current
+            // ai: a press outside the focused field (outsideDrops) drops its focus, seen before any part takes the press,
+            // ai: so a chip or a button pressed does as it did and the field lets go too (2026-11-28: "clicking outside
+            // ai: should remove the cursor from the inner box"); a press in it is the field's (the cursor moved)
+            Box(Modifier.fillMaxSize().pointerInput(field) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val b = field.bounds
+                    if (b != null && !b.contains(down.position)) focus.clearFocus()
+                }
+            }) { content() }
+        }
     }
+}
+
+// ai: the focused text field's bounds in the composition's root, a field marked with outsideDrops holding them while
+// ai: it is focused (owner: the one that holds them, so a field letting go after another took the focus clears nothing)
+internal class FocusedField { var bounds: Rect? = null; var owner: Any? = null }
+internal val LocalFocusedField = staticCompositionLocalOf { FocusedField() }
+
+// ai: a text field whose focus a press outside it drops (LizardTheme's root): its bounds held while it is focused
+fun Modifier.outsideDrops(): Modifier = composed {
+    val field = LocalFocusedField.current
+    val me = remember { Any() }
+    var at by remember { mutableStateOf<Rect?>(null) }
+    var focused by remember { mutableStateOf(false) }
+    onGloballyPositioned { c -> at = c.boundsInRoot(); if (focused) field.bounds = at }
+        .onFocusChanged { st ->
+            focused = st.isFocused
+            if (st.isFocused) { field.bounds = at; field.owner = me } else if (field.owner === me) { field.bounds = null; field.owner = null }
+        }
 }

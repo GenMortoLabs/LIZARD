@@ -11,6 +11,7 @@
 // ai:   cc -O2 -ffp-contract=off -msse4.1 -Isrc -o build/track_x86 test/track_check.c src/{...}.c -lm   (arm64: no -msse4.1)
 // ai:   build/track_scalar > build/track_ref.txt && build/track_x86 build/track_ref.txt
 #include "acquire.c"
+#include "lizard_phy.h"
 #include <stdio.h>
 uint32_t ob_debug_hash;
 static uint32_t rs = 5;
@@ -53,7 +54,7 @@ static void hyp_scores(const ob_layout_t *L, const float *s, int npts, const flo
 
 int main(int argc, char **argv) {
   static const int SIZE[4][2] = { { 1280, 960 }, { 1277, 957 }, { 1920, 1080 }, { 803, 1203 } };
-  static const int sides[3] = { 158, 286, 542 };
+  const int sides[3] = { 2 * LIZARD_RING[0] + 2 * OB_MARGIN, 2 * LIZARD_RING[1] + 2 * OB_MARGIN, 2 * LIZARD_RING[2] + 2 * OB_MARGIN };   // ai: the rings' sides (158, 286, 542 by hand until 2026-11-28)
   for (int t = 0; t < 24; t++) {
     const int iw = SIZE[t % 4][0], ih = SIZE[t % 4][1];
     uint8_t *px = malloc((size_t)iw * ih), *tmp = malloc((size_t)iw * ih);

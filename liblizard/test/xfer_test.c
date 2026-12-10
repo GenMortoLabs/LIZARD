@@ -141,8 +141,9 @@ static void ids(void) {
         "the source block size by length");
   CHECK(XFER_K_COMPRESSION == -1 && XFER_K_LOG2 == 3 && XFER_K_LENGTH == 4 &&
         XFER_K_ROOT == 5 && XFER_K_NAME == 6 && XFER_DESC_MAX == 364 && XFER_COMP_ZSTD == 1 &&
-        XFER_K_SENDER == -2 && XFER_SENDER_MAX == 52 && XFER_DESC_LONGEST == 364 && XFER_NAME_MAX == 255 && XFER_EXT_MAX == 32,
-        "the description's CBOR keys, its 364 bytes, its longest 364 (a 255-byte name and a 52-byte sender)");
+        XFER_K_SENDER == -2 && XFER_SENDER_MAX == 255 && XFER_NAMES_MAX == 307 && XFER_DESC_LONGEST == 364 && XFER_NAME_MAX == 255 &&
+        XFER_EXT_MAX == 32,
+        "the description's CBOR keys, its 364 bytes, its longest 364 (the two names 307 bytes together)");
   CHECK(XFER_ID_BYTES == 12 && XFER_ID_BARE_BYTES == 5 && XFER_ID_TOI == 5 && XFER_TOI_BYTES == 6 && XFER_ID_SPARE == 11 && XFER_TOI_BITS == 48,
         "the id: 40 bits bare, then the 48-bit TOI and a reserved byte");
   {
@@ -417,14 +418,22 @@ static void description(void) {
     uint8_t p[XFER_PAYLOAD];
     memset(nm, 'n', 255); nm[255] = 0;
     desc_of(bad, (1ull << 39) + 1, nm, XFER_COMP_ZSTD, &h[3]);
-    h[3].sender_len = XFER_SENDER_MAX; memset(h[3].sender, 's', XFER_SENDER_MAX);
+    h[3].sender_len = XFER_NAMES_MAX - XFER_NAME_MAX; memset(h[3].sender, 's', XFER_SENDER_MAX);
     const int dl = xfer_desc_write(&h[3], bad);
     CHECK(dl == XFER_DESC_LONGEST && dl == XFER_PAYLOAD && !xfer_session_write(p, bad, (size_t)dl), "description: the longest, %d bytes (a 52-byte sender), fits the session header", dl);
-    h[3].sender_len = 0;
+    h[3].sender_len++;
+    CHECK(xfer_desc_write(&h[3], bad) < 0, "description: a 255-byte name and a 53-byte sender not written");
+    h[3].name_len = XFER_NAMES_MAX - XFER_SENDER_MAX; h[3].sender_len = XFER_SENDER_MAX;
+    const int ds = xfer_desc_write(&h[3], bad);
+    CHECK(ds == XFER_DESC_LONGEST && !xfer_session_write(p, bad, (size_t)ds), "description: a 52-byte name and a 255-byte sender, %d bytes, fit the session header", ds);
+    h[3].name_len++;
+    CHECK(xfer_desc_write(&h[3], bad) < 0, "description: a 53-byte name and a 255-byte sender not written");
+    h[3].name_len = XFER_NAME_MAX; h[3].sender_len = 0;
     h[3].compression = 2; CHECK(xfer_desc_write(&h[3], bad) < 0, "description: a compression this build does not know not written");
   }
   // ai: the sender's name (-2, elective): written after -1 and read back, no part of the TOI wherever it lies in the
-  // ai: map; past 52 bytes or not a text string refused; cut at a character's start (xfer_sender_cut)
+  // ai: map; past 255 bytes or not a text string refused, any to 255 read in a map that fits; cut to the names' room at a
+  // ai: character's start (xfer_sender_cut)
   {
     xfer_header_t s = h[1], r;
     xfer_toi_t ts = 0, t0 = 0;
@@ -442,19 +451,36 @@ static void description(void) {
     memmove(kv + 1, kv, sizeof kv[0] * (size_t)(np - 1)); kv[0] = sp;   // ai: the sender's pair first, as a sender out of order would write it
     size_t en = tb_map(bad, kv, np);
     CHECK(!xfer_desc_read(bad, en, 0, &r, &ts) && ts == t0 && xfer_toi_of(bad, en) == t0, "sender: first in the map, the TOI the same");
-    char lon[60];
+    char lon[300];
     memset(lon, 'x', sizeof lon);
     np = tb_pairs(kv, &s, 0);
-    kv[np - 1].s = (const uint8_t *)lon; kv[np - 1].sl = 53;
+    kv[np - 1].s = (const uint8_t *)lon; kv[np - 1].sl = XFER_SENDER_MAX;
     en = tb_map(bad, kv, np);
-    CHECK(xfer_desc_read(bad, en, 0, &r, NULL) < 0, "sender: 53 bytes refused");
+    CHECK(en <= XFER_DESC_MAX && !xfer_desc_read(bad, en, 0, &r, NULL) && r.sender_len == XFER_SENDER_MAX && !memcmp(r.sender, lon, XFER_SENDER_MAX),
+          "sender: 255 bytes read (%d bytes in all)", (int)en);
+    kv[np - 1].sl = XFER_SENDER_MAX + 1;
+    en = tb_map(bad, kv, np);
+    CHECK(xfer_desc_read(bad, en, 0, &r, NULL) < 0, "sender: 256 bytes refused");
+    {
+      // ai: a reader takes past the writers' room what fits: a 255-byte name and a 59-byte sender's on a small file
+      xfer_header_t q = h[0];   // ai: 10,240 bytes: its length a three-byte head
+      q.name_len = XFER_NAME_MAX; memset(q.name, 'n', XFER_NAME_MAX); q.compression = 0;
+      q.sender_len = XFER_NAMES_MAX - XFER_NAME_MAX + 7; memset(q.sender, 's', q.sender_len);
+      np = tb_pairs(kv, &q, 0);
+      en = tb_map(bad, kv, np);
+      CHECK(q.length < (1ull << 16) && en <= XFER_DESC_MAX && !xfer_desc_read(bad, en, 0, &r, NULL) && r.sender_len == q.sender_len &&
+            xfer_desc_write(&q, w) < 0, "sender: a map past the writers' room that fits read (%d bytes), not written", (int)en);
+    }
     memcpy(bad, w0, (size_t)n0); bad[0]++; bad[n0] = 0x21; bad[n0 + 1] = 0xf5;
     CHECK(xfer_desc_read(bad, (size_t)n0 + 2, 0, &r, NULL) < 0, "sender: not a text string refused");
-    uint8_t in[80], out[XFER_SENDER_MAX];
+    uint8_t in[300], out[XFER_SENDER_MAX];
     memset(in, 'a', sizeof in);
-    CHECK(xfer_sender_cut(in, 40, out) == 40 && xfer_sender_cut(in, 80, out) == 52 && !memcmp(out, in, 52), "sender: 40 bytes kept, 80 cut to 52");
+    CHECK(xfer_sender_cut(in, 40, 255, out) == 40 && xfer_sender_cut(in, 80, 255, out) == 52 && !memcmp(out, in, 52),
+          "sender: beside a 255-byte name 40 bytes kept, 80 cut to 52");
+    CHECK(xfer_sender_cut(in, 300, 0, out) == 255 && xfer_sender_cut(in, 300, 52, out) == 255 && xfer_sender_cut(in, 300, 100, out) == 207 &&
+          xfer_sender_cut(in, 300, 53, out) == 254 && !memcmp(out, in, 254), "sender: the names' room, 255 at most (0, 52, 53 and 100-byte names)");
     for (int k = 0; k < 20; k++) memcpy(in + 3 * k, "\xe2\x82\xac", 3);   // ai: 20 euro signs, 60 bytes
-    CHECK(xfer_sender_cut(in, 60, out) == 51 && !memcmp(out, in, 51), "sender: cut at a character's start, 51 bytes");
+    CHECK(xfer_sender_cut(in, 60, 255, out) == 51 && !memcmp(out, in, 51), "sender: cut at a character's start, 51 bytes");
   }
   // ai: a name past 255 bytes cut in its stem, its extension kept (xfer_name_cut)
   {

@@ -1255,7 +1255,13 @@ struct Finder {
   // ai: the later passes: over PASS_EXT0 and PASS_EXT1 modules of the corner's (at most the run),
   // ai: then the whole run, each at PASS_REACH
   static constexpr double PASS_REACH = 1.5, PASS_EXT0 = 36, PASS_EXT1 = 108, RULER_DEPTH0 = 2.5, RULER_DEPTH1 = 6.5;
-  static constexpr int ALONG0_LO = 4, ALONG0_HI = 15, ALONG1_LO = 13, ALONG1_HI = 25;
+  // ai: the border's places the finder reads, from the codec's layout (layout.h; by hand until 2026-11-28, each formula
+  // ai: the old value on the old border): pass 0's stations past the line's turn to the band's reserve (4 to 15 then),
+  // ai: or past the mark, twelve on (13 to 25); the ring's centre depth (2); band cell k's middle along from a corner,
+  // ai: BAND0 + 2 k (16); a side's run from just past the mark (13); the trace along the line's inner edge (depth 3) from
+  // ai: band cell 0 (16); a side's points shallower than the band's end (7)
+  static constexpr int ALONG0_LO = OB_THIN_GAP + 1, ALONG0_HI = OB_THIN_RESERVE, ALONG1_LO = OB_THIN_CORNER + 1, ALONG1_HI = OB_THIN_CORNER + 13;
+  static constexpr double LINE_MID = OB_LINE_MID, BAND0 = OB_THIN_RESERVE + OB_CELL / 2.0, RUN0 = OB_THIN_CORNER + 1, TRACE_DEPTH = OB_THIN_GAP, BAND_END = OB_THIN;
   const int RING_COUNT = LIZARD_RINGS, HYP = plan::K * plan::ORIENT * LIZARD_RINGS * plan::BENDS, GROUP = 256 / plan::K;
   const double REACH_MAX = std::max(REACH0, PASS_REACH);
   const double RULER_STEP0 = 0.5 / (16 + 2 * RULER_CELLS0), RULER_STEP0C = RULER_COARSE * RULER_STEP0;
@@ -1266,7 +1272,16 @@ struct Finder {
   const int FIT_ROWS = 16 + 4 * plan::STATIONS;
 
   using Defs = std::vector<std::pair<std::string, std::string>>;
-  Defs centres() const { return {{"CENTRE0", lit(plan::CENTRE[0])}, {"CENTRE1", lit(plan::CENTRE[1])}}; }
+  // ai: the marks' centres, in modules from the corner: the core's and the merged square's (the codec's ob_mark_geom)
+  static std::array<double, 2> markCentres() {
+    ob_layout_t L;
+    if (ob_layout_init(&L, 2 * LIZARD_RING[0] + 2 * OB_MARGIN)) throw std::runtime_error("the codec made no layout");
+    float mg[64] = {};
+    ob_mark_geom(&L, mg);
+    ob_layout_free(&L);
+    return {mg[4], mg[5]};
+  }
+  Defs centres() const { const auto c = markCentres(); return {{"CENTRE0", lit(c[0])}, {"CENTRE1", lit(c[1])}}; }
   static Defs zeros(std::initializer_list<int> shapes) {
     Defs d;
     for (int n : shapes) {
@@ -1299,12 +1314,15 @@ struct Finder {
               {"PROF_LEN", js(2 * std::round(4 * REACH_MAX) + 2 * PROFILE + 1)}, {"RULER_LOG_LO", lit(std::log(RULER_LO))},
               {"FIT_RULER_CELL", lit(FIT_RULER / 4)}, {"RULER_DEPTH0", lit(RULER_DEPTH0)},
               {"RULER_DEPTH_STEP", lit((RULER_DEPTH1 - RULER_DEPTH0) / (RULER_NDEP - 1))}, {"PASS0_EXT", lit(PASS_EXT0)}, {"PASS0_REACH", lit(PASS_REACH)},
-              {"PASS1_EXT", lit(PASS_EXT1)}, {"PASS1_REACH", lit(PASS_REACH)}, {"PASS2_REACH", lit(PASS_REACH)}};
+              {"PASS1_EXT", lit(PASS_EXT1)}, {"PASS1_REACH", lit(PASS_REACH)}, {"PASS2_REACH", lit(PASS_REACH)},
+              {"LINE_MID", lit(LINE_MID)}, {"BAND0", lit(BAND0)}, {"RUN0", lit(RUN0)}, {"BAND_SKIP", lit(2.0 * OB_THIN_RESERVE)}};
     return {"complete.slang", d};
   }
-  Recipe trace() const { return {"trace.slang", {{"K", defU(plan::K)}, {"TR_L", defU(TR_L)}, {"TR_MAX", defU(TR_MAX)}, {"TR_STEP", defU(TR_STEP)}}}; }
+  Recipe trace() const { return {"trace.slang", {{"K", defU(plan::K)}, {"TR_L", defU(TR_L)}, {"TR_MAX", defU(TR_MAX)}, {"TR_STEP", defU(TR_STEP)},
+                                                  {"BAND0", lit(BAND0)}, {"TRACE_DEPTH", lit(TRACE_DEPTH)}}}; }
   Recipe score() const {
-    Defs d = {{"HYP", defU(HYP)}, {"K", defU(plan::K)}, {"NEAR", defU(plan::NEAR)}, {"ORIENT", defU(plan::ORIENT)}, {"RING_COUNT", defU(RING_COUNT)}};
+    Defs d = {{"HYP", defU(HYP)}, {"K", defU(plan::K)}, {"NEAR", defU(plan::NEAR)}, {"ORIENT", defU(plan::ORIENT)}, {"RING_COUNT", defU(RING_COUNT)},
+              {"BAND_END", lit(BAND_END)}};
     for (auto& z : zeros({9})) d.push_back(z);
     return {"score.slang", d};
   }
@@ -1650,8 +1668,8 @@ json backHalf(Tree& t, int B, const std::string& precision, const std::vector<Di
   constexpr int ANCH_ROWS = plan::ANCH_SIDE + 4, ANCH_P1_BYTES = 8 * 4 * ANCH_ROWS + 4 * (plan::ANCH_SIDE + 2) + 2 * 4 * plan::ANCH_SIDE + 4 * 4;
   std::vector<const Disc*> sizes(static_cast<size_t>(SLOTS), nullptr);
   // ai: pass 1's exchange two N-entry buffers of a complex value each: half2 in f16, float2 in f32, or (packed) two halves
-  // ai: a word where the f32 form's would pass the device's workgroup memory (1728's 35,036 B in f32 against 32 KB; no
-  // ai: picture of today's ladder, 1536 at most since 2026-11-27, needs it on a 32 KB device)
+  // ai: a word where the f32 form's would pass the device's workgroup memory (1728's 35,036 B and 1600's 32,476 in f32
+  // ai: against 32 KB)
   std::vector<int> packed(static_cast<size_t>(SLOTS), 0);
   for (size_t s = 0; s < discs.size() && s < sizes.size(); s++) {
     const int n = discs[s].n, rest = 16 * (n / 8) + 16 * (n / 8 + 1) + ANCH_P1_BYTES;

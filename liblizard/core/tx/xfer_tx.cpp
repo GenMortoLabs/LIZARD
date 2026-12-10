@@ -369,7 +369,7 @@ void XferTx::makeAll() {
 
 bool XferTx::setSender(const std::string& sender) {
   if (frame_) return false;
-  hdr_.sender_len = static_cast<uint8_t>(xfer_sender_cut(reinterpret_cast<const uint8_t*>(sender.data()), sender.size(), hdr_.sender));
+  hdr_.sender_len = static_cast<uint8_t>(xfer_sender_cut(reinterpret_cast<const uint8_t*>(sender.data()), sender.size(), hdr_.name_len, hdr_.sender));
   if (headed_) writeHeader();
   return true;
 }

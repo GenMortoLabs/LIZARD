@@ -8,7 +8,7 @@
 // only line with its profile there; past it the band 4 modules in has the same profile and takes the stations from a
 // first direction a few degrees off), or ALONG1 where the frame cuts that stretch, decided from the stations' places
 // before any is read; the later passes about the fitted line. The ruler (SPEC 4.6, 4.7): from a corner the band's cells
-// lie at modules 15 + 2k, whichever end the side is read from, and its track cells are a hash of the side. Along the
+// lie at modules OB_THIN_RESERVE + 2k (16 + 2k), whichever end the side is read from, and its track cells are a hash of the side. Along the
 // traced side the 1D projective map t = s d / (1 + s d / D) (d modules from the mark's centre, s px a module there, D
 // the distance to the vanishing point; 0 parallel): s and the reading's offset along by the correlation of the cells'
 // values with the track over its 8 readings (side 0 to 3, from its start or its end), first over RULER_CELLS0 cells at
@@ -20,14 +20,15 @@
 // with four are held by their marks and lines (a ruler there only added its own scale error under strong perspective,
 // 2026-11-13). The quad is one model fitted to every measurement: the inverse homography G, image to modules (8
 // parameters, G33 1), by weighted linear least squares over each traced ring's line (its stations' fit, at its ends:
-// the ring's centre 2 modules in from its side), each found mark's centre (c modules in from its corner) and each ruled
-// side's band cells (cell k at 16 + 2k along from its corner). The corners measured stay as the classifier placed them,
+// the ring's centre LINE_MID modules in from its side), each found mark's centre (c modules in from its corner) and each
+// ruled side's band cells (cell k at BAND0 + 2k along from its corner). The corners measured stay as the classifier placed them,
 // the missing ones are the model's (the model's own estimate at a found corner read fewer blocks than the classifier's
 // place there, 2026-11-13). A system that leaves a direction free (its least pivot under FIT_PIVOT of its largest
 // diagonal: no ruler where the far side needs one) completes nothing; a completed quad is kept when convex, and SCORE
 // judges it as every quad. A quad the same as one before it in its frame is left: that one is completed. Defines
 // (core/dec/build.cpp Finder): LANES (2 STATIONS, int), ALONG0_HI, ALONG0_LO, ALONG1_HI, ALONG1_LO, FIT_LINE, FIT_MARK, FIT_PIVOT,
-// FIT_ROWS, FIT_RULER_CELL, K, NCC_MIN, PROFILE, PROF_LEN, REACH0, RULER_CELLS0, RULER_DEPTH0, RULER_DEPTH_STEP,
+// FIT_ROWS, FIT_RULER_CELL, K, NCC_MIN, PROFILE, PROF_LEN, REACH0, RULER_CELLS0, RULER_DEPTH0, RULER_DEPTH_STEP, LINE_MID, BAND0,
+// RUN0, BAND_SKIP (the layout's places: core/dec/build.cpp Finder),
 // RULER_DMAX, RULER_HI, RULER_LOG_LO, RULER_N0, RULER_N1, RULER_ND, RULER_NDEP, RULER_NP, RULER_STEP0, RULER_STEP0C,
 // RULER_STEP1, STATIONS; the later passes' PASS0_EXT, PASS1_EXT (modules of the corner's) and PASS0_REACH, PASS1_REACH,
 // PASS2_REACH (Finder's PASS_*).
@@ -225,7 +226,7 @@ void job(uint k, float2 P0, float2 g0, float2 g1, float2 nref, float u0, float u
   uint on = 0u;
   for (uint i = 0u; i < 8u; i++) {
     float t = (float(ALONG0_LO) - c + float(ALONG0_HI - ALONG0_LO) * (float(i) + 0.5) / 8.0) * u0;
-    float2 X = P0 + t * g0 + (c - 2.0) * u0 * n;
+    float2 X = P0 + t * g0 + (c - LINE_MID) * u0 * n;
     on += (onFrame(f, X + 3.0 * u0 * n) && onFrame(f, X - 4.0 * u0 * n)) ? 1u : 0u;
   }
   JD[k] = (on < 4u) ? 1u : 0u;
@@ -420,8 +421,8 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
     float c = jc.w;
     float2 n0 = float2(-ja.w, ja.z);
     if (dot(n0, jb.zw) < 0.0) { n0 = -n0; }
-    float t0 = (13.0 - c) * u0;
-    float t1 = L - (13.0 - c) * um;
+    float t0 = (RUN0 - c) * u0;
+    float t1 = L - (RUN0 - c) * um;
     bool span = t1 > t0 + 8.0 * u0;
     float a0 = past ? float(ALONG1_LO) : float(ALONG0_LO);
     float a1 = past ? float(ALONG1_HI) : float(ALONG0_HI);
@@ -433,7 +434,7 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
       if (span) {
         float t = (a0 - c + (a1 - a0) * (float(j) + 0.5) / float(STATIONS)) * u0;
         float uu = lerp(u0, um, max(t, 0.0) / L);
-        hit = ringAt(f, P0 + t * dd + (c - 2.0) * uu * n, n, uu, REACH0);
+        hit = ringAt(f, P0 + t * dd + (c - LINE_MID) * uu * n, n, uu, REACH0);
       }
       st[li] = float4(hit.xy, hit.z, 0.0);
       GroupMemoryBarrierWithGroupSync();
@@ -518,7 +519,7 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
     float c = rc.x;
     float S = rc.y;
     float step = rc.z;
-    uint B = f2u((S - 30.0) * 0.5);
+    uint B = f2u((S - BAND_SKIP) * 0.5);
     uint l = levelFor(w);
     // the band's depth: the darkest of RULER_NDEP rows across the line, each averaged over the first 64 cells' run
     if (on && j < RULER_NDEP) {
@@ -526,7 +527,7 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
       float acc = 0.0;
       float cnt = 0.0;
       for (uint i = 0u; i < 64u; i++) {
-        float t = w * (16.0 + 2.0 * float(i) - c);
+        float t = w * (BAND0 + 2.0 * float(i) - c);
         float fall = (D == 0.0) ? 1.0 : 1.0 - t / D;
         float2 p = Ra + t * d + o * w * fall * ni;
         if (fall > 0.2 && onFrame(f, p)) { acc += look(l, f, p); cnt += 1.0; }
@@ -586,7 +587,7 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
       float4 sxy = float4(0.0);
       float4 sy = float4(0.0);
       for (uint k = 0u; k < RULER_CELLS0; k++) {
-        float t = tOf(s, 16.0 + 2.0 * float(k) + delta - c, D);
+        float t = tOf(s, BAND0 + 2.0 * float(k) + delta - c, D);
         if (t < 0.0) { continue; }
         float g = bandAt(h, t, step);
         if (g < 0.0) { continue; }
@@ -634,7 +635,7 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
       for (uint k = 0u; k < B; k++) {
         bool2 cl = cellOf(k, B, sdb, revb);
         if (!cl.x) { continue; }
-        float t = tOf(s, 16.0 + 2.0 * float(k) + delta - c, D);
+        float t = tOf(s, BAND0 + 2.0 * float(k) + delta - c, D);
         if (t < 0.0) { continue; }
         float g = bandAt(h, t, step);
         if (g < 0.0) { continue; }
@@ -689,16 +690,16 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
     float4 rt = RT[hh];
     bool none = true;
     if (jj != 4u && rt.x > 0.0) {
-      uint B = f2u((S - 30.0) * 0.5);
+      uint B = f2u((S - BAND_SKIP) * 0.5);
       uint stepR = max(1u, (B + (STATIONS - 1u)) / STATIONS);
       uint kk = (li % STATIONS) * stepR;
       if (kk < B) {
-        float t = tOf(rt.y, 16.0 + 2.0 * float(kk) + rt.z - c, rt.w);
+        float t = tOf(rt.y, BAND0 + 2.0 * float(kk) + rt.z - c, rt.w);
         if (t >= 0.0 && bandAt(hh, t, RC[hh].z) >= 0.0) {
           float2 O1 = outerMod(src[jj], S);
           float2 O2 = outerMod(far[jj], S);
           float2 X = RA[hh].xy + t * RA[hh].zw;
-          float2 U = O1 + (16.0 + 2.0 * float(kk)) * (O2 - O1) / S + 2.0 * inMod(O1, O2);
+          float2 U = O1 + (BAND0 + 2.0 * float(kk)) * (O2 - O1) / S + LINE_MID * inMod(O1, O2);
           rowPoint(16u + 2u * li, (X - ci) / si, (U - hs) / hs, FIT_RULER_CELL * rt.x * float(stepR));
           none = false;
         }

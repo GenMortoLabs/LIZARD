@@ -29,8 +29,8 @@ internal object LibNative {
     @JvmStatic external fun untarEntry(h: Long, out: LongArray): String
 }
 
-// ai: The format's numbers (lizard.h, read from the C once): a size (a version) is 1 to 72 of 16 sub-channels each
-// ai: (16 to 1,152 sub-channels), the senders' size unless one is chosen 30 (480 sub-channels); a block carries 364 bytes; the rings are
+// ai: The format's numbers (lizard.h, read from the C once): a size (a version) is 1 to 96 of 16 sub-channels each
+// ai: (16 to 1,536 sub-channels), the senders' size unless one is chosen 30 (480 sub-channels); a block carries 364 bytes; the rings are
 // ai: indices into RINGS (their cells a side: 64, 128, 256), RING_DEFAULT the senders' (the 128); QUIET the margin the
 // ai: codec paints round a symbol, modules; span(r) the picture's modules a side (2 x the ring's cells), modules(r) the
 // ai: symbol's (the span and the border), its margin not counted.

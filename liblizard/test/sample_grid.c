@@ -46,9 +46,9 @@ static float lin_model(const uint8_t *px, int w, int h, float x, float y) {
 #endif
 
 int main(void) {
-  const int iw = 1280, ih = 960, sides[3] = { 158, 286, 542 };
+  const int iw = 1280, ih = 960, sides[3] = { 2 * LIZARD_RING[0] + 2 * OB_MARGIN, 2 * LIZARD_RING[1] + 2 * OB_MARGIN, 2 * LIZARD_RING[2] + 2 * OB_MARGIN };   // ai: the rings' sides (158, 286, 542 by hand until 2026-11-28)
   uint8_t *px = malloc((size_t)iw * ih);
-  float *a = malloc((size_t)1536 * LIZARD_STRIP * sizeof(float)), *b = malloc((size_t)1536 * LIZARD_STRIP * sizeof(float));
+  float *a = malloc((size_t)LIZARD_N_MAX * LIZARD_STRIP * sizeof(float)), *b = malloc((size_t)LIZARD_N_MAX * LIZARD_STRIP * sizeof(float));
   double dmax[2] = { 0, 0 }, dsum = 0;   // ai: the strips', the mean grid's
   long npts = 0, nout = 0;
 #if defined(OB_NEON) || defined(OB_X86)
@@ -56,7 +56,7 @@ int main(void) {
 #endif
 #ifdef OB_V3_ON
   // ai: x86-64-v3's sampler (sample_grid_lin_v3) against the v2 form, bit for bit, where the processor has the level
-  float *c = malloc((size_t)1536 * LIZARD_STRIP * sizeof(float));
+  float *c = malloc((size_t)LIZARD_N_MAX * LIZARD_STRIP * sizeof(float));
   long v3diff = 0, v3pts = 0;
   const int v3 = ob_v3();
 #endif

@@ -810,16 +810,18 @@ struct XferRxCore::Rx {
     root->forget(rootHex);
   }
 
-  // ai: XferReceiver.progress: the file in focus's progress as before several (its fields), every file's line (files,
-  // ai: in the order their transfers opened), the descriptions', and done once every file held is
+  // ai: XferReceiver.progress: the file in focus's progress (its fields, done among them: the file in focus in), every
+  // ai: file's line (files, in the order their transfers opened) and the descriptions'. Done was every file held's from
+  // ai: 2026-11-19 (several files a send) to 11-28: with one file a send (the set sender archived 11-21), a file seen
+  // ai: in part before the sender moved on (its tar made again: another root) held the receive from ever being done,
+  // ai: the file in focus in at 100%, untaken, the camera on (research/build/stuck-100-2026-11-28/README.md, its second
+  // ai: part); such a file stays parked, Unfinished, its folder resumed at its next header
   void progress(XferProgress& p, bool perSb) const {
     p = XferProgress{};
     p.error = root->error;
     if (focus) focus->progress(p, perSb);
     p.refused = refused; p.forwarded = forwarded; p.held = uint32_t(held.size());
     p.live = sinceOwn < LIVE_BLOCKS && focus;
-    p.done = false; p.doneAt = 0;
-    bool all = true;
     for (const Obj* tp : order) {
       const Obj& t = *tp;
       if (!t.hdr) continue;
@@ -830,13 +832,9 @@ struct XferRxCore::Rx {
       f.length = q.length; f.bytesIn = q.bytesIn; f.sourceBlocks = q.sourceBlocks; f.verified = q.verified; f.fraction = q.fraction;
       f.done = q.done; f.failed = q.failed; f.secs = q.secs;
       p.files.push_back(std::move(f));
-      all = all && t.done;
-      p.doneAt = std::max(p.doneAt, t.doneAt);
     }
     p.descsRefused = descsRefused;
     p.descs = uint32_t(descs.size());   // ai: each description held
-    p.done = all && !p.files.empty();
-    if (!p.done) p.doneAt = 0;
   }
 };
 

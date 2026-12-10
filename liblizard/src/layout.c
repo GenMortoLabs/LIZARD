@@ -168,13 +168,13 @@ static int thin_corner(const ob_layout_t *L, int x, int y, int *dark) {
   // missed in the hard ones, where it is not: fill 0.3 fell from 2990 B on 16 of 16 frames to 352 B on 7.
   const int cx = x < L->w - 1 - x ? x : L->w - 1 - x, cy = y < L->h - 1 - y ? y : L->h - 1 - y;
   if (cx >= S || cy >= S) return 0;
-  const int in = cx >= 1 && cx <= S - 2 && cy >= 1 && cy <= S - 2;
+  const int in = cx >= OB_THIN_RIM && cx <= S - 1 - OB_MARK_SEP && cy >= OB_THIN_RIM && cy <= S - 1 - OB_MARK_SEP;
   // The gap band stays light, so the line's inner edge, which the finder traces, is at the same depth under a mark as
-  // anywhere else and the mark cannot pull the curve. The line itself (depths 1 to OB_THIN_LINE) runs through the
+  // anywhere else and the mark cannot pull the curve. The line itself (depths OB_THIN_RIM to OB_THIN_GAP) runs through the
   // mark's separator, so it is one closed loop round the symbol (2026-11-23; a module's gap beside each mark before,
   // which made each side a contour of its own).
   const int d = cx < cy ? cx : cy;
-  *dark = (in && !(d >= OB_THIN_GAP && d < OB_THIN_TRACK)) || (d >= 1 && d <= OB_THIN_LINE);
+  *dark = (in && !(d >= OB_THIN_GAP && d < OB_THIN_TRACK)) || (d >= OB_THIN_RIM && d < OB_THIN_GAP);
   return 1;
 }
 
@@ -189,8 +189,10 @@ static int thin_init(ob_layout_t *L, int w, int h) {
   }
   for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
     int dx = x < w - 1 - x ? x : w - 1 - x, dy = y < h - 1 - y ? y : h - 1 - y, d = dx < dy ? dx : dy, dark = 0;
+    // ai: the guard interval first: it takes each mark's innermost corner module (layout.h OB_MARGIN)
+    if (d >= L->margin - LIZARD_CP) { L->kind[y * w + x] = CELL_DATA; continue; }
     if (thin_corner(L, x, y, &dark)) { L->kind[y * w + x] = dark ? CELL_DARK : CELL_LIGHT; continue; }
-    if (d >= 1 && d <= OB_THIN_LINE) dark = 1;
+    if (d >= OB_THIN_RIM && d < OB_THIN_GAP) dark = 1;
     else if (d >= OB_THIN_TRACK && d < OB_THIN) {
       // The one coded band. Even runs are the track, odd runs are left light for the word (ob_layout_set_fmt),
       // so a configuration with no expressible word shows gaps rather than someone else's bits.

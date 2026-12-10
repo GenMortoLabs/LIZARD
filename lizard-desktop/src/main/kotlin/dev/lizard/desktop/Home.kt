@@ -26,4 +26,5 @@ class DesktopHome(private val app: App) : HomeHost {
     override val folds get() = app.folds
     override val note = ""
     override val about: String get() = app.about
+    override val exit: (() -> Unit)? get() = app.quit
 }

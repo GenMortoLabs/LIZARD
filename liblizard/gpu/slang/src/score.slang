@@ -1,5 +1,6 @@
 // F6a: every hypothesis through the track read, a workgroup each.
-// Defines (core/dec/build.cpp Finder): HYP, K, NEAR, ORIENT, RING_COUNT, ZEROS_9.
+// Defines (core/dec/build.cpp Finder): HYP, K, NEAR, ORIENT, RING_COUNT, ZEROS_9, BAND_END (the band's end depth, layout.h
+// OB_THIN: a point shallower lies on a left or right side).
 #include "lib/sync.slang"
 #include "lib/frame.slang"
 #include "lib/convert.slang"
@@ -16,7 +17,7 @@ struct PlanBlock { uint4 at[int(RING_COUNT)]; };
 groupshared float4 sums[64];
 groupshared float H[9];
 bool near(float2 m, float M) {
-  float along = (m.x < 7.0 || m.x > M - 7.0) ? m.y : m.x;
+  float along = (m.x < BAND_END || m.x > M - BAND_END) ? m.y : m.x;
   return min(along, M - along) <= float(NEAR);
 }
 groupshared uint ok;

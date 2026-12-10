@@ -58,8 +58,8 @@ int lizard_setup_tiers(int n, int span, int r0, int b0, int r1, int b1, int r2, 
 }
 // ai: A receiver told nothing: the module's one blind receiver (any.h), behind the exports.
 static lizard_any_t ANY = { .which = -1 };
-// ai: nmax: the largest picture this receiver decodes (1536, the ladder's top, in every receiver since 2026-09-29). Returns the
-// ai: block bytes (472), or -1.
+// ai: nmax: the largest picture this receiver decodes (1728, the ladder's top, LIZARD_N_MAX). Returns the
+// ai: block bytes (376), or -1.
 int lizard_any_setup(int nmax) { return lizard_any_init(&ANY, nmax); }
 // ai: blocks and ok hold lizard_any_max_blocks() blocks. Returns the blocks decoded; lizard_any_which says which ring
 // ai: registered (-1 none), lizard_any_n the picture finished (0 none).
@@ -369,7 +369,7 @@ void xfer_b3_sub(const uint8_t *in, uint32_t len, double counter, int root, uint
 
 // ai: The format's arithmetic as one JSON object, for the web's and the lab's JS (build.sh writes it into build/format.mjs
 // ai: after the module, gen/format.mjs; sim/ob.mjs reads it, so a module needs no codec instance for it): the constants,
-// ai: each ring's cells, span and modules (lizard.h liz_ring_modules), each version 1 to 72's picture, tiers (lizard_tiers_for), blocks, most blocks, radius and room and camera pixels in
+// ai: each ring's cells, span and modules (lizard.h liz_ring_modules), each version 1 to 96's picture, tiers (lizard_tiers_for), blocks, most blocks, radius and room and camera pixels in
 // ai: each ring (lizard.h), and pixels a module for each picture size in each ring. Returns its length, or what it would
 // ai: need where cap is too small.
 static int jput(char *out, int cap, int at, const char *s) {
@@ -385,6 +385,19 @@ int lizard_format_json(char *out, int cap) {
            LIZARD_STEP, OB_FMT_VERSION_MIN, OB_FMT_VERSION_MAX, LIZARD_QUIET, OB_MARGIN, LIZARD_BITMAP, 2 * LIZARD_SUB - 4,
            XFER_PAYLOAD, LIZ_BLOCKS_DEFAULT, LIZ_GAP_MODULES, LIZ_TAR_END, LIZARD_RING_DEFAULT);
   at = jput(out, cap, at, b);
+  /* ai: the border's depths (layout.h), for the lab's truths: a corner mark's side, where the gap begins (the line's inner
+   * ai: edge) and where the band ends */
+  snprintf(b, sizeof b, "\"OB_THIN_CORNER\":%d,\"OB_THIN_GAP\":%d,\"OB_THIN\":%d,", OB_THIN_CORNER, OB_THIN_GAP, OB_THIN);
+  at = jput(out, cap, at, b);
+  /* ai: a corner mark's two centres in from its corner (acquire.c ob_mark_geom, the same in every ring): the gapped core's
+   * ai: and the merged square's, for the lab's labels */
+  {
+    ob_layout_t ML;
+    float mg[8] = { 0 };
+    if (!ob_layout_init(&ML, 2 * LIZARD_RING[0] + 2 * OB_MARGIN)) { ob_mark_geom(&ML, mg); ob_layout_free(&ML); }
+    snprintf(b, sizeof b, "\"MARK_GAPPED_MID\":%g,\"MARK_MERGED_MID\":%g,", (double)mg[4], (double)mg[5]);
+    at = jput(out, cap, at, b);
+  }
   /* ai: a block's id (src/xfer.h): its bytes, the symbol's bits under the source block's, the control source block, the
    * ai: TOI's first byte and its bytes; a sender's source block size where it names none (2^24) */
   snprintf(b, sizeof b, "\"ID_BYTES\":%d,\"ESI_BITS\":%d,\"CONTROL\":%d,\"ID_TOI\":%d,\"TOI_BYTES\":%d,\"LOG2_DEFAULT\":%d,\"DELAY_MAX\":%d,\"RINGS\":[",

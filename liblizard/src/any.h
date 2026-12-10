@@ -25,8 +25,8 @@ typedef struct {
   int classic;             // ai: each codec's LDPC stop (lizard_t classic): set by lizard_any_classic, kept for codecs built later
 } lizard_any_t;
 
-// ai: a: zeroed, or a receiver to set up again. nmax: the largest picture it decodes (1536, the ladder's top, in every
-// ai: receiver since 2026-09-29; 1024 before). Returns the block bytes (472), or -1.
+// ai: a: zeroed, or a receiver to set up again. nmax: the largest picture it decodes (1728, the ladder's top, in every
+// ai: receiver). Returns the block bytes (376), or -1.
 int lizard_any_init(lizard_any_t *a, int nmax);
 void lizard_any_free(lizard_any_t *a);
 // ai: Smart decoding off (on 0): every codec's LDPC the classical stall rule (lizard_t classic), now and built later.

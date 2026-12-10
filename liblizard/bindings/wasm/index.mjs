@@ -55,7 +55,7 @@ const made = (ptr) => {
   return ptr;
 };
 
-export const BLOCK = 376, ID_BYTES = 12, PAYLOAD = 364, MIN_BLOCKS = 1, MAX_BLOCKS = 72, RINGS = 3, RING_DEFAULT = -1, GAP_MODULES = 12;
+export const BLOCK = 376, ID_BYTES = 12, PAYLOAD = 364, MIN_BLOCKS = 1, MAX_BLOCKS = 96, RINGS = 3, RING_DEFAULT = -1, GAP_MODULES = 12;
 const PIXFMT = { grey: 1, rgbx: 2, rgba: 3, bgra: 4 };
 const bpp = (f) => (f === "grey" ? 1 : 4);
 const pixfmt = (f) => {
@@ -85,7 +85,7 @@ export const simd = () => mod()._liz_simd() === 1;
 
 // ---- 1. format arithmetic --------------------------------------------------------------------------------------------
 
-// ai: format: { blocks (1 to 72, the word's version: 16 to 1,152 sub-channels, 16 x blocks), ring (0 to 2: the 64, 128 or 256 ring; -1 the default, the 128), fps (1 to 240, the word states it), codes (1 or 2) }
+// ai: format: { blocks (1 to 96, the word's version: 16 to 1,536 sub-channels, 16 x blocks), ring (0 to 2: the 64, 128 or 256 ring; -1 the default, the 128), fps (1 to 240, the word states it), codes (1 or 2) }
 // ai: lizard.h liz_format: blocks, ring, fps, codes, qpsk (the default senders' layout without its 8-PSK tier), 20 bytes
 function formatAt(p, { blocks, ring = RING_DEFAULT, fps = 60, codes = 1, qpsk = false }) {
   M.HEAP32.set([blocks, ring, fps, codes, qpsk ? 1 : 0], p >> 2);
@@ -122,7 +122,7 @@ export class Encoder {
     this.inHeap = new Heap();
     this.outHeap = new Heap();
   }
-  // ai: blocks: frameBlocks x 472 bytes; picture: the frame's count (mod 4, the pilots); out: width x height pixels
+  // ai: blocks: frameBlocks x 376 bytes; picture: the frame's count (mod 4, the pilots); out: width x height pixels
   // ai: of fmt (grey, or four bytes a pixel: an ImageData's data takes "rgba"); made if not given
   paint(blocks, picture, out, fmt = "rgba") {
     const g = this.geometry, size = g.width * g.height * bpp(fmt);
@@ -138,7 +138,7 @@ export class Encoder {
   free() { if (this.h) M._liz_encoder_free(this.h); this.h = 0; this.inHeap.free(); this.outHeap.free(); }
 }
 
-// ai: A decoded frame: its verified blocks (count x 472 bytes), and what the decode found.
+// ai: A decoded frame: its verified blocks (count x 376 bytes), and what the decode found.
 function decodedFrom(p, count, blocks) {
   const i = M.HEAP32.subarray(p >> 2, (p >> 2) + 7), f = M.HEAPF32;
   return {
@@ -216,7 +216,7 @@ export class Tx {
     t.blocks = new Heap();
     return t;
   }
-  // ai: the next frame's n blocks (n x 472 bytes)
+  // ai: the next frame's n blocks (n x 376 bytes)
   next(n) {
     const p = this.blocks.at(n * BLOCK);
     check(M._liz_tx_next(this.h, n, p));

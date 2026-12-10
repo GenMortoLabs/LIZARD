@@ -40,7 +40,6 @@ static int consistent(const xfer_header_t *h) {
   if (h->hash != XFER_HASH_BLAKE3) return XFER_ERR;
   if (h->sb_log2 < XFER_LOG2_MIN || h->sb_log2 > XFER_LOG2_MAX) return XFER_ERR;
   if (h->source_blocks != xfer_source_blocks(h->length, h->sb_log2) || (h->length && !h->source_blocks)) return XFER_ERR;
-  if (h->sender_len > XFER_SENDER_MAX) return XFER_ERR;
   return 0;
 }
 
@@ -284,6 +283,9 @@ xfer_toi_t xfer_toi_of(const uint8_t *desc, size_t len) {
 // ---- The description (xfer.h; SPEC 7.11): the file's own map ----
 int xfer_desc_write(const xfer_header_t *h, uint8_t *out) {
   if (consistent(h) || h->compression > XFER_COMP_ZSTD || h->critical) return XFER_ERR;
+  // ai: the names' room a sender keeps (xfer_sender_cut), so every description it writes fits its block; a reader takes
+  // ai: any sender's name to XFER_SENDER_MAX in a map that fits
+  if ((size_t)h->name_len + h->sender_len > XFER_NAMES_MAX) return XFER_ERR;
   // ai: the deterministic form: shortest heads, the keys in ascending order of their bytes (3 to 6, then -1); the TOI
   // ai: not written, a receiver deriving it from these bytes (xfer_toi_of)
   const int pairs = 3 + (h->name_len != 0) + (h->compression != 0) + (h->sender_len != 0);   // ai: k, length, root always
@@ -380,10 +382,12 @@ size_t xfer_name_cut(const uint8_t *name, size_t len, uint8_t out[XFER_NAME_MAX]
   return stem + ext;
 }
 
-size_t xfer_sender_cut(const uint8_t *sender, size_t len, uint8_t out[XFER_SENDER_MAX]) {
+size_t xfer_sender_cut(const uint8_t *sender, size_t len, size_t name_len, uint8_t out[XFER_SENDER_MAX]) {
+  const size_t left = name_len < XFER_NAMES_MAX ? XFER_NAMES_MAX - name_len : 0;
+  const size_t room = left < XFER_SENDER_MAX ? left : XFER_SENDER_MAX;
   size_t n = len;
-  if (n > XFER_SENDER_MAX) {
-    n = XFER_SENDER_MAX;
+  if (n > room) {
+    n = room;
     while (n > 0 && (sender[n] & 0xc0) == 0x80) n--;   // ai: the byte past the cut a continuation: back to its character's start
   }
   if (n) memcpy(out, sender, n);

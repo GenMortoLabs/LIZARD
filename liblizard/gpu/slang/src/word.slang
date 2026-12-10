@@ -17,7 +17,7 @@
 // UNIT and UNIT0 to UNIT5 (the six tiers' blocks in units), ROOM_N (the exact tables' length), E2_PER (the 2/3 counts'
 // period, src/fmt.c E[2]), SLOT_COUNT (the picture slots, the Word uniform's tops one past the first each) (uint); TAU,
 // SIDE_KEEP, CON_MIN (float); NA_N (uint: one past the most blocks of one tier a word states, the counts the walks over
-// the configuration's index cover, a lane every 256: 289 at version 72's 288 8-PSK 4/5 blocks); RESID (lib/lens.slang);
+// the configuration's index cover, a lane every 256: 385 at version 96's 384 8-PSK 4/5 blocks); RESID (lib/lens.slang);
 // lib/cfg.slang's.
 #include "lib/sync.slang"
 #include "lib/frame.slang"

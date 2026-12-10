@@ -3,6 +3,7 @@
 // binarized the capture before).
 #include "internal.h"
 #include "fmt.h"
+#include "lizard_phy.h"   // ai: LIZARD_RING: the smallest ring's side for gray_levels
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -894,7 +895,7 @@ static void msh_ncc(const image_t *im, const homo_t *H, int cells, const float *
 // r: the patch as cell offsets from (cx0, cy0), x from r[0] to r[1] and y from r[2] to r[3], ends excluded.
 // Every cell is placed through the homography itself, then moved by what the neighbours say (pdx, pdy). A local
 // affine map at the node was used until 2026-09-23 and is right only while the template is small in pixels: a
-// corner template is 12 modules, 31 px on a 286-module symbol at 1080 fill 0.7 and 96 px on a 94-module one, and
+// corner template was 12 modules, 31 px on a 286-module symbol at 1080 fill 0.7 (2026-09-23; the mark 14 since 2026-11-28) and 96 px on a 94-module one, and
 // at 30 degrees this camera's perspective changes scale by about 6% across 96 px, which misplaces the template's
 // far cells by over a pixel. Measured: the refined corners of 16 sub-channels at 94 modules came out 1.7 px off the
 // truth where the unrefined mark quad was 0.6.
@@ -2105,10 +2106,10 @@ static inline float line_at(const fline_t *l, float along) { float d = along - l
 // ai: is what both share: the marks' geometry, and four candidates as a quad.
 
 // The core's modules, and where its centre sits in layout coordinates. thin_corner paints the core from the end
-// of the gap band to the mark's light rim, so it spans [OB_THIN_TRACK, S - 1) and its middle is the two averaged. A
+// of the gap band to the mark's separator, so it spans [OB_THIN_TRACK, S - OB_MARK_SEP) and its middle is the two averaged. A
 // corner mark borrows the border's line and gap for two of its sides.
-static inline int mark_core(const ob_layout_t *L) { return L->corner - 1 - OB_THIN_TRACK; }
-static inline float mark_mid(const ob_layout_t *L) { return (OB_THIN_TRACK + L->corner - 1) / 2.0f; }
+static inline int mark_core(const ob_layout_t *L) { return L->corner - OB_MARK_SEP - OB_THIN_TRACK; }
+static inline float mark_mid(const ob_layout_t *L) { return (OB_THIN_TRACK + L->corner - OB_MARK_SEP) / 2.0f; }
 
 // Four marks chosen the way zxing chooses finder patterns: not by where they are but by whether they AGREE with
 // each other (zxing's QR detector rejects a triple of finder patterns on size ratio, leg ratio, implied module count
@@ -2118,8 +2119,8 @@ static inline float mark_mid(const ob_layout_t *L) { return (OB_THIN_TRACK + L->
 // LIZARD can press the module-count test much harder than QR can, because the count is not being estimated: two
 // adjacent marks are exactly L->w - 2 * mark_mid modules apart and a mark's own cross-section gives the module
 // size, so a quad whose side over its module size is not that number is not this symbol.
-// One form at a time. The two forms have different centres (the gapped core's middle is (OB_THIN_TRACK + S - 1) / 2 in
-// from the corner, 8 at S = 12; the merged square's is S / 2), and blur is the same all over a capture, so four marks
+// One form at a time. The two forms have different centres (the gapped core's middle is (OB_THIN_TRACK + S - OB_MARK_SEP) / 2
+// in from the corner, 9 at S = 14; the merged square's (OB_THIN_RIM + S - OB_MARK_SEP) / 2, 7), and blur is the same all over a capture, so four marks
 // of one symbol are one form; mixing them would only let a picture blob stand in for a mark. `score` comes back as the quad's
 // disagreement with the known spacing, smaller is better, so the caller can set the forms against each other.
 //
@@ -2127,7 +2128,7 @@ static inline float mark_mid(const ob_layout_t *L) { return (OB_THIN_TRACK + L->
 // the way zxing walks its pattern sets until one decodes. So the best few come back, not the best one.
 // form: 1 the merged square, 2 the core (find_frame reads each grey candidate both ways, gray_form); 0, the gapped
 // cross-section the binarized scan read until 2026-11-24, is centred as the core is.
-static float mark_form_mid(const ob_layout_t *L, int form) { return form == 1 ? L->corner / 2.0f : mark_mid(L); }
+static float mark_form_mid(const ob_layout_t *L, int form) { return form == 1 ? (OB_THIN_RIM + L->corner - OB_MARK_SEP) / 2.0f : mark_mid(L); }
 
 // The mark geometry a finder outside the codec needs to be scale-free the way mark_quads is
 // (core/dec/build.cpp rings, scripts/exp/fmt_word.mjs). Nothing in the decoder calls this. A blob detector measures a mark in PIXELS and has
@@ -2144,7 +2145,7 @@ void ob_mark_geom(const ob_layout_t *L, float *out) {
   out[0] = (float)L->w;
   out[1] = (float)L->corner;
   out[2] = (float)mark_core(L);
-  out[3] = (float)(L->corner - 2);
+  out[3] = (float)(L->corner - OB_THIN_RIM - OB_MARK_SEP);
   out[4] = mark_form_mid(L, 0);
   out[5] = mark_form_mid(L, 1);
   out[6] = L->nx > 1 ? L->node_x[L->nx - 1] - L->node_x[0] : (float)L->w;
@@ -2295,8 +2296,8 @@ static void meet(const fline_t *v, const fline_t *hz, float *x, float *y) {
 }
 
 // The depth the traced border runs at (find_frame's passes): the inner edge of the dark ring while the one-module light
-// gap inside it survives (depth 1 + OB_THIN_LINE), the picture's edge once line, track and ring have merged under blur
-// (depth OB_THIN), or the ring's outer edge (depth 1). find_frame tries each and places its quad's corners there.
+// gap inside it survives (depth OB_THIN_GAP), the picture's edge once line, track and ring have merged under blur
+// (depth OB_THIN), or the ring's outer edge (depth OB_THIN_RIM). find_frame tries each and places its quad's corners there.
 
 // ai: The finder's lens (2026-11-24): a traced quad's one radial term about the axis (find_frame's tr_lens), kr = k / R^2;
 // ai: a point the homography places at p is read at a + (p - a) (1 + kr |p - a|^2). A traced quad's track and corners
@@ -2456,7 +2457,7 @@ static inline v128_t thin_sample4(const ob_layout_t *L, const image_t *im, const
 // ai: arm64's form: each side's three depths taken into locals once (trk_side), four steps a vector, a last vector's
 // ai: lanes past the side's end read and dropped; the sums in the steps' order
 static int thin_levels(const ob_layout_t *L, const image_t *im, const homo_t *H, float *ref, float *con) {
-  const float dl = 1 + OB_THIN_LINE / 2.0f;
+  const float dl = OB_LINE_MID;
   const trk_img_t g = trk_img(im);
   float dark = 0, light = 0, trk = 0;
   int nref = 0;
@@ -2481,7 +2482,7 @@ static int thin_levels(const ob_layout_t *L, const image_t *im, const homo_t *H,
 #elif defined(OB_X86)
 // ai: x86-64: arm64's form (above), its own floats
 static int thin_levels(const ob_layout_t *L, const image_t *im, const homo_t *H, float *ref, float *con) {
-  const float dl = 1 + OB_THIN_LINE / 2.0f;
+  const float dl = OB_LINE_MID;
   const trk_img_t g = trk_img(im);
   float dark = 0, light = 0, trk = 0;
   int nref = 0;
@@ -2504,7 +2505,7 @@ static int thin_levels(const ob_layout_t *L, const image_t *im, const homo_t *H,
 }
 #else
 static int thin_levels(const ob_layout_t *L, const image_t *im, const homo_t *H, float *ref, float *con) {
-  float dark = 0, light = 0, trk = 0, u, v, x, y, dl = 1 + OB_THIN_LINE / 2.0f;
+  float dark = 0, light = 0, trk = 0, u, v, x, y, dl = OB_LINE_MID;
   int nref = 0;
   for (int side = 0; side < 4; side++) for (int t = L->reserve; t < (side & 1 ? L->h : L->w) - L->reserve; t += 16, nref++) {
 #ifdef OB_SIMD
@@ -2647,7 +2648,7 @@ static float thin_score(const ob_layout_t *L, const image_t *im, const homo_t *H
 // ai: the 128 ring.
 static float thin_read_both(const ob_layout_t *L, const image_t *im, const homo_t *H, const flens_t *lk, float *s, float *pair, int npts, int *nref) {
   const int W = L->w, end = W - L->reserve;
-  const float dl = 1 + OB_THIN_LINE / 2.0f;
+  const float dl = OB_LINE_MID;
   const trk_img_t g = trk_img(im);
   float dark = 0, light = 0;
   int nr = 0;
@@ -2683,7 +2684,7 @@ static float thin_read_both(const ob_layout_t *L, const image_t *im, const homo_
 // ai: x86-64: arm64's form (above), its own floats
 static float thin_read_both(const ob_layout_t *L, const image_t *im, const homo_t *H, const flens_t *lk, float *s, float *pair, int npts, int *nref) {
   const int W = L->w, end = W - L->reserve;
-  const float dl = 1 + OB_THIN_LINE / 2.0f;
+  const float dl = OB_LINE_MID;
   const trk_img_t g = trk_img(im);
   float dark = 0, light = 0;
   int nr = 0;
@@ -2717,7 +2718,7 @@ static float thin_read_both(const ob_layout_t *L, const image_t *im, const homo_
 #else
 static float thin_read_both(const ob_layout_t *L, const image_t *im, const homo_t *H, const flens_t *lk, float *s, float *pair, int npts, int *nref) {
   const int W = L->w;
-  const float dl = 1 + OB_THIN_LINE / 2.0f;
+  const float dl = OB_LINE_MID;
   float dark = 0, light = 0, u, v, x, y;
   int nr = 0;
   for (int side = 0; side < 4; side++) {
@@ -2874,7 +2875,7 @@ int ob_thin_fmt_plan(const ob_layout_t *L, int cells, float *pts, int32_t *meta,
   int nref = 0, np = 0;
   if (cells < 1) return 0;
   for (int side = 0; side < 4; side++) for (int t = L->reserve; t < (side & 1 ? L->h : L->w) - L->reserve; t += 16, nref++) {
-    side_xy(L, side, t + 0.5f, 1 + OB_THIN_LINE / 2.0f, &x, &y); pts[2 * np] = x; pts[2 * np + 1] = y; np++;
+    side_xy(L, side, t + 0.5f, OB_LINE_MID, &x, &y); pts[2 * np] = x; pts[2 * np + 1] = y; np++;
     side_xy(L, side, t + 0.5f, OB_GAP_MID, &x, &y); pts[2 * np] = x; pts[2 * np + 1] = y; np++;
   }
   const int REACH = 12 / (2 * OB_CELL), PAIRMOD = 4 * OB_CELL;
@@ -2918,7 +2919,7 @@ int ob_thin_fmt_plan(const ob_layout_t *L, int cells, float *pts, int32_t *meta,
 int ob_thin_score_plan(const ob_layout_t *L, float *pts, int32_t *meta, int32_t *signs) {
   float x, y;
   int np = 0, nref = 0, total = 0;
-  const float dl = 1 + OB_THIN_LINE / 2.0f;
+  const float dl = OB_LINE_MID;
   for (int side = 0; side < 4; side++) for (int t = L->reserve; t < (side & 1 ? L->h : L->w) - L->reserve; t += 16, nref++) {
     side_xy(L, side, t + 0.5f, dl, &x, &y); pts[2 * np] = x; pts[2 * np + 1] = y; np++;
     side_xy(L, side, t + 0.5f, OB_GAP_MID, &x, &y); pts[2 * np] = x; pts[2 * np + 1] = y; np++;
@@ -2971,7 +2972,7 @@ int ob_thin_read_fmt(const ob_layout_t *L, const image_t *im, const ob_reg_t *re
   int nref = 0;
   if (cells < 1) return 0;
   for (int side = 0; side < 4; side++) for (int t = L->reserve; t < (side & 1 ? L->h : L->w) - L->reserve; t += 16, nref++) {
-    side_xy(L, side, t + 0.5f, 1 + OB_THIN_LINE / 2.0f, &x, &y);
+    side_xy(L, side, t + 0.5f, OB_LINE_MID, &x, &y);
     ob_map_point(L, reg, x, y, &u, &v); dark += sample(im, u, v);
     side_xy(L, side, t + 0.5f, OB_GAP_MID, &x, &y);
     ob_map_point(L, reg, x, y, &u, &v); light += sample(im, u, v);
@@ -3378,14 +3379,15 @@ static void gray_refine_c2f(gwin_t *g, const uint8_t *const *lv, int w, int h, c
 }
 
 // ai: the scales the grey marks search, coarse to fine: from the first whose boxes (3 and 4 px of the level) hold the
-// ai: largest core a capture this size can show (the fewest modules a side, the 64 ring's 158, filling its shorter side:
-// ai: a core of 6 side / 158 px), down to 2 (the capture's 2 x 2 means; a candidate found there is measured on the
+// ai: largest core a capture this size can show (the fewest modules a side, the 64 ring's, 2 x 64 + 2 OB_MARGIN, filling
+// ai: its shorter side: a core of 6 side / modules px), down to 2 (the capture's 2 x 2 means; a candidate found there is measured on the
 // ai: capture itself); a level under 64 px a side left out. Scale 1 searched as well cost the empty frames 0.8 ms and
 // ai: read 71 more blocks of 31,658 (2026-11-23).
 static int gray_levels(int w, int h, int *lv) {
   const int side = w < h ? w : h;
   int smax = 1, k = 0;
-  while (smax < 16 && 6 * smax * 158 < 6 * side) smax *= 2;
+  const int fewest = 2 * LIZARD_RING[0] + 2 * OB_MARGIN;
+  while (smax < 16 && 6 * smax * fewest < 6 * side) smax *= 2;
   for (int s = smax; s >= 2; s /= 2) if (w / s >= 64 && h / s >= 64) lv[k++] = s;
   return k;
 }
@@ -3452,12 +3454,14 @@ static int gray_cands(fctx_t *f, int scale, cand_t *c, float *rc) {
   }
   return n;
 }
-// ai: the candidates read as a form, 1 the merged square (10 modules), 2 the core (6), their support the response over
-// ai: the module size, so that mark_pool's rank (support times size) is the response
+// ai: the candidates read as a form, 1 the merged square (line to core, 10 modules), 2 the core (6), from the layout as
+// ai: mark_core and mark_form_mid take them; their support the response over the module size, so that mark_pool's rank
+// ai: (support times size) is the response
+enum { GF_MERGED = OB_THIN_CORNER - OB_THIN_RIM - OB_MARK_SEP, GF_CORE = OB_THIN_CORNER - OB_MARK_SEP - OB_THIN_TRACK };
 static void gray_form(const cand_t *c, const float *rc, int n, int form, cand_t *out) {
   for (int k = 0; k < n; k++) {
     out[k] = c[k];
-    out[k].unit = c[k].unit * (form == 1 ? 1.0f / 10.0f : 1.0f / 6.0f);
+    out[k].unit = c[k].unit * (form == 1 ? 1.0f / GF_MERGED : 1.0f / GF_CORE);
     out[k].hits = (int)(rc[k] * 1e5f / (out[k].unit > 0 ? out[k].unit : 1));
   }
 }
@@ -3468,7 +3472,7 @@ static void gray_form(const cand_t *c, const float *rc, int n, int form, cand_t 
 // ai: the whole side
 static inline int gq_near_end(float t, int len) { return t <= GQ_NEAR || len - t <= GQ_NEAR; }
 static int thin_levels_near(const ob_layout_t *L, const image_t *im, const homo_t *H, float *ref, float *con) {
-  float dark = 0, light = 0, trk = 0, u, v, x, y, dl = 1 + OB_THIN_LINE / 2.0f;
+  float dark = 0, light = 0, trk = 0, u, v, x, y, dl = OB_LINE_MID;
   int nref = 0;
   for (int side = 0; side < 4; side++) {
     const int len = side & 1 ? L->h : L->w;
@@ -4287,7 +4291,7 @@ static int find_frame(const ob_layout_t *const *Ls, int nL, const image_t *im, o
   // fixed the rotation and the rest were scored under it alone, so a wrong quad read passably one way round shut the
   // true one out. One read serves all eight ways round, so this costs reading each side both ways, not eight reads.
   for (int pass = 0; pass < 3 && !(pass && rotation_holds(best, *orient)); pass++) {
-  const float de = pass == 2 ? 1 : pass ? OB_THIN : 1 + OB_THIN_LINE;
+  const float de = pass == 2 ? OB_THIN_RIM : pass ? OB_THIN : OB_THIN_GAP;
   { const float e = de, se[8] = { e, e, L->w - e, e, L->w - e, L->h - e, e, L->h - e }; memcpy(src, se, sizeof src); }
   for (int combo = 0; ok && combo < nct; combo++) {
     const fline_t *T = &tq[combo].in[0], *Rr = &tq[combo].in[1], *B = &tq[combo].in[2], *Lf = &tq[combo].in[3];

@@ -228,8 +228,11 @@ compose.desktop {
         // ai: java.instrument), so nothing needs Java installed. The runtime JDK the latest LTS, 25 (2026-11-13; the build
         // ai: JDK's, 17, before), jpackage and jlink its own, the run task too; the code is still compiled for 17
         // ai: (jvmToolchain), which 25 runs (Kotlin 2.1.20 emits no 25 bytecode, Gradle 8.14 does not run on 25). A system
-        // ai: that cannot run JDK 25 takes the web app.
-        javaHome = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) }.get().metadata.installationPath.asFile.absolutePath
+        // ai: that cannot run JDK 25 takes the web app. JetBrains Runtime since 2026-11-28 (Temurin before), as Compose
+        // ai: recommends: on Muffin its AWT leaves a full screen the window manager left (Temurin's asked for the monitor's
+        // ai: rectangle again on the frame's extents, which Muffin's legacy rule made full screen again:
+        // ai: research/build/jbr-2026-11-28/wmonly.sh, Temurin 5 of 5 back to full screen, JetBrains 4 of 4 left).
+        javaHome = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)); vendor.set(JvmVendorSpec.JETBRAINS) }.get().metadata.installationPath.asFile.absolutePath
         // ai: `./gradlew packageDeb` (debDeps after it adds the native library's own needs to Depends).
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.Msi, TargetFormat.Dmg)

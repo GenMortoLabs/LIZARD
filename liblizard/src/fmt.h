@@ -17,7 +17,7 @@
 // number: a sender on a 59.94 Hz display states 60.
 //
 // Why one code over every word cell (2026-09-24). The band has W word cells a side, B / 2 in ring B: 32, 64 and
-// 128 over the three rings (2B + 30 modules a side). Whole copies of an 8-byte word summed before RS spent the extra
+// 128 over the three rings (2B + 32 modules a side). Whole copies of an 8-byte word summed before RS spent the extra
 // cells on averaging; a word as long as the band spends them on parity, RS(W / 2, 5), so a side lost to glare is
 // W / 8 erasures out of W / 2 - 5 roots: two faded sides read in every ring, three in the 128 and 256 (src/fmt.c,
 // test/fmt_test.c; SPEC.md 5.4).
@@ -35,11 +35,11 @@
 //
 // The 48 bits, most significant first, are the word's index alone: enumerative coding of everything the
 // word states at once, configuration x 7,201 + k, the clock k 0 for a still and 1 + (fps - 1) x 30 + delay - 1 for fps 1
-// to 240, so OB_FMT_CONFIGS x 7,201 values, 2^44.68 of the 48 bits (an index past the last is refused). The
+// to 240, so OB_FMT_CONFIGS x 7,201 values, 2^47.12 of the 48 bits (an index past the last is refused). The
 // configuration is the version and the frame's six block counts, the tiers inner first: 8-PSK at the 4/5 and 2/3 codes
 // (optional: a sender may paint none), then QPSK at 6/7, 3/4, 2/3 and 1/2: every layout whose blocks fill the version's
 // data slots exactly (ob_fmt_layout; no padding: every block a whole number of OB_FMT_UNIT slots, and a version 20 of
-// them), OB_FMT_CONFIGS of them (2^31.87). Its own index numbers them in the order of the version, then the first five
+// them), OB_FMT_CONFIGS of them (2^34.31). Its own index numbers them in the order of the version, then the first five
 // counts in that order, each ascending, the 1/2 count the rest (ob_fmt_index). The layouts of a room of r units are
 // counted by the exact tables Ek (the last k tiers' layouts filling r exactly, k 1 to 6), OB_FMT_ROOM_MAX + 1 entries
 // each; the tables and the versions' sums are built once, by running sums, the first time the index is taken (fmt.c
@@ -72,14 +72,15 @@
 #include <stdint.h>
 
 // OB_FMT_DATA: the word's data bytes, the 48-bit index. An index past the last word is refused.
-// OB_FMT_VERSION_MIN, OB_FMT_VERSION_MAX: the versions a word states, 1 to 72, the version being sub-channels / 16
-// (lizard_phy.h LIZARD_STEP): 16 to 1152 sub-channels. The configurations to 72, with every clock, are 2^44.68 of the 48
-// bits: the rest left free for later formats (versions to 96, 2^47.12, fitted from 2026-11-26 to 11-27).
+// OB_FMT_VERSION_MIN, OB_FMT_VERSION_MAX: the versions a word states, 1 to 96, the version being sub-channels / 16
+// (lizard_phy.h LIZARD_STEP): 16 to 1536 sub-channels. The configurations to 96, with every clock, are 2^47.12 of the 48
+// bits; versions to 106 fit them, 107's would not. An enumerated word keeps no room free: what a later format would add (another
+// tier multiplies a version's layouts by about its room) needs a word of its own.
 // OB_FMT_SLOTS: a version's data slots, 16 sub-channels of 640 (lizard_phy.h LIZARD_STEP x 2 LIZARD_SUB, less each
 // sub-channel's two pilots).
 // OB_FMT_UNIT: the slots every block is a whole number of, 512 (a version 20): the 8-PSK 4/5's 5, the 8-PSK 2/3's 6,
 // the 6/7 code's 7, the 3/4's 8, the 2/3's 9 and the 1/2's 12 (fmt.c refuses a code that is not); OB_FMT_ROOM_MAX the
-// most a version holds (version 72's 1,440). Version 72 holds at most 288, 240, 205, 180, 160 and 120 blocks of one tier.
+// most a version holds (version 96's 1,920). Version 96 holds at most 384, 320, 274, 240, 213 and 160 blocks of one tier.
 // OB_FMT_CONFIGS: the configurations, every version's layouts that fit (ob_fmt_layout), the index's range.
 // OB_FMT_FPS_MAX: the clock's largest, 240 pictures a second (0 a still). OB_FMT_DELAY_MAX: the largest delay a word
 // states, 30 pictures. OB_FMT_CLOCKS: the clocks a word states, 1 + 240 x 30: a still, then every fps 1 to 240 with
@@ -88,10 +89,10 @@
 // OB_FMT_BYTES_MAX: the longest a band holds, RS(64, 6), the 256 ring's (W = 128). A wider border paints its remaining
 // word cells light.
 enum { OB_FMT_DATA = 6, OB_FMT_BYTES = 16, OB_FMT_BYTES_MAX = 64,
-       OB_FMT_SIDE_CELLS = 32, OB_FMT_VERSION_MIN = 1, OB_FMT_VERSION_MAX = 72, OB_FMT_SLOTS = 10240,
+       OB_FMT_SIDE_CELLS = 32, OB_FMT_VERSION_MIN = 1, OB_FMT_VERSION_MAX = 96, OB_FMT_SLOTS = 10240,
        OB_FMT_UNIT = 512, OB_FMT_ROOM_MAX = OB_FMT_SLOTS * OB_FMT_VERSION_MAX / OB_FMT_UNIT,
        OB_FMT_FPS_MAX = 240, OB_FMT_DELAY_MAX = 30, OB_FMT_CLOCKS = 1 + OB_FMT_FPS_MAX * OB_FMT_DELAY_MAX };
-#define OB_FMT_CONFIGS 3915670967ull
+#define OB_FMT_CONFIGS 21265303312ull
 // ai: The six tiers in the order their blocks are packed from the frame's first slot (inner first), a word's six counts
 // ai: in this order. A tier's rate (OB_TIER_RATE) names its modulation and code: an LDPC rate index (ldpc.h: 2 1/2, 3 2/3,
 // ai: 4 3/4, 5 4/5, 6 6/7) for QPSK, OB_RATE_8PSK more for 8-PSK (15 and 13: 8-PSK at the 4/5 and 2/3 codes);

@@ -42,7 +42,7 @@ int main(void) {
       for (int i = 0; i < mb; i++) slot[i] = (int8_t)(i < 256 ? i - 128 : (int)(rnd() & 255) - 128);
       memset(ca, 0x55, (size_t)mn + 64); memset(cb, 0x55, (size_t)mn + 64);
       map_in(&f, w, t, first, slot, ca);
-      const uint8_t *wh = w->white + 2 * (size_t)first;
+      const uint8_t *wh = w->dwhite + 2 * (size_t)first;   // ai: the data slots' whitening, map_in's since the pilots left the blocks (2026-11-21)
       for (int i = c->k - c->np; i < c->k; i++) cb[i] = 0;
       for (int i = 0; i < c->nt; i++) cb[w->perm[t][i]] = wh[i] ? (int8_t)-slot[i] : slot[i];
       if (memcmp(ca, cb, (size_t)mn + 64)) { printf("map_in apart: %d sub-channels, block %d\n", subch, b); bad++; }

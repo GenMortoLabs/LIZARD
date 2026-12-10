@@ -100,7 +100,7 @@ class SenderTest private constructor(private val secs: Double, private val kv: M
         int("psk23", 0..999)?.let { s.psk23 = it }
         // ai: shares=<a>/<b>/<c>/<d>/<e>/<f>: the Band's own hints, six percents (tenths kept) summing to 100 (lizard-ui sharesOf; a
         // ai: step's commas are the steps'), set as the Band's drag sets them, saved (Prefs.shares)
-        kv["shares"]?.let { v -> sharesOf(v.replace('/', ','))?.let { s.chooseShares(it) } ?: fail("LIZ_SENDER_TEST: shares=$v is not six percents summing to 100") }
+        kv["shares"]?.let { v -> sharesOf(v.replace('/', ','))?.takeIf { sharesWhole(it) }?.let { s.chooseShares(it) } ?: fail("LIZ_SENDER_TEST: shares=$v is not six percents summing to 100") }
         // ai: Code's Colours (2026-11-16): <ink>/<paper>, each RRGGBB (a step's commas are the steps'), not saved
         kv["scaling"]?.let { v -> if (v in SendState.SCALINGS) s.scaling = v else fail("LIZ_SENDER_TEST: scaling=$v is not bilinear, lanczos or none") }
         kv["colours"]?.let { v -> colours(v)?.let { (i, p) -> s.ink = i; s.paper = p } ?: fail("LIZ_SENDER_TEST: colours=$v is not <ink>/<paper>") }
@@ -228,6 +228,7 @@ class SenderTest private constructor(private val secs: Double, private val kv: M
             }
                 ?: fail("LIZ_SENDER_TEST: step $act")
             "over" -> s.full.sideOver = true   // ai: in full screen the column over the code, as the edge strip's collapser opens it
+            "under" -> s.full.sideOver = false   // ai: the column over the code closed, as its own collapser closes it
             "stop" -> { s.stop(); return true }
             "start" -> { s.start(); return stopped }
             "size" -> { s.chooseSize(n(25..100)); s.commitSize() }

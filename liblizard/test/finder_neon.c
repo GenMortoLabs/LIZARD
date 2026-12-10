@@ -10,18 +10,20 @@
 // ai: codec:
 // ai:   cc -O2 -ffp-contract=off -Isrc test/finder_neon.c src/{layout,fmt,rs,ldpc,fft,lizard_phy,any}.c -lm
 #include "acquire.c"
+#include "lizard_phy.h"
 #include <stdio.h>
 uint32_t ob_debug_hash;
 static uint64_t hs = 1469598103934665603ull;
-// ai: the hash as the scalar twins give it (2026-11-24)
-#define FINDER_HASH 0x4f13f77f6f5fa9fdull
+// ai: the hash as the scalar twins give it (2026-11-28, the border on whole cells and the rings' sides from the layout:
+// ai: 19 of 24 found; 4f13f77f6f5fa9fd on the border of 15, 2026-11-24)
+#define FINDER_HASH 0x2ab32bf9b6da98f2ull
 static void mix(const void *p, size_t n) { const uint8_t *b = p; for (size_t i = 0; i < n; i++) { hs ^= b[i]; hs *= 1099511628211ull; } }
 static uint32_t rs = 7;
 static uint32_t rnd(void) { rs = rs * 1664525u + 1013904223u; return rs >> 8; }
 static float frand(void) { return (float)(rnd() & 0xffff) / 65536.0f; }
 int main(void) {
   static const int SIZE[6][2] = { { 1280, 960 }, { 1277, 957 }, { 640, 480 }, { 1920, 1080 }, { 803, 1203 }, { 1500, 1001 } };
-  static const int sides[3] = { 158, 286, 542 };
+  const int sides[3] = { 2 * LIZARD_RING[0] + 2 * OB_MARGIN, 2 * LIZARD_RING[1] + 2 * OB_MARGIN, 2 * LIZARD_RING[2] + 2 * OB_MARGIN };   // ai: the three rings' sides (158, 286, 542 by hand until 2026-11-28)
   long ncand = 0, nquad = 0, found = 0, bymarks = 0;
   double tgrey = 0, ttrace = 0, tfind = 0;
   for (int t = 0; t < 24; t++) {

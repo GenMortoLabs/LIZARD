@@ -67,7 +67,8 @@
 // receiver that knows the value strips that extension and decompresses; one that does not (an unknown value, or a
 // receiver without the key) keeps the file as it came, "<name>.zst", which any zstd reads (2026-11-22; key 2,
 // critical, earlier that day and "encoding" from 2026-11-20). XFER_K_SENDER (-2, elective, 2026-11-28): the sender's
-// name, UTF-8, 0 to XFER_SENDER_MAX bytes (xfer_sender_cut), what a receiver may show of who sends; the one key the file's
+// name, UTF-8, 0 to XFER_SENDER_MAX bytes, the names together at most XFER_NAMES_MAX (xfer_sender_cut: the file's name
+// first, the sender's what it leaves), what a receiver may show of who sends; the one key the file's
 // TOI leaves out (xfer_toi_of), so one file from senders of other names is one object. No media type (key 7 until 2026-11-22; a receiver takes
 // a type from the name's extension where it needs one): unsigned keys 2 and 7 are unknown, so critical. The hash is BLAKE3:
 // another would come as a key that must be understood (unsigned). The profile: unsigned and negative integers, byte and text
@@ -131,11 +132,13 @@ enum {
   // takes, the whole payload; the longest a description is (every key at its widest, the one compression a byte)
   XFER_K_LOG2 = 3, XFER_K_LENGTH = 4, XFER_K_ROOT = 5, XFER_K_NAME = 6, XFER_K_COMPRESSION = -1, XFER_K_SENDER = -2,
   XFER_COMP_NONE = 0, XFER_COMP_ZSTD = 1,
-  // the sender's name at most: what the payload leaves past the longest file's fields (a 255-byte name), its key and a
-  // two-byte head, so every description fits its one block whole
-  XFER_SENDER_MAX = 52,
+  // the sender's name at most (a two-byte head), and the file's name and the sender's together at most: what the payload
+  // leaves past the other fields at their widest, both names' keys and two-byte heads, so every description a sender
+  // writes fits its one block whole (a 255-byte name leaves the sender's 52, one of 52 or less the sender's 255)
+  XFER_SENDER_MAX = 255,
+  XFER_NAMES_MAX = 307,
   XFER_DESC_MAX = XFER_PAYLOAD,
-  XFER_DESC_LONGEST = 1 + 3 + 10 + 35 + 3 + XFER_NAME_MAX + 2 + 3 + XFER_SENDER_MAX,
+  XFER_DESC_LONGEST = 1 + 3 + 10 + 35 + 3 + 2 + 3 + XFER_NAMES_MAX,
   // what the parses return besides 0
   XFER_ERR = -1,
 };
@@ -237,12 +240,13 @@ int xfer_desc_read(const uint8_t *desc, size_t len, xfer_toi_t self_toi, xfer_he
 // A longer name is cut in its stem, at a character's start, its extensions kept whole: the bytes from the earlier of
 // its last two '.' (not its first byte) that leaves at most XFER_EXT_MAX with the dot (".tar.zst" kept whole), else
 // from its last; a name with no extension (or a longer one) is cut at its end, at a character's start. A file's description always fits the session header
-// with a name of XFER_NAME_MAX bytes and a sender's of XFER_SENDER_MAX (XFER_DESC_LONGEST, the whole payload at the
-// most), so nothing is cut for room.
+// with a name of XFER_NAME_MAX bytes (XFER_DESC_LONGEST, the whole payload at the most), so it is never cut for room:
+// the sender's name is (xfer_sender_cut).
 size_t xfer_name_cut(const uint8_t *name, size_t len, uint8_t out[XFER_NAME_MAX]);
-// The sender's name a description carries for one of len bytes (UTF-8) into out: at most XFER_SENDER_MAX bytes, cut at
-// its end at a character's start; its byte count.
-size_t xfer_sender_cut(const uint8_t *sender, size_t len, uint8_t out[XFER_SENDER_MAX]);
+// The sender's name a description carries for one of len bytes (UTF-8) into out, beside a file's name of name_len bytes
+// (xfer_name_cut's): at most XFER_SENDER_MAX bytes and XFER_NAMES_MAX less name_len, cut at its end at a character's
+// start; its byte count. The file's name is never cut for it: the name is the TOI's (xfer_toi_of), the sender's not.
+size_t xfer_sender_cut(const uint8_t *sender, size_t len, size_t name_len, uint8_t out[XFER_SENDER_MAX]);
 
 // The chaining value of source block `index` of 2^sb_log2 bytes, len being its bytes (the source block size, or less for the
 // last). Not the root: a file of one source block is checked with xfer_b3_hash.

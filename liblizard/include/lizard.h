@@ -66,7 +66,7 @@ enum {
                             * ai: object's 48-bit TOI, both little-endian, byte 11 reserved (0) (src/xfer.h) */
   LIZ_PAYLOAD = 364,
   LIZ_MIN_BLOCKS = 1,      /* ai: the smallest format's size (16 sub-channels, two blocks a symbol) */
-  LIZ_MAX_BLOCKS = 72,     /* ai: the largest size (1,152 sub-channels), the word's last version (src/fmt.h OB_FMT_VERSION_MAX) */
+  LIZ_MAX_BLOCKS = 96,     /* ai: the largest size (1,536 sub-channels), the word's last version (src/fmt.h OB_FMT_VERSION_MAX) */
   LIZ_RINGS = 3,           /* ai: the borders: rings of 64, 128 or 256 cells a side */
   LIZ_RING_DEFAULT = -1,   /* ai: the senders' default ring, the 128 */
   LIZ_GAP_MODULES = 12,    /* ai: two codes side by side are this many modules apart */
@@ -85,7 +85,7 @@ typedef enum {
 
 /* ---- 1. format arithmetic ---------------------------------------------------------------------------------------- */
 
-/* ai: blocks: the format's size, 1 to 72 (16 to 1,152 sub-channels: 16 x blocks), the version its word
+/* ai: blocks: the format's size, 1 to 96 (16 to 1,536 sub-channels: 16 x blocks), the version its word
  * ai: names; a symbol of it carries liz_blocks_for(blocks, qpsk) blocks, the code's rate following the frequency (8-PSK
  * ai: 4/5 and 2/3 on its lowest frequencies, then QPSK 6/7, 3/4 and 2/3, 1/2 on its highest); ring: 0 to LIZ_RINGS - 1 (the 64,
  * ai: 128 and 256 rings, the code's name: LIZARD-64, -128, -256) or LIZ_RING_DEFAULT;
@@ -110,7 +110,7 @@ typedef struct {
 /* ai: the cells a side of ring r (0 to LIZ_RINGS - 1; LIZ_RING_DEFAULT the default's), or LIZ_E_ARG */
 LIZ_API int liz_ring_cells(int ring);
 /* ai: a symbol's modules a side in ring r, its quiet margin not counted: the picture's span (2 x the ring's cells) and
- * ai: the border, 15 modules deep, on either side; or LIZ_E_ARG */
+ * ai: the border, 16 modules deep (OB_MARGIN), on either side; or LIZ_E_ARG */
 LIZ_API int liz_ring_modules(int ring);
 LIZ_API int liz_geometry_of(const liz_format *format, liz_geometry *out);
 /* ai: The pixels a side a symbol of this many blocks needs on a display for its outer coefficients to keep 2.7 pixels
@@ -122,17 +122,17 @@ LIZ_API double liz_room_for(int blocks, int ring);
  * ai: of range. */
 LIZ_API double liz_radius_for(int blocks);
 LIZ_API double liz_camera_for(int blocks, int ring);
-/* ai: The blocks a symbol of a format's size (blocks, 1 to 72) carries: the default senders' layout's count (qpsk as
+/* ai: The blocks a symbol of a format's size (blocks, 1 to 96) carries: the default senders' layout's count (qpsk as
  * ai: liz_format's); 0 outside. */
 LIZ_API int liz_blocks_for(int blocks, int qpsk);
-/* ai: The default senders' layout of a format's size (blocks, 1 to 72; qpsk as liz_format's) by tier, from the inside
+/* ai: The default senders' layout of a format's size (blocks, 1 to 96; qpsk as liz_format's) by tier, from the inside
  * ai: out (8-PSK 4/5, 8-PSK 2/3, 6/7, 3/4, 2/3, 1/2): counts[t] its blocks, slots[t] the slots a block of it takes (the
  * ai: symbol's slots 640 a sub-channel, filled exactly: the counts times the slots sum to 640 x 16 x blocks); the blocks
  * ai: a symbol carries (liz_blocks_for), or LIZ_E_ARG. */
 LIZ_API int liz_tiers_for(int blocks, int qpsk, int counts[6], int slots[6]);
 /* ai: The same at a sender's own shares: share[t] thousandths of the slots a tier (the same order; each 0 to
- * ai: LIZ_SHARE_ONE, a tier at 0 none where the others fill the frame; shares summing under LIZ_SHARE_ONE read as
- * ai: their proportions, as if scaled to it), each rounded to whole blocks and the rest filled by the 6/7 where it has a share, else by the
+ * ai: LIZ_SHARE_ONE, a tier at 0 none where the others fill the frame; shares past LIZ_SHARE_ONE in all trimmed
+ * ai: from the 1/2 inward), each rounded to whole blocks and the rest filled by the 6/7 where it has a share, else by the
  * ai: largest (an exact fill: the word states the counts, no receiver derives them). LIZ_E_ARG for a size or a share out
  * ai: of range. */
 LIZ_API int liz_tiers_share(int blocks, const int share[6], int counts[6], int slots[6]);
@@ -151,7 +151,7 @@ typedef struct {
 LIZ_API int liz_block_place_of(int blocks, int qpsk, int b, liz_block_place *out);
 /* ai: The largest size (blocks) a symbol may have, at most top_blocks, for codes symbols in a room of w x h display
  * ai: pixels (the web sender's pickVersion: each symbol's room is the width over codes and the gaps, against the
- * ai: height); at least LIZ_MIN_BLOCKS; top_blocks 1 to 72. */
+ * ai: height); at least LIZ_MIN_BLOCKS; top_blocks 1 to 96. */
 LIZ_API int liz_pick(double w, double h, int codes, int ring, int top_blocks);
 
 /* ---- 2. the per-frame codec -------------------------------------------------------------------------------------- */
@@ -166,7 +166,7 @@ LIZ_API int liz_encoder_geometry(const liz_encoder *e, liz_geometry *out);
 LIZ_API int liz_encoder_paint(liz_encoder *e, const uint8_t *blocks, uint32_t picture, uint8_t *out, int stride, liz_pixfmt fmt);
 
 typedef struct liz_decoder liz_decoder;
-/* ai: nmax: the largest picture to decode, 384 to 1536 (0: 1536, every format); smaller saves memory. */
+/* ai: nmax: the largest picture to decode, 384 to 1728 (0: 1728, every format); smaller saves memory. */
 LIZ_API liz_decoder *liz_decoder_new(int nmax);
 LIZ_API void liz_decoder_free(liz_decoder *d);
 /* ai: the most blocks a frame can verify: the decode's buffer is this many x LIZ_BLOCK bytes */
@@ -239,10 +239,10 @@ LIZ_API void liz_tx_free(liz_tx *t);
  * ai: before the first frame (LIZ_E_STATE after), as liz_sender_seed. The test stream's TOI is drawn from it the same
  * ai: way as a session header's, so a seeded test stream paints the same blocks every time. */
 LIZ_API int liz_tx_seed(liz_tx *t, uint32_t seed);
-/* ai: The sender's name a send's description carries (UTF-8; at most 52 bytes, a longer one cut at a character's start;
- * ai: NULL or "" none): what a receiver may show of who sends, no part of the file's TOI, so one file from senders of
- * ai: other names is one transfer. Before the first frame (LIZ_E_STATE after); the test stream has no description
- * ai: (LIZ_E_ARG). */
+/* ai: The sender's name a send's description carries (UTF-8; at most 255 bytes and 307 less the file's name's, a longer
+ * ai: one cut at a character's start, the file's name never cut for it; NULL or "" none): what a receiver may show of
+ * ai: who sends, no part of the file's TOI, so one file from senders of other names is one transfer. Before the first
+ * ai: frame (LIZ_E_STATE after); the test stream has no description (LIZ_E_ARG). */
 LIZ_API int liz_tx_sender(liz_tx *t, const char *sender);
 /* ai: The next frame's n blocks (n x LIZ_BLOCK bytes): a frame asked for twice is two frames. Returns how many of
  * ai: them carry the file's data (the others its session header); LIZ_E_TOOBIG where a source block could
