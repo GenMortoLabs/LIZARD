@@ -293,6 +293,10 @@ typedef struct {
   uint64_t bytes_in;     /* ai: how many are in: a verified source block's all, another's blocks in hand to its length */
   double fraction;       /* ai: bytes_in over length */
   uint32_t source_blocks, verified, rejected;
+  uint32_t compression;  /* ai: the session header's compression (src/xfer.h XFER_COMP_*), 0 before it is read: 1 the
+                          * ai: bytes the default client's zstd stream (core/tx/pack.h), to unpack and file under the name
+                          * ai: less its .zst; 0 the file as it is, whatever its name says (a .zst sent as itself is 0).
+                          * ai: In what was padding, so no field after it moved (2026-12-10). */
   double solve_ms;       /* ai: the fountain's and the hash's time so far */
   uint64_t forwarded;    /* ai: blocks the judge passed on to the transfer (session headers in, repeats out) */
   uint64_t done_at;      /* ai: forwarded when the file was whole (0 before) */

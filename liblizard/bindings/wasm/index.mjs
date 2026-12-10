@@ -250,14 +250,15 @@ export class Rx {
     const [seen, bad, judged, fresh, test] = M.HEAP32.subarray(v >> 2, (v >> 2) + 5);
     return { seen, bad, judged, fresh, test: !!test };
   }
-  // ai: liz_progress, 80 bytes in wasm32
+  // ai: liz_progress, 80 bytes in wasm32; compression the session header's (1 the default client's zstd stream)
   get progress() {
     const p = scratch.at(80);
     check(M._liz_rx_progress(this.h, p));
     return {
       header: !!M.HEAP32[p >> 2], done: !!M.HEAP32[(p >> 2) + 1], length: u64(p + 8), bytesIn: u64(p + 16),
       fraction: M.HEAPF64[(p + 24) >> 3], sourceBlocks: M.HEAPU32[(p + 32) >> 2], verified: M.HEAPU32[(p + 36) >> 2],
-      rejected: M.HEAPU32[(p + 40) >> 2], solveMs: M.HEAPF64[(p + 48) >> 3], forwarded: u64(p + 56), doneAt: u64(p + 64),
+      rejected: M.HEAPU32[(p + 40) >> 2], compression: M.HEAPU32[(p + 44) >> 2], solveMs: M.HEAPF64[(p + 48) >> 3],
+      forwarded: u64(p + 56), doneAt: u64(p + 64),
       refused: M.HEAPU32[(p + 72) >> 2], over: M.HEAPU32[(p + 76) >> 2],
     };
   }

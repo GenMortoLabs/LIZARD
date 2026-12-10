@@ -90,7 +90,10 @@ export declare class Tx {
 export interface Verdict { seen: number; bad: number; judged: number; fresh: number; test: boolean }
 export interface Progress {
   header: boolean; done: boolean; length: number; bytesIn: number; fraction: number;
-  sourceBlocks: number; verified: number; rejected: number; solveMs: number; forwarded: number; doneAt: number; refused: number; over: number;
+  sourceBlocks: number; verified: number; rejected: number;
+  /** the session header's compression: 1 the default client's zstd stream (unpack it, file it under the name less its .zst), 0 the file as it is */
+  compression: number;
+  solveMs: number; forwarded: number; doneAt: number; refused: number; over: number;
 }
 export declare class Rx {
   constructor(options?: { maxBytes?: number });

@@ -1,6 +1,7 @@
 // ai: Layer 3, the transfer (lizard.h): the sending end (core/tx/xfer_tx.h: the file's source blocks, session header and
 // ai: schedule, or the test stream as the senders make it) and the receiving end with no thread (core/rx/
 // ai: xfer_rx_core.h: the judge, the dedupe, the fountain and the BLAKE3 checks, in a memory or folder store).
+#include <cstddef>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -236,6 +237,12 @@ LIZ_API int liz_rx_frame(liz_rx* r, const uint8_t* verified, int count, liz_verd
   });
 }
 
+// ai: the bindings read liz_progress by offset (bindings/wasm/index.mjs, gen/xfer_stream.mjs, sim/ob.mjs, test/xfer_rig.mjs):
+// ai: compression went into what was padding, and nothing else may move
+static_assert(offsetof(liz_progress, compression) == 44 && offsetof(liz_progress, solve_ms) == 48 && offsetof(liz_progress, over) == 76 &&
+                  sizeof(liz_progress) == 80,
+              "liz_progress's layout is read by offset");
+
 LIZ_API int liz_rx_progress(liz_rx* r, liz_progress* out) {
   return guard([&] {
     need(r && out, "a receiver and a place for its progress");
@@ -243,7 +250,8 @@ LIZ_API int liz_rx_progress(liz_rx* r, liz_progress* out) {
     const auto& p = r->p;
     liz_progress o{};
     o.header = p.header; o.done = p.done; o.length = p.length; o.bytes_in = p.bytesIn; o.fraction = p.fraction;
-    o.source_blocks = p.sourceBlocks; o.verified = p.verified; o.rejected = p.rejected; o.solve_ms = p.solveMs;
+    o.source_blocks = p.sourceBlocks; o.verified = p.verified; o.rejected = p.rejected; o.compression = uint32_t(p.compression);
+    o.solve_ms = p.solveMs;
     o.forwarded = p.forwarded; o.done_at = p.doneAt; o.refused = p.refused; o.over = p.over;
     *out = o;
     return LIZ_OK;

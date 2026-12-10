@@ -200,10 +200,12 @@ static void test_stream(liz_decoder *d) {
   printf("test stream: %d frames in every ring, one code and two, %d blocks read, %d missed, %d bad\n", frames, blocks, missed, judged_bad);
 }
 
-static void file(liz_decoder *d, int codes, const char *dir, size_t bytes) {
+/* ai: flags liz_tx_new's: LIZ_TX_ZSTD only says the bytes are the default client's stream (nothing checks them), so the
+ * ai: receiver's progress must report compression 1 for it and 0 without, the name the same either way */
+static void file(liz_decoder *d, int codes, const char *dir, size_t bytes, int flags) {
   uint8_t *data = malloc(bytes);
   for (size_t i = 0; i < bytes; i++) data[i] = next_byte();
-  liz_tx *tx = liz_tx_new(data, bytes, "roundtrip.bin", 0);
+  liz_tx *tx = liz_tx_new(data, bytes, "roundtrip.bin", flags);
   CHECK(tx, "a sender for %zu bytes", bytes);
   if (!tx) { free(data); return; }
   liz_tx_info info;
@@ -244,6 +246,7 @@ static void file(liz_decoder *d, int codes, const char *dir, size_t bytes) {
     snprintf(got_root, sizeof got_root, "%s", liz_rx_meta(rx, LIZ_META_ROOT));
     CHECK(!strcmp(want, got_root), "root %s, the sender's %s", got_root, want);
     CHECK(!strcmp(liz_rx_meta(rx, LIZ_META_NAME), "roundtrip.bin"), "the name");
+    CHECK(p.compression == (flags & LIZ_TX_ZSTD ? 1u : 0u), "the compression %u, the sender's %d", p.compression, flags & LIZ_TX_ZSTD ? 1 : 0);
     if (!dir) {
       const uint8_t *out; size_t len;
       CHECK(liz_rx_data(rx, &out, &len) == LIZ_OK && len == bytes && !memcmp(out, data, bytes), "the bytes in memory");
@@ -257,8 +260,9 @@ static void file(liz_decoder *d, int codes, const char *dir, size_t bytes) {
       free(back);
     }
   }
-  printf("file: %zu B, %u source blocks, %d code%s, %s store: %s after %d frames (%d blocks missed), root %s\n", bytes, info.source_blocks,
-         codes, codes > 1 ? "s" : "", dir ? "directory" : "memory", p.done ? "whole" : "NOT whole", frames, lost, want);
+  printf("file: %zu B, %u source blocks, %d code%s, %s store, compression %u: %s after %d frames (%d blocks missed), root %s\n", bytes,
+         info.source_blocks, codes, codes > 1 ? "s" : "", dir ? "directory" : "memory", p.compression, p.done ? "whole" : "NOT whole", frames,
+         lost, want);
   free(in); free(frame); free(verified); free(canvas); free(data);
   liz_rx_free(rx); liz_encoder_free(enc); liz_tx_free(tx);
 }
@@ -341,8 +345,9 @@ int main(int argc, char **argv) {
   test_stream(d);
   const char *mb = getenv("LIZ_TEST_MB");
   const size_t bytes = (size_t)((mb ? atof(mb) : 36.0) * 1000000);
-  file(d, 2, NULL, bytes);
-  if (argc > 2) file(d, 1, argv[2], bytes / 3);
+  file(d, 2, NULL, bytes, 0);
+  file(d, 1, NULL, 4096, LIZ_TX_ZSTD);
+  if (argc > 2) file(d, 1, argv[2], bytes / 3, 0);
   if (argc > 2) session(argv[2]);
   liz_decoder_free(d);
   printf(faults ? "%d FAILED\n" : "all passed\n", faults);

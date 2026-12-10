@@ -116,6 +116,7 @@ test("a 5 MB file through two codes, the native library's root", () => {
   // ai: liz_tx_info's and liz_progress's fields read where the C writes them
   assert.equal(s.info.length, bytes.length, "the sender's length");
   assert.ok(p.done && p.length === bytes.length && p.bytesIn === bytes.length && p.fraction === 1 && p.solveMs >= 0, "the receiver's progress, whole");
+  assert.equal(p.compression, 0, "the receiver's compression: a file sent as it is");
   assert.equal(liz.blocksFor(30), s.geometry.frameBlocks / 2, "the profile's blocks a symbol");
   assert.equal(f.name, "roundtrip.bin");
   assert.deepEqual(Buffer.from(f.bytes), Buffer.from(bytes));
