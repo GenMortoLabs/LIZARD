@@ -553,29 +553,29 @@ void Presenter::Impl::presentOnce() {
       [be endEncoding];
     }
 
-    const uint64_t id = ++pid;
+    const uint64_t presentNo = ++pid;   // ai: not `id`, which would hide Objective-C's id type in the blocks below
     if (cur >= 0) {
       Shown s;
-      s.id = id;
+      s.id = presentNo;
       s.picture = picture;
       s.fresh = fresh;
       s.acquiredMs = acq;
       s.epoch = epoch;
-      s.queued = static_cast<int>(id - box->shownId.load());
+      s.queued = static_cast<int>(presentNo - box->shownId.load());
       std::lock_guard<std::mutex> l(box->mu);
-      box->sent[id] = s;
+      box->sent[presentNo] = s;
     }
     const double origin = t0;
     std::shared_ptr<ShownBox> shared = box;
     [d addPresentedHandler:^(id<MTLDrawable> dr) {
       const CFTimeInterval at = dr.presentedTime;
       std::lock_guard<std::mutex> l(shared->mu);
-      auto it = shared->sent.find(id);
+      auto it = shared->sent.find(presentNo);
       if (it == shared->sent.end()) return;
       Shown s = it->second;
       shared->sent.erase(it);
       s.shownMs = at > 0 ? hostToSteadyMs(at) - origin : -1;
-      if (at > 0) shared->shownId = std::max(shared->shownId.load(), id);
+      if (at > 0) shared->shownId = std::max(shared->shownId.load(), presentNo);
       shared->done.push_back(s);
     }];
     [cb presentDrawable:d];
@@ -585,7 +585,7 @@ void Presenter::Impl::presentOnce() {
     cbs[fl] = cb;
     {
       std::lock_guard<std::mutex> l(box->mu);
-      auto it = box->sent.find(id);
+      auto it = box->sent.find(presentNo);
       if (it != box->sent.end()) it->second.submittedMs = nowMs() - t0;
     }
     presents++;

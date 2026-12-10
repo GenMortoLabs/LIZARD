@@ -212,13 +212,15 @@ void Device::waitIdle() {
 void Device::loadCache(const std::string& path) { cachePath = path; }
 void Device::saveCache() {}
 
-std::shared_ptr<Buffer> Device::createBuffer(uint64_t size, uint32_t usage, const std::string& id, bool zero) {
+// ai: wg.h's resource names are `tag` here: a parameter named id hides Objective-C's id type in the body, so
+// ai: id<MTLBuffer> would read as the string
+std::shared_ptr<Buffer> Device::createBuffer(uint64_t size, uint32_t usage, const std::string& tag, bool zero) {
   @autoreleasepool {
     auto b = std::make_shared<Buffer>();
     b->dev = this;
     b->size = size;
     b->usage = usage;
-    b->id = id.empty() ? autoId('b') : id;
+    b->id = tag.empty() ? autoId('b') : tag;
     const bool host = usage & (MAP_READ | MAP_WRITE);
     // ai: whole u32s (Metal's fills and copies on macOS take multiples of 4), 16 at least, as Vulkan's
     const uint64_t len = (std::max<uint64_t>(size, 16) + 3) & ~3ull;
@@ -257,13 +259,13 @@ Buffer::~Buffer() {
 
 // ai: A texture: r8unorm, a 2D array of `layers`, read by the kernels and copied into; zeroed at the next submit from a
 // ai: zeroed buffer of one layer, copied into each.
-std::shared_ptr<Texture> Device::createTexture(uint32_t w, uint32_t h, uint32_t layers, const std::string& id, bool storage) {
+std::shared_ptr<Texture> Device::createTexture(uint32_t w, uint32_t h, uint32_t layers, const std::string& tag, bool storage) {
   @autoreleasepool {
     auto t = std::make_shared<Texture>();
     t->dev = this;
     t->w = w; t->h = h; t->layers = layers;
     t->storage = storage;
-    t->id = id.empty() ? autoId('t') : id;
+    t->id = tag.empty() ? autoId('t') : tag;
     MTLTextureDescriptor* td = [MTLTextureDescriptor new];
     td.textureType = MTLTextureType2DArray;
     td.pixelFormat = MTLPixelFormatR8Unorm;
@@ -304,11 +306,11 @@ Texture::~Texture() {
   drop(mtl);
 }
 
-std::shared_ptr<BindGroupLayout> Device::createBindGroupLayout(const std::vector<Bind>& entries, const std::string& id) {
+std::shared_ptr<BindGroupLayout> Device::createBindGroupLayout(const std::vector<Bind>& entries, const std::string& tag) {
   auto L = std::make_shared<BindGroupLayout>();
   L->dev = this;
   L->entries = entries;
-  L->id = id.empty() ? autoId('L') : id;
+  L->id = tag.empty() ? autoId('L') : tag;
   return L;
 }
 
@@ -346,14 +348,14 @@ Module readModule(const std::string& dir, const std::string& name) {
   }, name);
 }
 
-std::shared_ptr<Pipeline> Device::createPipeline(const Module& m, std::shared_ptr<BindGroupLayout> bgl, const std::string& id, const std::string& label, const std::vector<uint32_t>& spec) {
+std::shared_ptr<Pipeline> Device::createPipeline(const Module& m, std::shared_ptr<BindGroupLayout> bgl, const std::string& tag, const std::string& label, const std::vector<uint32_t>& spec) {
   @autoreleasepool {
     if (m.msl.empty()) throw Error("module " + m.name + " has no MSL (liblizard/gen/gen.mjs)");
     if (!spec.empty()) throw Error("module " + m.name + ": specialisation constants are Vulkan's alone");
     auto p = std::make_shared<Pipeline>();
     p->dev = this;
     p->bgl = bgl;
-    p->id = id.empty() ? autoId('p') : id;
+    p->id = tag.empty() ? autoId('p') : tag;
     p->label = label;
     id<MTLLibrary> lib = nil;
     {
@@ -393,14 +395,14 @@ Pipeline::~Pipeline() {
   drop(mtl);
 }
 
-std::shared_ptr<BindGroup> Device::createBindGroup(std::shared_ptr<BindGroupLayout> bgl, const std::vector<Resource>& entries, const std::string& id) {
+std::shared_ptr<BindGroup> Device::createBindGroup(std::shared_ptr<BindGroupLayout> bgl, const std::vector<Resource>& entries, const std::string& tag) {
   uint32_t nSmp = 0;
   for (auto b : bgl->entries) if (b == Bind::Sampler) nSmp++;
   if (entries.size() + nSmp != bgl->entries.size()) throw Error("bind group of " + std::to_string(entries.size()) + " entries on layout " + bgl->id + " of " + std::to_string(bgl->entries.size() - nSmp) + " resources");
   auto g = std::make_shared<BindGroup>();
   g->dev = this;
   g->bgl = bgl;
-  g->id = id.empty() ? autoId('g') : id;
+  g->id = tag.empty() ? autoId('g') : tag;
   g->res.assign(bgl->entries.size(), nullptr);
   for (uint32_t i = 0, k = 0; i < bgl->entries.size(); i++) {
     if (bgl->entries[i] == Bind::Sampler) continue;
@@ -418,11 +420,11 @@ std::shared_ptr<BindGroup> Device::createBindGroup(std::shared_ptr<BindGroupLayo
 
 BindGroup::~BindGroup() {}
 
-std::shared_ptr<QuerySet> Device::createQuerySet(uint32_t count, const std::string& id) {
+std::shared_ptr<QuerySet> Device::createQuerySet(uint32_t count, const std::string& tag) {
   auto q = std::make_shared<QuerySet>();
   q->dev = this;
   q->count = count;
-  q->id = id.empty() ? autoId('q') : id;
+  q->id = tag.empty() ? autoId('q') : tag;
   return q;
 }
 
