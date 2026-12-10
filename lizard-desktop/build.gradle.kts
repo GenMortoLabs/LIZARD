@@ -288,7 +288,7 @@ compose.desktop {
                 fileAssociation(replayMime, "lizard", replayType, project.file("packaging/lizard-replay.icns"))
                 dockName = "LIZARD"
                 appCategory = "public.app-category.utilities"
-                minimumSystemVersion = "12.0"
+                minimumSystemVersion = "13.3"
                 infoPlist {
                     extraKeysRawXml = "<key>NSCameraUsageDescription</key><string>LIZARD needs the camera to read the code on the other screen.</string>"
                 }

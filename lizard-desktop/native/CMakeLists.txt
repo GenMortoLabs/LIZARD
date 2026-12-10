@@ -4,10 +4,11 @@
 # ai: since 2026-10-25 the receiver beside it: since 2026-10-31 the engine's receive session (liblizard/core/rx/session.h,
 # ai: the cameras in liblizard/core/cam/) behind the C API's layer 5 and the Kotlin binding's JNI (liblizard/api).
 cmake_minimum_required(VERSION 3.22)
-# ai: macOS 12 on, as the app's Info.plist says (LSMinimumSystemVersion): with no target set the library was built for
-# ai: the SDK's own macOS (15.0 in CI's 2026-10-25 .dmg) and would not load before it. Set before project(); no effect
-# ai: elsewhere.
-set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "the oldest macOS the library loads on")
+# ai: macOS 13.3 on, as the app's Info.plist says (LSMinimumSystemVersion): with no target set the library was built for
+# ai: the SDK's own macOS (15.0 in CI's 2026-10-25 .dmg) and would not load before it. 13.3, not 12 (2026-12-10): the
+# ai: GPU setup's number formatting (core/dec/build.cpp js) takes std::to_chars for doubles, which libc++ has from
+# ai: 13.3. Set before project(); no effect elsewhere.
+set(CMAKE_OSX_DEPLOYMENT_TARGET "13.3" CACHE STRING "the oldest macOS the library loads on")
 if(APPLE)
   project(lizard_desktop C CXX OBJCXX)
 else()

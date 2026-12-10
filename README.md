@@ -671,7 +671,7 @@ corrupts the heap when a thread holding one exits (`x86_64-w64-mingw32-nm` finds
 Then, on Windows, with `build/win/lizard_desktop.dll` copied to `build/native/`, `gradlew.bat packageMsi` writes an
 installer (WiX, which Gradle fetches) with its own Java runtime. Windows needs a GPU driver with Vulkan.
 
-On macOS (Apple Silicon, macOS 12 or later) the GPU work and the presents are Metal's, with no translation layer: the
+On macOS (Apple Silicon, macOS 13.3 or later) the GPU work and the presents are Metal's, with no translation layer: the
 library CMake builds in `build/native/` (Xcode's command line tools) links the system's Metal, and the app carries the
 kernels as Metal Shading Language (`liblizard/out/msl/`, which gen writes beside the SPIR-V), compiled by the system
 at run time; then `./gradlew packageDmg`.
