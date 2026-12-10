@@ -498,23 +498,29 @@ jobs:
           EOF
 
       # The GPU decoder's stages on Metal (lizard_gpu_check probe): the receiver's known frames painted on the runner and
-      # decoded a batch at a time in f32 and f16, every lane buffer a stage left and each frame as the ring held it
-      # written out (probe-macos), to hold stage by stage against a Vulkan device's decode of the same frames. A finding,
-      # not a gate: it never fails the job.
+      # decoded a frame at a time in f32, every lane buffer a stage left and each frame as the ring held it written out
+      # (probe-macos), to hold stage by stage against a Vulkan device's decode of the same frames; three runs: as the
+      # receiver runs it, on serial compute encoders (LIZ_METAL_SERIAL=1, liblizard/core/wg/wg_metal.mm), and under
+      # Metal's API and shader validation (MTL_DEBUG_LAYER, MTL_SHADER_VALIDATION; no hang bound). A finding, not a
+      # gate: it never fails the job.
       - name: The GPU decoder's stages probed on Metal
         if: ${{ !cancelled() && steps.native.outcome == 'success' }}
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 25
         run: |
           cmake --build lizard-desktop/build/native --target lizard_gpu_check -j"$(sysctl -n hw.ncpu)"
           check=$(find lizard-desktop/build/native -name lizard_gpu_check -type f | head -1)
           mkdir -p probe
-          for v in f32 f16; do
+          run() {
+            name=$1; shift
             rc=0
-            LIZ_OUT=liblizard/out "$check" probe "$v" trial "probe/$v" > "probe/$v.txt" 2>&1 || rc=$?
-            grep -v ' to compile$' "probe/$v.txt" | tail -20
-            echo "probe $v: exit $rc"
-          done
+            env LIZ_OUT=liblizard/out "$@" "$check" probe f32 trial "probe/$name" > "probe/$name.txt" 2>&1 || rc=$?
+            grep -v ' to compile$' "probe/$name.txt" | tail -30
+            echo "probe $name: exit $rc"
+          }
+          run f32
+          run f32-serial LIZ_METAL_SERIAL=1
+          run f32-validated MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1 LIZ_HANG_MS=0
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.native.outcome == 'success' }}

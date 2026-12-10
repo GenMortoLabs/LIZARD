@@ -192,8 +192,8 @@ static void writeFile(const std::string& path, const void* p, size_t n) {
 // ai: decoder as the archived WebGPU self-test page ran them: batches of the batcher's size,
 // ai: one at a time, each frame on its own word. After each batch, before another runs on its lane,
 // ai: the lane buffers its stages left (the archived page's probe parts, less SCORE's rerun: levels, counts, peaks,
-// ai: readings, acc, cand, quads, score, result, maps, meas, resid, anch, arec; and the back half's V, ITS and
-// ai: BCOUNTS) are written whole, B frame strides each, to <dir>/batch<k>/<name>.bin, each frame as the ring held it to
+// ai: readings, acc, cand, quads, score, result, maps, meas, resid, anch, arec; the proposer's X planes, plane<level>,
+// ai: and raw list; and the back half's V, ITS and BCOUNTS) are written whole, B frame strides each, to <dir>/batch<k>/<name>.bin, each frame as the ring held it to
 // ai: input-<i>.gray, and <dir>/probe.json: the device, the variant and its nets, each batch's lane shape (B, W, H, gx,
 // ai: gy, the levels, cap; the back half's B and blocksMax; RESULT, COUNTERS, COUNTS) and frames (index, tag, w, h,
 // ai: verified ids, and the finder's found, ring and the word's version).
@@ -254,6 +254,9 @@ static int probe(Ctx& c, const std::string& v, const std::string& jobPath, const
       {"resid", ln.residBuf}, {"anch", ln.anchBuf}, {"arec", ln.arecBuf}, {"V", ln.back->V}, {"ITS", ln.back->ITS}, {"BCOUNTS", ln.back->counts}};
     json levels = json::array();
     for (size_t i = 0; i < ln.level.size(); i++) { bufs.push_back({"level" + std::to_string(i + 1), ln.level[i].buf}); levels.push_back({{"w", ln.level[i].w}, {"h", ln.level[i].h}}); }
+    // ai: the proposer's X planes (a level's, by its level) and its raw list before SELECT
+    for (auto& lv : ln.fcn2Levels) if (lv.plane) bufs.push_back({"plane" + std::to_string(lv.l), lv.plane});
+    bufs.push_back({"raw", ln.rawBuf});
     json written = json::array();
     for (auto& [name, bp] : bufs) {
       if (!bp) continue;

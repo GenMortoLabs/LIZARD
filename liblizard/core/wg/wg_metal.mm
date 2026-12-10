@@ -57,13 +57,20 @@ id<MTLTexture> T(const Texture& t) { return (__bridge id<MTLTexture>)t.mtl; }
   throw x;
 }
 
+// ai: LIZ_METAL_SERIAL=1 (lab, 2026-12-10: the GPU decoder reading nothing on CI's virtual Mac): every compute encoder
+// ai: serial, each dispatch after the one before with no barrier of ours, against the concurrent encoder's barriers
+static bool serialEncoders() {
+  static const bool on = [] { const char* v = getenv("LIZ_METAL_SERIAL"); return v && std::string(v) == "1"; }();
+  return on;
+}
+
 // ai: the open encoder of kind k (1 compute, 2 blit), ending another; a blit encoder is new at every call, so each copy
 // ai: is ordered after everything before it
 id<MTLComputeCommandEncoder> compute(Encoder& e, bool* fresh) {
   if (e.open == 1) { *fresh = false; return (__bridge id<MTLComputeCommandEncoder>)e.enc; }
   if (e.open) { [(__bridge id<MTLCommandEncoder>)e.enc endEncoding]; drop(e.enc); }
   id<MTLCommandBuffer> cb = (__bridge id<MTLCommandBuffer>)e.cb;
-  id<MTLComputeCommandEncoder> c = [cb computeCommandEncoderWithDispatchType:MTLDispatchTypeConcurrent];
+  id<MTLComputeCommandEncoder> c = [cb computeCommandEncoderWithDispatchType:serialEncoders() ? MTLDispatchTypeSerial : MTLDispatchTypeConcurrent];
   if (!c) throw Error("no compute encoder on " + e.dev->name);
   e.enc = keep(c);
   e.open = 1;
@@ -92,7 +99,7 @@ id<MTLComputeCommandEncoder> forDispatch(Encoder& e, bool alongside) {
   if (!e.group) throw Error("a dispatch before a bind group");
   bool fresh = false;
   id<MTLComputeCommandEncoder> c = compute(e, &fresh);
-  if (!fresh && !alongside) [c memoryBarrierWithScope:MTLBarrierScopeBuffers | MTLBarrierScopeTextures];
+  if (!fresh && !alongside && !serialEncoders()) [c memoryBarrierWithScope:MTLBarrierScopeBuffers | MTLBarrierScopeTextures];
   e.commands++;
   if (e.bound) return c;
   const Pipeline& p = *e.pipe;
