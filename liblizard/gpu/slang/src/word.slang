@@ -74,7 +74,10 @@ groupshared float mids[MIDS_MAX];
 groupshared float q[4u * WMAX];
 groupshared uint go;
 groupshared uint4 wu;
-groupshared float4 qs[WMAX];
+groupshared float qs[4u * WMAX];
+// Four of qs's cells as a vector. qs is scalar because a lane writes one cell, and MSL stores one component of a vector
+// in workgroup memory as the whole vector: lanes writing components of one element would lose each other's.
+float4 qs4(uint e) { uint i = 4u * e; return float4(qs[i], qs[i + 1u], qs[i + 2u], qs[i + 3u]); }
 groupshared uint hb[BYTES_MAX];
 groupshared float rl[BYTES_MAX];
 groupshared uint wk[BYTES_MAX];
@@ -252,7 +255,7 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
   uint nby = nb / 8u;
   for (uint bit = li; bit < nb; bit += 256u) {
     float x = ((keep >> (bit / vr.x)) & 1u) != 0u ? q[bit] : 0.0;
-    qs[bit >> 2u][bit & 3u] = x;
+    qs[bit] = x;
   }
   GroupMemoryBarrierWithGroupSync();
   if (li < nby) {
@@ -261,7 +264,7 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
     float lo = 3.0e38;
     uint wi = 0u;
     for (uint t = 0u; t < 8u; t++) {
-      float x = qs[(c + t) >> 2u][(c + t) & 3u];
+      float x = qs[c + t];
       h = (h << 1u) | (x > 0.0 ? 1u : 0u);
       if (abs(x) < lo) { lo = abs(x); wi = t; }
     }
@@ -332,7 +335,7 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
       }
       for (uint b = 0u; b < 8u; b++) {
         uint m = cw >> (4u * b);
-        sc += dot(qs[8u * w + b], select((uint4(m) & uint4(1u, 2u, 4u, 8u)) != uint4(0u), float4(1.0), float4(-1.0)));
+        sc += dot(qs4(8u * w + b), select((uint4(m) & uint4(1u, 2u, 4u, 8u)) != uint4(0u), float4(1.0), float4(-1.0)));
       }
     }
     part[t] = sc;

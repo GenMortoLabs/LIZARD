@@ -133,12 +133,14 @@ void main(uint3 wid : SV_GroupID, uint lix : SV_GroupIndex) {
     if ((r + 1) * WG <= NV) X_LOAD(r) else if (q < uint(NV)) X_LOAD(r)
   }
 #undef X_LOAD
-  // c, the window's mean: partial sums in two rounds of sixteen, every lane adding the last sixteen in one order.
-  poolA[li >> 2u][li & 3u] = asuint(s0);
+  // c, the window's mean: partial sums in two rounds of sixteen, every lane adding the last sixteen in one order. A
+  // lane's sum is a whole element of its own (MSL stores one component of a vector in workgroup memory as the whole
+  // vector, so lanes writing components of one element would lose each other's).
+  poolA[li] = uint4(asuint(s0), 0u, 0u, 0u);
   GroupMemoryBarrierWithGroupSync();
   if (li < 16u) {
     float t = 0.0;
-    for (uint k = 0u; k < 16u; k++) { t += asfloat(poolA[(li * 16u + k) >> 2u][(li * 16u + k) & 3u]); }
+    for (uint k = 0u; k < 16u; k++) { t += asfloat(poolA[li * 16u + k].x); }
     cst[li] = t;
   }
   // cst to every lane: a barrier, the load, a barrier

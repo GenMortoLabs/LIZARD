@@ -209,9 +209,13 @@ float4 upk(uint2 p) { return float4(unpackHalf2x16(p.x), unpackHalf2x16(p.y)); }
 #define HALF2(A) pk(A)
 #define GRP(E) upk(E)
 #endif
-void mapPut(uint i, float z, float s) { poolB[i >> 1u][(i & 1u) * 2u] = asuint(z); poolB[i >> 1u][(i & 1u) * 2u + 1u] = asuint(s); }
-float mapP(uint i) { return asfloat(poolB[i >> 1u][(i & 1u) * 2u]); }
-float mapS(uint i) { return asfloat(poolB[i >> 1u][(i & 1u) * 2u + 1u]); }
+// The map (the last conv's MW x MH pixels): two pixels an element, pixel i and pixel i + MAP_H (the map's half) as its
+// x, y and z, w, so the lane that makes both writes the element whole (MSL stores one component of a vector in workgroup
+// memory as the whole vector: two lanes writing halves of one element would lose each other's).
+static const uint MAP_N = uint(NET_MW) * uint(RH + 2);
+static const uint MAP_H = (MAP_N + 1u) / 2u;
+float mapP(uint i) { return asfloat(i < MAP_H ? poolB[i].x : poolB[i - MAP_H].z); }
+float mapS(uint i) { return asfloat(i < MAP_H ? poolB[i].y : poolB[i - MAP_H].w); }
 // The X window from the plane, four pixels an item, clamped to the level; a group of four wholly in the level is two
 // pairs (the window's origin rx0 - HALO is even), else each pixel is read at its clamped place.
 float4 xfetch(uint it, int xo0, int yo0, int w, int h, uint f) {
@@ -440,22 +444,31 @@ void convMid<let DIL : int, let IN_C : int, let OUT_C : int, let IN_W : int, let
   GroupMemoryBarrierWithGroupSync();
 }
 // the last conv and the head, fused; the map keeps the probability, so the non-maximum test reads it nine times
-// without nine exps
+// without nine exps. A lane takes pixel i0 and then i0 + MAP_H (OUT_W x OUT_H is the map), each half's lanes on
+// neighbouring pixels, and writes their element whole.
 void convLast<let DIL : int, let IN_C : int, let OUT_C : int, let IN_W : int, let OUT_W : int, let OUT_H : int, let K : int>(uint li) {
   const int OG = OUT_C / 4;
-  [loop] for (uint i = li; i < uint(OUT_W * OUT_H); i += uint(WG)) {
-    uint x = i % uint(OUT_W);
-    uint y = i / uint(OUT_W);
-    V4 acc[OG];
-    [ForceUnroll] for (int go = 0; go < OG; go++) { acc[go] = V4(bf<K>(go * 4), bf<K>(go * 4 + 1), bf<K>(go * 4 + 2), bf<K>(go * 4 + 3)); }
-    CONV_TAPS
-    float z[2];
-    [ForceUnroll] for (int row = 0; row < 2; row++) {
-      T d = dot(V4(HW[row * OUT_C], HW[row * OUT_C + 1], HW[row * OUT_C + 2], HW[row * OUT_C + 3]), max(acc[0], V4(0.0)));
-      [ForceUnroll] for (int go = 1; go < OG; go++) { const int at = row * OUT_C + go * 4; d = d + dot(V4(HW[at], HW[at + 1], HW[at + 2], HW[at + 3]), max(acc[go], V4(0.0))); }
-      z[row] = HB[row] + float(d);
+  [loop] for (uint i0 = li; i0 < MAP_H; i0 += uint(WG)) {
+    float4 zs = float4(0.0);
+    [loop] for (uint hf = 0u; hf < 2u; hf++) {
+      uint i = i0 + hf * MAP_H;
+      if (i < uint(OUT_W * OUT_H)) {
+        uint x = i % uint(OUT_W);
+        uint y = i / uint(OUT_W);
+        V4 acc[OG];
+        [ForceUnroll] for (int go = 0; go < OG; go++) { acc[go] = V4(bf<K>(go * 4), bf<K>(go * 4 + 1), bf<K>(go * 4 + 2), bf<K>(go * 4 + 3)); }
+        CONV_TAPS
+        float z[2];
+        [ForceUnroll] for (int row = 0; row < 2; row++) {
+          T d = dot(V4(HW[row * OUT_C], HW[row * OUT_C + 1], HW[row * OUT_C + 2], HW[row * OUT_C + 3]), max(acc[0], V4(0.0)));
+          [ForceUnroll] for (int go = 1; go < OG; go++) { const int at = row * OUT_C + go * 4; d = d + dot(V4(HW[at], HW[at + 1], HW[at + 2], HW[at + 3]), max(acc[go], V4(0.0))); }
+          z[row] = HB[row] + float(d);
+        }
+        const float2 v = float2(1.0 / (1.0 + exp(-z[0])), z[1]);
+        if (hf == 0u) { zs.xy = v; } else { zs.zw = v; }
+      }
     }
-    mapPut(i, 1.0 / (1.0 + exp(-z[0])), z[1]);
+    poolB[i0] = asuint(zs);
   }
   GroupMemoryBarrierWithGroupSync();
 }

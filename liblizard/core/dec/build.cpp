@@ -1075,7 +1075,7 @@ struct Fcn2 {
     const int XE = (XB0 + 3) / 4, NE = (K + 3 + 3) / 4, VH = XB1 + 2 * R, VE = XE - 1 + NE;
     L z;
     z.XE = XE;
-    z.nA = std::max(WG / 4, 2 * VH * XE);
+    z.nA = std::max(WG, 2 * VH * XE);
     z.nB = VH * VE;
     z.bytes = 16 * (z.nA + z.nB) + 4 * 16;
     return z;
